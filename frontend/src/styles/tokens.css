@@ -1,0 +1,116 @@
+/* ============================================================
+   码刻 CodeMark — 设计令牌
+   ------------------------------------------------------------
+   设计立场：技术笔记 × 代码瞬间。
+   刻意避开两套「AI 生成页面」的模板化配色：
+     ✗ 暖米底 #F4F1EA + 陶土色 #D97757 + 高对比衬线标题
+     ✗ 近黑底 + 单一荧光绿/朱红强调
+   本方案取「冷调纸感」路线：底色近乎白且偏冷，
+   结构靠细线而非阴影（笔记的语汇，不是内容商城的语汇），
+   强调色单一且克制（青绿），第二强调色只用于状态语义（琥珀）。
+   ============================================================ */
+
+:root {
+  /* ---------- 颜色：墨与纸 ---------- */
+  --cm-ink: #1c1e21; /* 主文本。不用纯黑，降低眩光 */
+  --cm-ink-2: #3f444b; /* 次级文本 */
+  --cm-ink-3: #6b7280; /* 元信息：时间、计数、辅助说明 */
+  --cm-ink-4: #9ca3af; /* 占位符、禁用态 */
+
+  --cm-paper: #fafaf8; /* 页面底。近白偏冷，避免纯白刺眼 */
+  --cm-surface: #ffffff; /* 卡片/输入框，比底色亮一档形成层次 */
+  --cm-surface-sunken: #f4f5f3; /* 下沉区：代码块、引用 */
+
+  /* ---------- 线条：本设计的分割手段（替代阴影） ---------- */
+  --cm-line: #e5e7eb; /* 常规分割线 */
+  --cm-line-soft: #f0f1ef; /* 极轻分割，用于列表项之间 */
+  --cm-line-strong: #d1d5db; /* 强调边界：输入框 hover、表格头 */
+
+  /* ---------- 强调色：青绿（terminal / 代码执行语义） ---------- */
+  --cm-accent: #0d9488;
+  --cm-accent-hover: #0f766e;
+  --cm-accent-active: #115e59;
+  --cm-accent-tint: #ccfbf1; /* 浅底：选中项、标签背景 */
+  --cm-accent-tint-2: #f0fdfa; /* 极浅底：hover 行 */
+  --cm-accent-ink: #134e4a; /* 浅底上的文字色 */
+
+  /* ---------- 第二强调：琥珀（只用于「状态」语义） ----------
+     专门服务于产品内核：新手内容审核中 / 待处理 / 首次发布。
+     这是「让每一点成长被看见」在界面上的颜色载体。 */
+  --cm-signal: #f59e0b;
+  --cm-signal-tint: #fef3c7;
+  --cm-signal-ink: #78350f;
+
+  /* ---------- 语义色 ---------- */
+  --cm-danger: #dc2626;
+  --cm-danger-tint: #fef2f2;
+  --cm-success: #059669;
+  --cm-success-tint: #ecfdf5;
+
+  /* ---------- 视频暗区 ----------
+     全站唯一的深色区域。弹幕浮于其上，成为视觉焦点。
+     结构含义：这里是你消费内容的地方，其余是你记录的地方。 */
+  --cm-stage: #14161a;
+  --cm-stage-2: #1f2228;
+
+  /* ---------- 字体 ----------
+     不使用外链字体：本机已确认可用的是
+       Consolas（等宽）、Microsoft YaHei / Noto Sans SC（中文）
+     JetBrains Mono / Cascadia Code 本机没有，放进降级链但不作依赖。 */
+  --cm-font-ui:
+    'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC', -apple-system,
+    BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  --cm-font-code:
+    Consolas, 'Cascadia Code', 'JetBrains Mono', 'Courier New', ui-monospace,
+    monospace;
+
+  /* ---------- 字阶 ----------
+     中文比西文需要更大行高。正文 1.75 是中文阅读舒适区。 */
+  --cm-text-display: 30px;
+  --cm-text-title: 22px;
+  --cm-text-heading: 17px;
+  --cm-text-body: 15px;
+  --cm-text-meta: 13px;
+  /* 12px 对中文偏小（汉字笔画在小字号下会糊成一团，不像拉丁字母那样耐缩）。
+     等宽字体在 Windows 上也没有 hinting 优势，所以定在 13px。 */
+  --cm-text-micro: 13px;
+
+  --cm-leading-display: 1.3;
+  --cm-leading-title: 1.4;
+  --cm-leading-body: 1.75; /* 中文正文 */
+  --cm-leading-meta: 1.55;
+
+  --cm-weight-normal: 400;
+  --cm-weight-medium: 500;
+  --cm-weight-semibold: 600;
+
+  /* 中文正文行宽上限：约 36–40 字，符合「不超过 80 字符」的排版原则 */
+  --cm-measure: 46ch;
+
+  /* ---------- 间距：8px 基准 ---------- */
+  --cm-space-1: 4px;
+  --cm-space-2: 8px;
+  --cm-space-3: 12px;
+  --cm-space-4: 16px;
+  --cm-space-5: 24px;
+  --cm-space-6: 32px;
+  --cm-space-7: 48px;
+  --cm-space-8: 64px;
+
+  /* ---------- 圆角：刻意极小 ----------
+     大圆角是「卡片商城」的语汇。这里 3px 让区块保持方正，
+     只有真正的交互元素（按钮、输入框）才有轻微圆角。 */
+  --cm-radius: 3px;
+  --cm-radius-lg: 6px;
+  --cm-radius-pill: 999px;
+
+  /* ---------- 布局 ---------- */
+  --cm-shell-max: 1180px;
+  --cm-main-width: 720px;
+  --cm-rail-width: 280px;
+  --cm-header-h: 56px;
+
+  /* ---------- 唯一允许的阴影 ----------
+     只给「浮起」的层用（下拉、弹层）。页面结构一律用线。 */
+  --cm-shadow-pop: 0 4px 16px rgba(28, 30, 33, 0.1);
+}

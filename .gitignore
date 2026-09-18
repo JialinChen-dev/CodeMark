@@ -1,0 +1,21 @@
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Java build
+**/target/
+
+# Node
+node_modules/
+dist/
+.env.local
+
+# Cache & Store
+.npm-cache/
+.pnpm-store/
+.workbuddy/
+
+# OS
+Thumbs.db
+.DS_Store

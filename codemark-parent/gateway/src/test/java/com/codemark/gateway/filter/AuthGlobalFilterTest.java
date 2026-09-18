@@ -1,0 +1,475 @@
+package com.codemark.gateway.filter;
+
+import com.codemark.common.auth.AuthHeaders;
+import com.codemark.common.auth.JwtPayload;
+import com.codemark.common.auth.RoleSnapshot;
+import com.codemark.common.utils.JwtUtils;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.codemark.gateway.config.AuthProperties;
+import com.codemark.gateway.support.RoleVerifier;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 网关鉴权过滤器测试 —— 覆盖「判 → 取 → 验 → 净 → 转」五步。
+ *
+ * <p>测试 Seam：AuthGlobalFilter.filter(exchange, chain) 这个公开入口。
+ * Mock 依赖：RoleVerifier（第二层查库）。JwtUtils 用真实例子，
+ * 因为过期、签名错误必须靠真实 JWT 才能造出来，mock 出来的「过期」没意义。</p>
+ *
+ * <p>顺序说明：先测「不带 token → 401」（存在性验证），再测过期/角色（正确性验证）。
+ * 过滤器没生效时，正确性用例会给出误导性结论。</p>
+ */
+class AuthGlobalFilterTest {
+
+    private static final String SECRET = "codemark-day08-test-secret-key-0123456789";
+    private static final long EXPIRE = 7200L;
+
+    private static final Long USER_A = 1001L;
+    private static final Long USER_B = 1002L;
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private JwtUtils jwtUtils;
+    private AuthProperties props;
+    private RoleVerifier roleVerifier;
+    private AuthGlobalFilter filter;
+
+    /** 记录真正被转发给下游的请求 */
+    private final List<ServerWebExchange> forwarded = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        jwtUtils = new JwtUtils(SECRET, EXPIRE);
+        props = new AuthProperties();
+        props.setWhiteList(List.of(
+                "/api/user/register",
+                "/api/user/login",
+                "/api/content/list",
+                "/api/content/{id}",
+                // 整段放开的写法：有了它，路径规范化才是必需的防线
+                "/api/public/**"));
+        props.setAdminPaths(List.of("/api/admin/**"));
+        props.setAllowOptions(true);
+        props.setRoleVerificationEnabled(true);
+        props.setRoleVerifyTimeoutMs(2000);
+        roleVerifier = mock(RoleVerifier.class);
+        filter = new AuthGlobalFilter(props, jwtUtils, roleVerifier, MAPPER);
+        forwarded.clear();
+    }
+
+    // ==================== ① 判：白名单 / 预检 ====================
+
+    @Test
+    @DisplayName("白名单路径无需 token 直接放行")
+    void should_pass_through_whitelist_without_token() {
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/login", null, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verify(roleVerifier, never()).load(anyLong());
+    }
+
+    @Test
+    @DisplayName("白名单支持 Ant 风格占位符：/api/content/{id}")
+    void should_match_ant_pattern_whitelist() {
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/content/9527", null, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("CORS 预检 OPTIONS 不带凭证时必须放行，否则前端报跨域错误")
+    void should_pass_through_options_preflight() {
+        MockServerWebExchange exchange = exchange(HttpMethod.OPTIONS, "/api/user/me", null, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("路径穿越不能绕过白名单：/api/user/login/../admin/audit 不是白名单")
+    void should_not_bypass_whitelist_by_path_traversal() {
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/login/../admin/audit", null, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("整段放开的白名单也不能被穿越借用：/api/public/foo/../../admin/audit 必须拦下")
+    void should_not_bypass_wildcard_whitelist_by_path_traversal() {
+        // Ant 的 ** 会匹配任意层级（含 ../），所以必须先规范化路径再匹配：
+        // 规范化后是 /api/admin/audit，已经跳出 /api/public/** 的范围。
+        // 去掉 normalize() 这一步，本用例就会变红。
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/public/foo/../../admin/audit", null, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("正常访问整段放开的白名单仍然放行（防止规范化误伤）")
+    void should_allow_normal_wildcard_whitelist_path() {
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/public/banner", null, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+    }
+
+    // ==================== ② 取：Bearer 剥离 ====================
+
+    @Test
+    @DisplayName("不带 token 访问受保护接口返回 401（存在性验证，最先跑）")
+    void should_return_401_when_token_missing() {
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me", null, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(bodyOf(exchange)).contains("\"code\":401");
+    }
+
+    @Test
+    @DisplayName("没有 Bearer 前缀的裸 token 视为未提供凭证")
+    void should_reject_token_without_bearer_prefix() {
+        String token = jwtUtils.generateToken(USER_A, List.of("user"));
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/user/me")
+                        .header(HttpHeaders.AUTHORIZATION, token)
+                        .build());
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    // ==================== ③ 验：真伪 + 过期 ====================
+
+    @Test
+    @DisplayName("过期 token 返回 401，不能退化成 500（JJWT 抛异常而非返回 null）")
+    void should_return_401_for_expired_token() {
+        String expired = jwtUtils.generateToken(USER_A, List.of("user"), -60);
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me", expired, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(bodyOf(exchange)).contains("过期");
+    }
+
+    @Test
+    @DisplayName("签名被篡改的 token 返回 401")
+    void should_return_401_for_tampered_signature() {
+        String token = jwtUtils.generateToken(USER_A, List.of("user"));
+        String tampered = token.substring(0, token.length() - 2) + (token.endsWith("A") ? "B" : "A") + "=";
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me", tampered, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("用另一把密钥签发的 token 返回 401")
+    void should_return_401_for_token_signed_by_other_secret() {
+        String foreign = new JwtUtils("another-secret-key-that-is-long-enough-001", EXPIRE)
+                .generateToken(USER_A, List.of("admin"));
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me", foreign, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("畸形 token 返回 401 而不是 500")
+    void should_return_401_for_malformed_token() {
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me", "not.a.jwt", null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    // ==================== ④ 净：覆写伪造头 ====================
+
+    @Test
+    @DisplayName("有效 token 放行，并注入网关解析出的 userId")
+    void should_forward_with_real_user_id() {
+        String token = jwtUtils.generateToken(USER_A, List.of("user"));
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me", token, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+        assertThat(forwarded.get(0).getRequest().getHeaders().getFirst(AuthHeaders.X_USER_ID))
+                .isEqualTo(String.valueOf(USER_A));
+    }
+
+    @Test
+    @DisplayName("客户端伪造 X-User-Id / X-User-Role 必须被覆写，不能透传给下游")
+    void should_overwrite_forged_identity_headers() {
+        String token = jwtUtils.generateToken(USER_A, List.of("user"));
+        MockServerHttpRequest.BaseBuilder<?> builder = MockServerHttpRequest.get("/api/user/me")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .header(AuthHeaders.X_USER_ID, "9999")
+                .header("X-Uid", "9999")
+                .header("X-User-Role", "admin")
+                .header("X-Roles-Verified", "true");
+        MockServerWebExchange exchange = MockServerWebExchange.from(builder.build());
+
+        filter.filter(exchange, capturingChain()).block();
+
+        HttpHeaders forwardedHeaders = forwarded.get(0).getRequest().getHeaders();
+        // 肯定性断言：不是「不是 9999」，而是「确实是 1001」
+        assertThat(forwardedHeaders.getFirst(AuthHeaders.X_USER_ID)).isEqualTo(String.valueOf(USER_A));
+        assertThat(forwardedHeaders.getFirst("X-Uid")).isNull();
+        assertThat(forwardedHeaders.getFirst("X-User-Role")).isNull();
+        assertThat(forwardedHeaders.getFirst(AuthHeaders.X_USER_ROLES)).doesNotContain("admin");
+        assertThat(forwardedHeaders.getFirst(AuthHeaders.X_ROLES_VERIFIED)).isEqualTo("false");
+    }
+
+    @Test
+    @DisplayName("两个账号各拿各的 token，不会串号（单账号测试是假通过）")
+    void should_not_mix_up_users() {
+        MockServerWebExchange exchangeA = exchange(HttpMethod.GET, "/api/user/me",
+                jwtUtils.generateToken(USER_A, List.of("user")), null);
+        MockServerWebExchange exchangeB = exchange(HttpMethod.GET, "/api/user/me",
+                jwtUtils.generateToken(USER_B, List.of("user")), null);
+
+        filter.filter(exchangeA, capturingChain()).block();
+        filter.filter(exchangeB, capturingChain()).block();
+
+        assertThat(forwarded.get(0).getRequest().getHeaders().getFirst(AuthHeaders.X_USER_ID))
+                .isEqualTo(String.valueOf(USER_A));
+        assertThat(forwarded.get(1).getRequest().getHeaders().getFirst(AuthHeaders.X_USER_ID))
+                .isEqualTo(String.valueOf(USER_B));
+    }
+
+    @Test
+    @DisplayName("普通接口不查库，避免每个请求都打数据库")
+    void should_not_query_db_for_normal_paths() {
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me",
+                jwtUtils.generateToken(USER_A, List.of("user")), null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        verify(roleVerifier, never()).load(anyLong());
+    }
+
+    // ==================== ⑤ 第二层查库：角色即时生效 ====================
+
+    @Test
+    @DisplayName("管理员路径：token 声称 admin 但数据库已降权为 user → 403（核心用例）")
+    void should_reject_admin_path_when_db_downgraded_role() {
+        // Given: token 是老 token，角色声明仍是 admin；库里已被降权
+        String token = jwtUtils.generateToken(USER_A, List.of("admin"));
+        when(roleVerifier.load(USER_A)).thenReturn(Mono.just(snapshot(USER_A, List.of("user"), true)));
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/admin/users", token, null);
+
+        // When
+        filter.filter(exchange, capturingChain()).block();
+
+        // Then: 旧 token 不能继续行使管理员权力
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(bodyOf(exchange)).contains("\"code\":403");
+    }
+
+    @Test
+    @DisplayName("管理员路径：token 声称 user 但数据库已提权为 admin → 放行（提权即时生效）")
+    void should_allow_admin_path_when_db_upgraded_role() {
+        String token = jwtUtils.generateToken(USER_A, List.of("user"));
+        when(roleVerifier.load(USER_A)).thenReturn(Mono.just(snapshot(USER_A, List.of("user", "admin"), true)));
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/admin/users", token, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+        HttpHeaders headers = forwarded.get(0).getRequest().getHeaders();
+        assertThat(headers.getFirst(AuthHeaders.X_USER_ROLES)).contains("admin");
+        assertThat(headers.getFirst(AuthHeaders.X_ROLES_VERIFIED)).isEqualTo("true");
+    }
+
+    @Test
+    @DisplayName("管理员路径：账号已被禁用 → 401，即使 token 还在有效期内")
+    void should_reject_admin_path_when_account_disabled() {
+        String token = jwtUtils.generateToken(USER_A, List.of("admin"));
+        when(roleVerifier.load(USER_A)).thenReturn(Mono.just(snapshot(USER_A, List.of("admin"), false)));
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/admin/users", token, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(bodyOf(exchange)).contains("禁用");
+    }
+
+    @Test
+    @DisplayName("管理员路径：查库失败必须 fail-close（403），绝不放行")
+    void should_fail_close_when_role_verification_fails() {
+        String token = jwtUtils.generateToken(USER_A, List.of("admin"));
+        when(roleVerifier.load(USER_A)).thenReturn(Mono.error(new RuntimeException("user-service 不可用")));
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/admin/users", token, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("管理员路径：查库超时按失败处理（fail-close）")
+    void should_fail_close_when_role_verification_timeout() {
+        props.setRoleVerifyTimeoutMs(50);
+        String token = jwtUtils.generateToken(USER_A, List.of("admin"));
+        when(roleVerifier.load(USER_A)).thenReturn(Mono.never());
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/admin/users", token, null);
+
+        filter.filter(exchange, capturingChain()).block(Duration.ofSeconds(5));
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("管理员路径：查库返回的用户与 token 不一致时拒绝")
+    void should_reject_when_verified_user_id_mismatch() {
+        String token = jwtUtils.generateToken(USER_A, List.of("admin"));
+        when(roleVerifier.load(USER_A)).thenReturn(Mono.just(snapshot(USER_B, List.of("admin"), true)));
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/admin/users", token, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("关闭二次校验开关后按 token 声明判定（降级开关，仅应急用）")
+    void should_fallback_to_token_claim_when_verification_disabled() {
+        props.setRoleVerificationEnabled(false);
+        String token = jwtUtils.generateToken(USER_A, List.of("admin"));
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/admin/users", token, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+        verify(roleVerifier, never()).load(any());
+    }
+
+    // ==================== 响应契约 ====================
+
+    @Test
+    @DisplayName("错误响应必须能被 JSON 解析，且与 common 的 Result 契约一致")
+    void should_emit_parseable_result_body() throws Exception {
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me", null, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        JsonNode body = MAPPER.readTree(bodyOf(exchange));
+        assertThat(body.get("code").asInt()).isEqualTo(401);
+        assertThat(body.get("msg").asText()).isNotBlank();
+        assertThat(body.has("data")).isTrue();
+    }
+
+    @Test
+    @DisplayName("msg 含引号/换行/反斜杠时响应仍是合法 JSON（手工拼串会在这里炸）")
+    void should_escape_special_characters_in_error_body() throws Exception {
+        String evil = "凭证无效：\"admin\"\\n 换行 \n\t 制表 中文";
+
+        byte[] bytes = filter.buildErrorBody(403, evil);
+
+        JsonNode body = MAPPER.readTree(bytes);
+        assertThat(body.get("code").asInt()).isEqualTo(403);
+        // 原样还原，说明是标准转义而不是被截断
+        assertThat(body.get("msg").asText()).isEqualTo(evil);
+    }
+
+    // ==================== 辅助 ====================
+
+    private MockServerWebExchange exchange(HttpMethod method, String path, String rawToken, String roleHeader) {
+        MockServerHttpRequest.BaseBuilder<?> builder;
+        if (method == HttpMethod.GET) {
+            builder = MockServerHttpRequest.get(path);
+        } else if (method == HttpMethod.OPTIONS) {
+            builder = MockServerHttpRequest.options(path);
+        } else {
+            builder = MockServerHttpRequest.method(method, path);
+        }
+        if (rawToken != null) {
+            builder = builder.header(HttpHeaders.AUTHORIZATION, "Bearer " + rawToken);
+        }
+        if (roleHeader != null) {
+            builder = builder.header(AuthHeaders.X_USER_ROLES, roleHeader);
+        }
+        return MockServerWebExchange.from(builder.build());
+    }
+
+    private GatewayFilterChain capturingChain() {
+        return ex -> {
+            forwarded.add(ex);
+            return Mono.empty();
+        };
+    }
+
+    private String bodyOf(MockServerWebExchange exchange) {
+        return exchange.getResponse().getBodyAsString().block();
+    }
+
+    private RoleSnapshot snapshot(Long userId, List<String> roles, boolean enabled) {
+        RoleSnapshot snapshot = new RoleSnapshot();
+        snapshot.setUserId(userId);
+        snapshot.setRoles(roles);
+        snapshot.setEnabled(enabled);
+        return snapshot;
+    }
+
+    @Test
+    @DisplayName("解析出的载荷必须带 userId（防止空 subject 透传）")
+    void payload_should_carry_user_id() {
+        JwtPayload payload = jwtUtils.parse(jwtUtils.generateToken(USER_A, List.of("user")));
+
+        assertThat(payload.getUserId()).isEqualTo(USER_A);
+        assertThat(payload.getRoles()).containsExactly("user");
+    }
+}

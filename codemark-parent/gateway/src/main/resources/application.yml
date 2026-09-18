@@ -1,0 +1,67 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "http://localhost:5173"
+            allowedMethods: "GET,POST,PUT,DELETE,OPTIONS"
+            allowedHeaders: "*"
+            allowCredentials: true
+      routes:
+        - id: user-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/user/**
+        - id: content-service
+          uri: lb://content-service
+          predicates:
+            - Path=/api/content/**
+        - id: interaction-service
+          uri: lb://interaction-service
+          predicates:
+            - Path=/api/interaction/**
+        # 管理后台接口（Day24）。命中后由 AuthGlobalFilter 走查库二次校验，
+        # 未通过根本到不了这里。后续审核类接口拆到 content-service 时改这一条即可。
+        - id: admin-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/admin/**
+
+# JWT：必须与 user-service 完全一致，否则网关解不开业务服务签发的 token
+# 密钥长度不少于 32 字节（HS256 硬要求），生产环境改为环境变量注入
+jwt:
+  secret: chenjialin0712codemarkservice0910
+  expire: 7200   # 秒
+
+auth:
+  # ⚠️ 白名单必须与控制器实际映射、以及上面的路由谓词三方一致。
+  # 此前写的是 /sys-user/user/login（既不含 /api 前缀，又多一层 /sys-user），
+  # 与路由 Path=/api/user/** 和控制器映射都对不上，白名单等于从未生效。
+  # deny by default：没列在这里的路径一律要凭证。
+  white-list:
+    - /api/user/register
+    - /api/user/login
+    - /api/content/list
+    - /api/content/{id}
+    - /api/user/check
+  # 管理员路径：命中后第二层查库，以数据库角色为准（token 声明只作提示）
+  admin-paths:
+    - /api/admin/**
+  allow-options: true
+  role-verification-enabled: true
+  role-verify-timeout-ms: 2000
+  role-verify-service: user-service
+  role-verify-path: /internal/users/{userId}/roles
+
+logging:
+  level:
+    com.codemark.gateway: INFO

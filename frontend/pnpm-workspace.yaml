@@ -1,0 +1,11 @@
+# pnpm 11 起，原先放在 package.json 的 "pnpm" 字段已迁到本文件。
+#
+# allowBuilds：允许哪些依赖运行安装脚本。
+#   esbuild   —— 必须。它的 postinstall 落地平台原生二进制，
+#                没有它 vite 无法启动（pnpm 默认阻止依赖脚本，这是供应链防护）
+#   vue-demi  —— 切换 Vue 2/3 兼容层的小脚本，装上更稳
+#   msw       —— CLI 后置脚本，本项目不用其 CLI（worker 手动 init），但允许无副作用
+allowBuilds:
+  esbuild: true
+  msw: true
+  vue-demi: true

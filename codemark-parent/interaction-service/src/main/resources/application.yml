@@ -1,0 +1,25 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: interaction-service
+  # 数据源配置
+  datasource:
+    url: jdbc:mysql://localhost:3306/interaction_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+    username: root
+    password: 1234
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+
+# MyBatis-Plus 配置
+mybatis-plus:
+  mapper-locations: classpath*:com/codemark/**/mapper/**/*.xml   # XML映射文件位置
+  configuration:
+    map-underscore-to-camel-case: true          # 驼峰映射
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # 控制台打印SQL，开发期很有用
+  global-config:
+    banner: false

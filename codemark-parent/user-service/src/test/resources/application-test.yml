@@ -1,0 +1,36 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+  main:
+    allow-bean-definition-overriding: true
+
+mybatis-plus:
+  mapper-locations: classpath*:com/codemark/**/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+jwt:
+  secret: test-secret-key-for-unit-tests-only
+  expire: 7200
+
+logging:
+  level:
+    com.codemark: DEBUG
+
+# 禁用 WebConfig 中的拦截器（测试环境）
+codemark:
+  web:
+    interceptor:
+      enabled: false

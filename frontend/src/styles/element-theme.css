@@ -1,0 +1,101 @@
+/* ============================================================
+   Element Plus 主题层
+   ------------------------------------------------------------
+   手法：Element Plus 2.x 的样式全部基于 CSS 变量，
+   因此覆盖 :root 上的 --el-* 变量即可换肤，
+   不需要引入 scss 主题编译链（省掉 sass 依赖，构建更快）。
+   顺序要求：必须在 element-plus/dist/index.css 之后引入。
+   ============================================================ */
+
+:root {
+  /* ---------- 主色：青绿 ---------- */
+  --el-color-primary: #0d9488;
+  --el-color-primary-light-3: #47b3a9;
+  --el-color-primary-light-5: #79c8c1;
+  --el-color-primary-light-7: #abded9;
+  --el-color-primary-light-8: #c4e8e4;
+  --el-color-primary-light-9: #f0fdfa;
+  --el-color-primary-dark-2: #0a766c;
+
+  --el-color-success: #059669;
+  --el-color-warning: #f59e0b;
+  --el-color-danger: #dc2626;
+  --el-color-error: #dc2626;
+  --el-color-info: #6b7280;
+
+  /* ---------- 文本 ---------- */
+  --el-text-color-primary: #1c1e21;
+  --el-text-color-regular: #3f444b;
+  --el-text-color-secondary: #6b7280;
+  --el-text-color-placeholder: #9ca3af;
+  --el-text-color-disabled: #c0c4cc;
+
+  /* ---------- 边框：与设计令牌的细线体系对齐 ---------- */
+  --el-border-color: #e5e7eb;
+  --el-border-color-light: #f0f1ef;
+  --el-border-color-lighter: #f4f5f3;
+  --el-border-color-extra-light: #fafaf8;
+  --el-border-color-hover: #d1d5db;
+
+  --el-fill-color-blank: #ffffff;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #fafaf8;
+  --el-bg-color-overlay: #ffffff;
+
+  /* ---------- 圆角：贴合「方正、克制」的设计立场 ---------- */
+  --el-border-radius-base: 3px;
+  --el-border-radius-small: 2px;
+  --el-border-radius-round: 999px;
+
+  /* ---------- 字体 ---------- */
+  --el-font-family: 'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC',
+    -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  --el-font-size-base: 15px;
+
+  /* ---------- 阴影：Element 默认阴影对本设计过重 ---------- */
+  --el-box-shadow-light: 0 2px 8px rgba(28, 30, 33, 0.06);
+  --el-box-shadow: 0 4px 16px rgba(28, 30, 33, 0.1);
+  --el-box-shadow-dark: 0 8px 24px rgba(28, 30, 33, 0.12);
+
+  /* 主色按钮的文字必须是白色 */
+  --el-color-primary-text-color: #ffffff;
+}
+
+/* Element 的输入框在「无边框 + 细线」体系下需要收紧默认高度与内边距，
+   避免出现 40px 大圆角输入框这种与全站语汇冲突的元素 */
+.el-input__wrapper,
+.el-textarea__inner {
+  border-radius: var(--cm-radius);
+  box-shadow: 0 0 0 1px var(--cm-line) inset;
+  transition: box-shadow 0.15s ease;
+}
+
+.el-input__wrapper:hover,
+.el-textarea__inner:hover {
+  box-shadow: 0 0 0 1px var(--cm-line-strong) inset;
+}
+
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--cm-accent) inset;
+}
+
+.el-button {
+  border-radius: var(--cm-radius);
+  font-weight: var(--cm-weight-medium);
+}
+
+/* 表格去掉 Element 默认的斑马纹，改用细线 —— 与全站分隔手段一致 */
+.el-table th.el-table__cell {
+  background-color: var(--cm-surface-sunken);
+  color: var(--cm-ink-2);
+  font-weight: var(--cm-weight-semibold);
+}
+
+/* 弹层统一用唯一允许的阴影 */
+.el-popper,
+.el-dropdown__popper,
+.el-select__popper {
+  box-shadow: var(--cm-shadow-pop);
+  border-radius: var(--cm-radius-lg);
+}
