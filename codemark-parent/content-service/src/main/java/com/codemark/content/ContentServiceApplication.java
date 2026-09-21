@@ -7,12 +7,15 @@ import org.springframework.boot.autoconfigure.data.redis.RedisReactiveAutoConfig
 import org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.openfeign.EnableFeignClients;
+import org.springframework.context.annotation.ComponentScan;
 
 @SpringBootApplication(exclude = {
         RedisAutoConfiguration.class,
         RedisReactiveAutoConfiguration.class,
         RedisRepositoriesAutoConfiguration.class,
 })
+
+@ComponentScan(basePackages = {"com.codemark.common", "com.codemark.content"})
 @EnableDiscoveryClient
 @EnableFeignClients(basePackages = "com.codemark.common.feign")
 public class  ContentServiceApplication {

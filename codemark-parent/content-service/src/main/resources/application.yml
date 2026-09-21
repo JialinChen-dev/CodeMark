@@ -6,7 +6,10 @@ spring:
     name: content-service
   # 数据源配置
   datasource:
-    url: jdbc:mysql://localhost:3306/content_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+    # rewriteBatchedStatements=true：让 MySQL 驱动把 addBatch 攒的多次 INSERT 合并成
+    # INSERT INTO ... VALUES (...),(...),(...)，否则 MyBatis-Plus 的 saveBatch 只是
+    # 少几次网络往返，语句条数没变。绑标签一次插 5 行，这个参数是真实收益。
+    url: jdbc:mysql://localhost:3306/content_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
     username: root
     password: 1234
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -23,3 +26,6 @@ mybatis-plus:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # 控制台打印SQL，开发期很有用
   global-config:
     banner: false
+
+# 公开路径已收敛到 common 的 PublicPaths（api.md 0.4），网关与服务内拦截器共享同一份规则，
+# 不再需要 extra-exclude-paths。方法语义（GET 公开 / POST 要登录）也由 PublicPaths 统一判定。

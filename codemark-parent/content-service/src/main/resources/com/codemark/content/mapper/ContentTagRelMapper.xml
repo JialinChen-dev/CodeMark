@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.codemark.content.mapper.ContentTagRelMapper">
+
+    <!--
+      一次 IN 取回多条内容各自的标签 —— 列表接口避免 N+1 的关键查询。
+
+      对应关系：N 条内容各查一次 = 1 + N 次数据库往返；
+      这里无论 contentIds 有 10 个还是 50 个，都只有 1 次往返，
+      分组在 Java 内存里用 groupingBy 完成。
+
+      ⚠️ 调用方必须保证 contentIds 非空：空集合会让 foreach 生成 "IN ()"，
+      那是 SQL 语法错误，而不是「查不到任何行」。Service 层已有卫语句拦截。
+    -->
+    <select id="selectTagRows" resultType="com.codemark.content.vo.ContentTagRow">
+        SELECT r.content_id AS contentId,
+               r.tag_id     AS tagId,
+               t.tag_name   AS tagName,
+               t.sort       AS sort
+        FROM content_tag_rel r
+                 JOIN tag t ON t.id = r.tag_id
+        WHERE r.content_id IN
+        <foreach collection="contentIds" item="id" separator="," open="(" close=")">
+            #{id}
+        </foreach>
+        ORDER BY t.sort ASC, t.id ASC
+    </select>
+
+</mapper>

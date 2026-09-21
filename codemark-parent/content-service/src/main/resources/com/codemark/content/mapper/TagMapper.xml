@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.codemark.content.mapper.TagMapper">
+
+    <!--
+      标签列表 + 已发布内容数。
+
+      ⚠️ 两处都不能改错，否则会静默出错：
+
+      1. c.status = 1 必须写在 LEFT JOIN 的 ON 子句里，不能写进 WHERE。
+         写在 WHERE 会把「没有任何内容的空标签」整行过滤掉 —— 用户刚创建完标签，
+         列表里立刻搜不到，看起来就像功能坏了。
+         写在 ON 里则只是让这些标签的 COUNT 为 0，行本身保留。
+
+      2. 必须是 LEFT JOIN 而不是 INNER JOIN，理由同上。
+
+      3. 统计口径必须是已发布（status = 1）。这是公开接口，
+         若把待审核内容也算进去，任何人都能用「标签总数 − 列表里可见的数量」
+         推算出平台有多少内容还在审核中。
+    -->
+    <select id="selectTagList" resultType="com.codemark.content.vo.TagVO">
+        SELECT t.id          AS id,
+               t.tag_name    AS tagName,
+               t.sort        AS sort,
+               COUNT(c.id)   AS contentCount
+        FROM tag t
+                 LEFT JOIN content_tag_rel r ON r.tag_id = t.id
+                 LEFT JOIN content c ON c.id = r.content_id AND c.status = 1
+        GROUP BY t.id, t.tag_name, t.sort
+        ORDER BY t.sort ASC, t.id ASC
+    </select>
+
+</mapper>
