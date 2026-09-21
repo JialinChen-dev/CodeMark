@@ -64,13 +64,7 @@ class AuthGlobalFilterTest {
     void setUp() {
         jwtUtils = new JwtUtils(SECRET, EXPIRE);
         props = new AuthProperties();
-        props.setWhiteList(List.of(
-                "/api/user/register",
-                "/api/user/login",
-                "/api/content/list",
-                "/api/content/{id}",
-                // 整段放开的写法：有了它，路径规范化才是必需的防线
-                "/api/public/**"));
+        // 公开路径由 common 的 PublicPaths 单一事实源决定，网关不再单独配置白名单
         props.setAdminPaths(List.of("/api/admin/**"));
         props.setAllowOptions(true);
         props.setRoleVerificationEnabled(true);
@@ -83,7 +77,7 @@ class AuthGlobalFilterTest {
     // ==================== ① 判：白名单 / 预检 ====================
 
     @Test
-    @DisplayName("白名单路径无需 token 直接放行")
+    @DisplayName("公开路径无需 token 直接放行")
     void should_pass_through_whitelist_without_token() {
         MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/login", null, null);
 
@@ -95,13 +89,24 @@ class AuthGlobalFilterTest {
     }
 
     @Test
-    @DisplayName("白名单支持 Ant 风格占位符：/api/content/{id}")
+    @DisplayName("Ant 风格占位符：GET /api/content/contents/* 公开")
     void should_match_ant_pattern_whitelist() {
-        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/content/9527", null, null);
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/content/contents/9527", null, null);
 
         filter.filter(exchange, capturingChain()).block();
 
         assertThat(forwarded).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("公开路径限定方法：GET 公开，但 POST 同路径（发布内容）必须登录")
+    void should_require_auth_when_method_not_public() {
+        MockServerWebExchange exchange = exchange(HttpMethod.POST, "/api/content/contents", null, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).isEmpty();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -126,12 +131,12 @@ class AuthGlobalFilterTest {
     }
 
     @Test
-    @DisplayName("整段放开的白名单也不能被穿越借用：/api/public/foo/../../admin/audit 必须拦下")
+    @DisplayName("整段放开的公开路径也不能被穿越借用：/internal/foo/../../admin/audit 必须拦下")
     void should_not_bypass_wildcard_whitelist_by_path_traversal() {
         // Ant 的 ** 会匹配任意层级（含 ../），所以必须先规范化路径再匹配：
-        // 规范化后是 /api/admin/audit，已经跳出 /api/public/** 的范围。
+        // 规范化后是 /api/admin/audit，已经跳出 /internal/** 的范围。
         // 去掉 normalize() 这一步，本用例就会变红。
-        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/public/foo/../../admin/audit", null, null);
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/internal/foo/../../admin/audit", null, null);
 
         filter.filter(exchange, capturingChain()).block();
 
@@ -140,9 +145,9 @@ class AuthGlobalFilterTest {
     }
 
     @Test
-    @DisplayName("正常访问整段放开的白名单仍然放行（防止规范化误伤）")
+    @DisplayName("正常访问整段放开的公开路径仍然放行（防止规范化误伤）")
     void should_allow_normal_wildcard_whitelist_path() {
-        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/public/banner", null, null);
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/internal/users/42/roles", null, null);
 
         filter.filter(exchange, capturingChain()).block();
 

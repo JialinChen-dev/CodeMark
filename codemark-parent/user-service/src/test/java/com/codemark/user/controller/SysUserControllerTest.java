@@ -93,7 +93,10 @@ class SysUserControllerTest {
 
         // When & Then: GET /api/user/me 返回 401
         mockMvc.perform(get("/api/user/me"))
-                .andExpect(status().isOk())  // 全局异常处理器包装为 200
+                // HTTP 状态码必须与业务码语义一致（api.md 0.3）：code=401 就真的要返回 401，
+                // 不再走「HTTP 200 但业务失败」的反模式。
+                // 这里原来是 status().isOk()，那是旧架构下异常一律返回 200 时写的。
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401))
                 .andExpect(jsonPath("$.msg").value("未登录"));
     }
@@ -135,7 +138,8 @@ class SysUserControllerTest {
         mockMvc.perform(put("/api/user/profile")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nickname\":\"新昵称\"}"))
-                .andExpect(status().isOk())
+                // 同上：code=401 → HTTP 401
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401))
                 .andExpect(jsonPath("$.msg").value("未登录"));
     }

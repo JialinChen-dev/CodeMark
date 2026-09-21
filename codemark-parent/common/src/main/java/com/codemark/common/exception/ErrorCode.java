@@ -1,0 +1,108 @@
+package com.codemark.common.exception;
+
+import org.springframework.http.HttpStatus;
+
+import java.util.Arrays;
+
+/**
+ * 业务错误码的单一事实源：code + 默认文案 + HTTP 状态码 三位一体。
+ *
+ * <p>契约依据 {@code frontend/docs/api.md} 第 0.5 节错误码表，逐条对应。
+ * 在此之前，"2003 是什么"这个知识散布在三处 —— 抛出点的文案、CodeToHttpStatus
+ * 的映射注释、Controller 的 Swagger 描述 —— 新增一个错误要同步改三处，漏一处就静默漂移。
+ * 收敛到这里之后：新增错误 = 加一行枚举，其余全部自动推导。</p>
+ *
+ * <h3>三类 code</h3>
+ * <ul>
+ *   <li><b>通用码（&lt; 1000）</b>：code 即 HTTP 语义（400/401/403...），枚举里只收实际被抛出的 401。</li>
+ *   <li><b>细分码（&gt;= 1000）</b>：查本枚举的映射。</li>
+ *   <li><b>未收录的 code</b>：走 {@link #statusOf(int)} 的兜底（先按 HTTP 语义解析，再回退 500）。</li>
+ * </ul>
+ */
+public enum ErrorCode {
+
+    // ---------- 通用 ----------
+    UNAUTHORIZED(401, "未登录", HttpStatus.UNAUTHORIZED),
+
+    // ---------- 1xxx 用户域 ----------
+    USER_NOT_FOUND(1001, "用户不存在", HttpStatus.NOT_FOUND),
+    USERNAME_DUPLICATED(1002, "用户名已存在", HttpStatus.CONFLICT),
+    LOGIN_FAILED(1003, "用户名或密码错误", HttpStatus.UNAUTHORIZED),
+    ACCOUNT_DISABLED(1004, "账号已被禁用", HttpStatus.FORBIDDEN),
+    TOKEN_EXPIRED(1005, "token 已过期", HttpStatus.UNAUTHORIZED),
+    TOKEN_INVALID(1006, "token 无效", HttpStatus.UNAUTHORIZED),
+    REFRESH_TOKEN_INVALID(1007, "刷新令牌无效或过期", HttpStatus.UNAUTHORIZED),
+    PHONE_DUPLICATED(1008, "手机号已注册", HttpStatus.CONFLICT),
+
+    // ---------- 2xxx 内容域 ----------
+    CONTENT_NOT_FOUND(2001, "内容不存在", HttpStatus.NOT_FOUND),
+    CONTENT_FORBIDDEN(2002, "内容不可见", HttpStatus.FORBIDDEN),
+    TAG_DUPLICATE(2003, "标签已存在", HttpStatus.CONFLICT),
+    TAG_HAS_CONTENT(2004, "标签下仍有内容，不可删除", HttpStatus.CONFLICT),
+    CONTENT_STATE_NOT_ALLOWED(2005, "内容状态不允许该操作", HttpStatus.BAD_REQUEST),
+    FILE_TYPE_UNSUPPORTED(2006, "文件类型不支持", HttpStatus.BAD_REQUEST),
+    FILE_TOO_LARGE(2007, "文件超出大小限制", HttpStatus.BAD_REQUEST),
+    TAG_NOT_FOUND(2008, "标签不存在", HttpStatus.NOT_FOUND),
+
+    // ---------- 3xxx 互动域 ----------
+    LIKE_DUPLICATED(3001, "重复点赞", HttpStatus.CONFLICT),
+    LIKE_NOT_FOUND(3002, "未点赞，无法取消", HttpStatus.NOT_FOUND),
+    COMMENT_TOO_FREQUENT(3003, "评论过于频繁", HttpStatus.TOO_MANY_REQUESTS),
+    COMMENT_DEPTH_EXCEEDED(3004, "评论层级超出限制", HttpStatus.BAD_REQUEST),
+    DANMAKU_TOO_LONG(3005, "弹幕内容长度超出限制", HttpStatus.BAD_REQUEST),
+    DANMAKU_TOO_FREQUENT(3006, "弹幕发送过于频繁", HttpStatus.TOO_MANY_REQUESTS),
+    NOTIFICATION_NOT_FOUND(3007, "通知不存在", HttpStatus.NOT_FOUND),
+    REPLY_TARGET_NOT_FOUND(3008, "要回复的评论不存在或已被删除", HttpStatus.NOT_FOUND),
+    CANNOT_REPLY_SELF(3009, "不能回复自己的评论", HttpStatus.BAD_REQUEST),
+
+    // ---------- 9xxx 网关 ----------
+    GATEWAY_RATE_LIMITED(9001, "网关限流", HttpStatus.TOO_MANY_REQUESTS),
+    DOWNSTREAM_UNAVAILABLE(9002, "下游服务不可用", HttpStatus.SERVICE_UNAVAILABLE);
+
+    private final int code;
+    private final String message;
+    private final HttpStatus httpStatus;
+
+    ErrorCode(int code, String message, HttpStatus httpStatus) {
+        this.code = code;
+        this.message = message;
+        this.httpStatus = httpStatus;
+    }
+
+    public int getCode() {
+        return code;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+
+    public HttpStatus getHttpStatus() {
+        return httpStatus;
+    }
+
+    /** 按 code 查枚举，没有对应项返回 null */
+    public static ErrorCode of(int code) {
+        return Arrays.stream(values())
+                .filter(e -> e.code == code)
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * code → HTTP 状态码。
+     * 已收录的查枚举；未收录的先按「code 本身是 HTTP 语义」解析，再兜底 500。
+     * 宁可暴露 500，也不返回「HTTP 200 但业务失败」的反模式。
+     */
+    public static HttpStatus statusOf(int code) {
+        ErrorCode matched = of(code);
+        if (matched != null) {
+            return matched.httpStatus;
+        }
+        try {
+            return HttpStatus.valueOf(code);
+        } catch (IllegalArgumentException e) {
+            return HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+    }
+}

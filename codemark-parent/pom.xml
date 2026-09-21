@@ -10,22 +10,28 @@
     <packaging>pom</packaging>
 
     <properties>
-        <!--
-          17 而不是 25：
-          本项目运行依赖 JDK 17（已在本机验证：JDK 17.0.6 + SpringBoot 3.2.5 干净编译通过）。
-          此前写的 25 会让每一次不带 -Djava.version=17 的标准构建失败，
-          而报错信息是编译器插件的 "invalid target release: 25"，不指向根因。
-          SpringBoot 3.2.x 的基线就是 17，定在这里语义也最准确。
-        -->
         <java.version>17</java.version>
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
+        <!--
+          用 release 而不是只靠 source/target。
+
+          release 会同时约束「语法级别」和「目标字节码版本」，并且禁止引用更高 JDK 才有的 API；
+          而 source/target 只约束语法和字节码，一旦实际编译用的 JDK 比 17 新，
+          产出的 class 主版本号会跟着变高（例如 JDK 25 会产出 69.0），
+          之后用 JDK 17 的 javac 去读这些 class 就会报
+          「类文件具有错误的版本 69.0, 应为 61.0」。
+
+          这里显式锁死，让字节码版本只取决于配置，不取决于构建机上装了哪个 JDK。
+        -->
+        <maven.compiler.release>${java.version}</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
         <spring.boot.version>3.2.5</spring.boot.version>
         <spring.cloud.version>2023.0.1</spring.cloud.version>
         <spring.cloud.alibaba.version>2023.0.1.0</spring.cloud.alibaba.version>
         <mybatis.plus.version>3.5.5</mybatis.plus.version>
+        <springdoc.version>2.6.0</springdoc.version>
     </properties>
 
     <dependencyManagement>
@@ -64,6 +70,15 @@
                 <version>${mybatis.plus.version}</version>
             </dependency>
 
+            <!-- SpringDoc OpenAPI：版本在这里统一收口。
+                 common 把它标成 optional（避免 spring-webmvc 污染网关的 WebFlux），
+                 所以每个业务模块要显式引入，但不许再写 <version>。 -->
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+
             <!-- 管理公共模块common版本 -->
             <dependency>
                 <groupId>com.codemark</groupId>
@@ -74,6 +89,45 @@
         </dependencies>
     </dependencyManagement>
 
+    <build>
+        <plugins>
+            <!--
+              必须显式指定 surefire 版本。
+
+              Maven 3.6.3 内置的默认版本是 2.12.4（2012 年），它只认 JUnit 3/4，
+              遇到 JUnit 5 的 @Test 会静默跳过 —— 表现是 "Tests run: 0" 且 BUILD SUCCESS，
+              你会以为测试跑过了，实际一个都没执行。这个坑不会报错，只会让你误以为有测试保护。
+
+              3.x 才会走 JUnit Platform 引擎，真正执行 JUnit 5 用例。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+
+            <!--
+              Maven 3.6.3 默认的 compiler 是 3.1（2013 年），它对 JDK 17 的支持很差：
+              不支持 release 参数、增量编译判断也不可靠。明确升到 3.13.0。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <release>${maven.compiler.release}</release>
+                </configuration>
+            </plugin>
+
+            <!-- 默认的 2.5 在文件被占用时会静默放弃删除，留下旧版本 class 污染后续构建 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <version>3.2.0</version>
+            </plugin>
+        </plugins>
+    </build>
+
     <modules>
         <module>common</module>
         <module>gateway</module>
@@ -81,30 +135,5 @@
         <module>content-service</module>
         <module>interaction-service</module>
     </modules>
-
-    <build>
-        <plugins>
-            <!--
-              -parameters：把方法参数名写进字节码。
-              没有它，@PathVariable Long userId / @RequestParam String keyword 这类
-              「不写名字」的写法会在运行期报
-              "Name for argument of type [java.lang.Long] not specified..."，
-              而且只在真正收到请求时炸 —— 编译期和启动期都是绿的，最难定位的一类问题。
-              Spring Boot 官方父工程默认开了，本项目自建父工程，必须补回来。
-            -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <parameters>true</parameters>
-                </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.2.5</version>
-            </plugin>
-        </plugins>
-    </build>
 
 </project>

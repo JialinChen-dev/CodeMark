@@ -43,16 +43,8 @@ jwt:
   expire: 7200   # 秒
 
 auth:
-  # ⚠️ 白名单必须与控制器实际映射、以及上面的路由谓词三方一致。
-  # 此前写的是 /sys-user/user/login（既不含 /api 前缀，又多一层 /sys-user），
-  # 与路由 Path=/api/user/** 和控制器映射都对不上，白名单等于从未生效。
-  # deny by default：没列在这里的路径一律要凭证。
-  white-list:
-    - /api/user/register
-    - /api/user/login
-    - /api/content/list
-    - /api/content/{id}
-    - /api/user/check
+  # 公开路径已收敛到 common 的 PublicPaths（api.md 0.4），网关与各服务共享同一份规则，
+  # 这里不再配置 white-list。deny by default：没放行的一律要凭证。
   # 管理员路径：命中后第二层查库，以数据库角色为准（token 声明只作提示）
   admin-paths:
     - /api/admin/**

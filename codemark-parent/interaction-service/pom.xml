@@ -29,6 +29,13 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- SpringDoc OpenAPI：实体类上的 @Schema 注解来自这里。
+             common 里把它标成了 optional（避免污染网关的 WebFlux），所以每个需要的服务要显式声明。 -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
+
         <!--nacos注册发现-->
         <dependency>
             <groupId>com.alibaba.cloud</groupId>

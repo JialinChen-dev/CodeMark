@@ -6,7 +6,7 @@ spring:
     name: interaction-service
   # 数据源配置
   datasource:
-    url: jdbc:mysql://localhost:3306/interaction_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+    url: jdbc:mysql://localhost:3306/interaction_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
     username: root
     password: 1234
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -23,3 +23,5 @@ mybatis-plus:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # 控制台打印SQL，开发期很有用
   global-config:
     banner: false
+
+# 公开路径已收敛到 common 的 PublicPaths（api.md 0.4），原因见 content-service 的同名注释

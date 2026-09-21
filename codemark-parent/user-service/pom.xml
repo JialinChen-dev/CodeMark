@@ -12,12 +12,6 @@
     <artifactId>user-service</artifactId>
     <name>user-service</name>
     <description>user-service</description>
-    <!--
-      刻意不在这里覆盖 java.version：
-      此前这里写了 25，会压过父工程的设置，导致本模块编译失败
-      （"无效的目标发行版：25"），而其余模块正常 —— 是最难定位的一类构建问题。
-      统一继承父工程的 17（SpringBoot 3.2.x 基线）。
-    -->
     <dependencies>
         <dependency>
             <groupId>com.baomidou</groupId>
@@ -44,7 +38,9 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- H2 内存数据库（单元测试用） -->
+        <!-- H2：application-test.yml 里把数据源指向了它，缺这个依赖会报
+             "Cannot load driver class: org.h2.Driver"，导致 @SpringBootTest 容器起不来。
+             版本由 SpringBoot BOM 统一管理，这里不要写 version。 -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
@@ -59,7 +55,6 @@
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>2.6.0</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.security</groupId>

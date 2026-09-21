@@ -2,16 +2,24 @@ package com.codemark.common.exception;
 
 import lombok.Getter;
 
+/**
+ * 业务异常：必须携带 {@link ErrorCode}。
+ *
+ * <p>code 和文案都来自枚举，调用方不再手写魔法数字 ——
+ * 之前 {@code new BusinessException(2003, "标签已存在")} 的写法让
+ * 「数字是什么意思」「文案是什么」在每个抛出点各抄一遍，三处知识必然漂移。</p>
+ */
 @Getter
 public class BusinessException extends RuntimeException {
-    private final Integer code;
-    public BusinessException(Integer code, String msg) {
-        super(msg);
-        this.code = code;
+
+    private final ErrorCode errorCode;
+
+    public BusinessException(ErrorCode errorCode) {
+        super(errorCode.getMessage());
+        this.errorCode = errorCode;
     }
 
-    public BusinessException(String msg) {
-        super(msg);
-        this.code = 500;
+    public int getCode() {
+        return errorCode.getCode();
     }
 }

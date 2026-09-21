@@ -1,6 +1,7 @@
 package com.codemark.user.controller;
 
 import com.codemark.common.exception.BusinessException;
+import com.codemark.common.exception.ErrorCode;
 import com.codemark.common.result.Result;
 import com.codemark.common.utils.UserContextHolder;
 import com.codemark.user.dto.LoginRequest;
@@ -64,7 +65,7 @@ public class SysUserController {
     public Result<UserProfileVO> getCurrentUser() {
         Long userId = UserContextHolder.getUserId();
         if (userId == null) {
-            throw new BusinessException(401, "未登录");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         UserProfileVO profile = sysUserService.getProfile(userId);
         return Result.success(profile);
@@ -79,7 +80,7 @@ public class SysUserController {
     public Result<UserProfileVO> updateProfile(@Valid @RequestBody UserUpdate request) {
         Long userId = UserContextHolder.getUserId();
         if (userId == null) {
-            throw new BusinessException(401, "未登录");
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         UserProfileVO profile = sysUserService.updateProfile(userId, request);
         return Result.success(profile);

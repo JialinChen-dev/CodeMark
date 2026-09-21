@@ -1,5 +1,6 @@
 package com.codemark.gateway;
 
+import com.codemark.common.auth.PublicPaths;
 import com.codemark.common.utils.JwtUtils;
 import com.codemark.gateway.config.AuthProperties;
 import com.codemark.gateway.filter.AuthGlobalFilter;
@@ -39,7 +40,9 @@ class GatewayApplicationTests {
         assertThat(jwtUtils).as("JwtUtils 必须注册").isNotNull();
         assertThat(roleVerifier).as("角色二次校验器必须注册").isNotNull();
         assertThat(authProperties).isNotNull();
-        assertThat(authProperties.getWhiteList()).as("白名单不能为空，否则登录注册都进不来").isNotEmpty();
+        // 公开路径由 common 的 PublicPaths 单一事实源决定，网关 yml 不再配置白名单
+        assertThat(PublicPaths.isPublic("POST", "/api/user/login"))
+                .as("登录路径必须公开，否则前端无法登录").isTrue();
         assertThat(authProperties.getAdminPaths()).as("管理员路径必须配置，否则高危接口无人校验").isNotEmpty();
     }
 }

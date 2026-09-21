@@ -2,6 +2,7 @@ package com.codemark.gateway.filter;
 
 import com.codemark.common.auth.AuthHeaders;
 import com.codemark.common.auth.JwtPayload;
+import com.codemark.common.auth.PublicPaths;
 import com.codemark.common.auth.RoleSnapshot;
 import com.codemark.common.result.Result;
 import com.codemark.common.utils.JwtUtils;
@@ -76,8 +77,8 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         try {
             path = normalize(request.getURI().getPath());
 
-            // ① 判：这个请求归我管吗
-            if (isWhitelisted(path)) {
+            // ① 判：这个请求归我管吗 —— 公开路径由 common 的 PublicPaths 单一事实源判定
+            if (isPublic(request, path)) {
                 return chain.filter(exchange);
             }
             // CORS 预检是 OPTIONS 且不带任何自定义头（含 Authorization），必须放行
@@ -171,8 +172,12 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
     // ==================== ① 判 ====================
 
-    private boolean isWhitelisted(String path) {
-        return matches(props.getWhiteList(), path);
+    /**
+     * 公开路径按「方法 + 路径」判定：GET /api/content/contents 公开，
+     * POST 同路径（发布内容）仍要登录 —— 此前 yml 白名单只认路径，这里是口径收敛的收益。
+     */
+    private boolean isPublic(ServerHttpRequest request, String path) {
+        return PublicPaths.isPublic(request.getMethod().name(), path);
     }
 
     private boolean isAdminPath(String path) {

@@ -9,18 +9,19 @@ import java.util.List;
 /**
  * 网关鉴权配置。
  *
- * <p>deny by default：白名单是「显式放行」清单，没列进去的一律要凭证。
+ * <p>公开路径不在配置里 —— 由 common 的 {@code PublicPaths} 单一事实源统一判定，
+ * 与各服务内拦截器共享同一份规则。此前白名单写在 yml 里，曾因与控制器映射、
+ * 路由谓词三方不一致而「从未生效」，这正是本类不再承载它的原因。</p>
+ *
+ * <p>deny by default：PublicPaths 没放行的一律要凭证。
  * 宁可新接口上线第一天报一堆 401，也不能让它裸奔一天。</p>
  *
- * <p>路径匹配用 Ant 风格（{@code /api/content/{id}}、{@code /api/admin/**}），
+ * <p>路径匹配用 Ant 风格（{@code /api/admin/**}），
  * 绝不能用 {@code contains} —— 子串匹配可以被 {@code /api/user/login/../admin/audit} 绕过。</p>
  */
 @Data
 @ConfigurationProperties(prefix = "auth")
 public class AuthProperties {
-
-    /** 免鉴权路径（Ant 风格） */
-    private List<String> whiteList = new ArrayList<>();
 
     /** 需要管理员角色的路径（Ant 风格），命中后走查库二次校验 */
     private List<String> adminPaths = new ArrayList<>();

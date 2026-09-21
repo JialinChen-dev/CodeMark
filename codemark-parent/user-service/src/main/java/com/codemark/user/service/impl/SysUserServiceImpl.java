@@ -3,6 +3,7 @@ package com.codemark.user.service.impl;
 import com.codemark.common.auth.AuthHeaders;
 import com.codemark.common.auth.RoleSnapshot;
 import com.codemark.common.exception.BusinessException;
+import com.codemark.common.exception.ErrorCode;
 import com.codemark.common.utils.JwtUtils;
 import com.codemark.user.dto.LoginRequest;
 import com.codemark.user.dto.RegisterRequest;
@@ -56,12 +57,12 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     public void register(RegisterRequest request) {
         // 校验用户名是否已存在
         if (findByUsername(request.getUsername()) != null) {
-            throw new BusinessException(1002, "用户名已存在");
+            throw new BusinessException(ErrorCode.USERNAME_DUPLICATED);
         }
 
         // 校验手机号是否已存在
         if (request.getPhone() != null && findByPhone(request.getPhone()) != null) {
-            throw new BusinessException(1008, "手机号已注册");
+            throw new BusinessException(ErrorCode.PHONE_DUPLICATED);
         }
 
         // 密码加密
@@ -97,15 +98,15 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     public LoginVO login(LoginRequest request) {
         SysUser user = findByUsername(request.getUsername());
         if (user == null) {
-            throw new BusinessException(1003, "用户名或密码错误");
+            throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
 
         if (user.getStatus() != 1) {
-            throw new BusinessException(1004, "账号已被禁用");
+            throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
         }
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new BusinessException(1003, "用户名或密码错误");
+            throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
 
         // 生成 token：角色进 token 只是提示值，高危接口仍以数据库为准（网关二次校验）
@@ -137,7 +138,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     public UserProfileVO getProfile(Long userId) {
         SysUser user = this.getById(userId);
         if (user == null) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
         }
 
         UserProfileVO vo = new UserProfileVO();
@@ -170,7 +171,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     public UserProfileVO updateProfile(Long userId, UserUpdate request) {
         SysUser user = this.getById(userId);
         if (user == null) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
         }
 
         // 只更新允许的字段

@@ -2,40 +2,111 @@ package com.codemark.common.exception;
 
 import com.codemark.common.result.Result;
 import lombok.extern.slf4j.Slf4j;
-
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import java.util.stream.Collectors;
 
 /**
- * 全局异常处理
+ * 全局异常处理。
+ *
+ * <p>契约依据 {@code frontend/docs/api.md} 第 0.3 节：HTTP 状态码承担协议语义，
+ * 必须与 code 一致。因此每个 handler 都返回 {@link ResponseEntity} 显式设置状态码，
+ * 而不是直接 return 一个 {@code Result}（那样一律是 HTTP 200，正是文档里点名反对的反模式）。</p>
+ *
+ * <p>code → HTTP 状态码的换算集中在 {@link ErrorCode#statusOf(int)}，这里不做重复的 switch。</p>
  */
 @Slf4j
-@RestControllerAdvice   //处理Controller异常
+@RestControllerAdvice   // 处理 Controller 异常
 public class GlobalExceptionHandler {
-    //业务异常处理
+
+    /**
+     * 业务异常：HTTP 状态码由 code 换算而来，见 {@link ErrorCode}。
+     */
     @ExceptionHandler(BusinessException.class)
-    public  Result<?> handleBusinessException(BusinessException e){
-        log.warn("业务异常：{}",e.getMessage());
-        return Result.fail(e.getCode(),e.getMessage());
-    }
-    //系统异常处理
-    @ExceptionHandler(Exception.class)
-    public  Result<?> handleSystemException(Exception e){
-        log.error("系统异常：{}",e.getMessage(),e);
-        return Result.fail(500,"系统异常");
-    }
-    //参数校验异常处理
-    @ExceptionHandler (MethodArgumentNotValidException.class)
-    public  Result<?> handleMethodArgumentNotValidException(MethodArgumentNotValidException e){
-        log.warn("参数校验异常：{}",e.getMessage());
-        return Result.fail(400,"参数校验异常");
-    }
-    @ExceptionHandler(MissingServletRequestParameterException.class)
-    public Result<?> handleMissingServletRequestParameterException(MissingServletRequestParameterException e){
-        log.warn("缺少必要参数",e.getParameterName());
-        return Result.fail(400,"缺少必要参数");
+    public ResponseEntity<Result<?>> handleBusinessException(BusinessException e) {
+        int code = e.getCode();
+        HttpStatus status = ErrorCode.statusOf(code);
+        // 只有 5xx 才打 error：4xx 是调用方的问题，不是系统故障，不该污染错误告警
+        if (status.is5xxServerError()) {
+            log.error("业务异常[系统级]：code={}, msg={}", code, e.getMessage(), e);
+        } else {
+            log.warn("业务异常：code={}, msg={}", code, e.getMessage());
+        }
+        return ResponseEntity.status(status).body(Result.fail(code, e.getMessage()));
     }
 
+    /**
+     * 系统异常：统一 500，且**不把异常信息透给前端**（可能含 SQL、堆栈、内网地址）。
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Result<?>> handleSystemException(Exception e) {
+        log.error("系统异常：{}", e.getMessage(), e);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Result.fail(500, "系统异常"));
+    }
+
+    /**
+     * {@code @Valid} 校验 {@code @RequestBody} 失败。
+     *
+     * <p>返回**具体哪个字段错了**，而不是笼统一句"参数校验异常"——
+     * 前端据此把错误挂在对应输入框下面；笼统文案会让用户不知道该改哪个框。</p>
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Result<?>> handleMethodArgumentNotValidException(MethodArgumentNotValidException e) {
+        String msg = e.getBindingResult().getFieldErrors().stream()
+                .map(this::describe)
+                .collect(Collectors.joining("; "));
+        log.warn("参数校验异常：{}", msg);
+        return ResponseEntity.badRequest().body(Result.fail(400, msg));
+    }
+
+    /**
+     * {@code @RequestParam} 必填参数缺失。
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<Result<?>> handleMissingServletRequestParameterException(
+            MissingServletRequestParameterException e) {
+        // 注意：slf4j 用 {} 占位，直接把变量名当第二个参数传进去会被丢弃
+        String msg = "缺少必要参数：" + e.getParameterName();
+        log.warn(msg);
+        return ResponseEntity.badRequest().body(Result.fail(400, msg));
+    }
+
+    /**
+     * 唯一索引冲突兜底。
+     *
+     * <p>正常的业务代码应当在 Service 层主动 catch 并转成语义化业务码（例如标签重名转 2003）。
+     * 走到这里说明**漏捕获了**，是实现缺陷，所以回 500 而不是掩盖成成功。</p>
+     */
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<Result<?>> handleDuplicateKeyException(DuplicateKeyException e) {
+        log.error("唯一索引冲突未被业务层捕获，请检查 Service 是否漏了 try-catch：{}", e.getMessage(), e);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Result.fail(500, "数据冲突"));
+    }
+
+    /**
+     * 接口路径不存在（Spring 6 把静态资源与无映射请求统一成这个异常）。
+     *
+     * <p>修之前它被兜底的 {@code Exception} handler 吃成了 code 500 + HTTP 200，
+     * 导致联调时"路径写错"和"服务真炸了"长得一模一样，极难排查。这里显式认领成 404。</p>
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<Result<?>> handleNoResourceFoundException(NoResourceFoundException e) {
+        log.warn("接口不存在：{}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Result.fail(404, "接口不存在"));
+    }
+
+    private String describe(FieldError error) {
+        return error.getField() + ": " + error.getDefaultMessage();
+    }
 }
