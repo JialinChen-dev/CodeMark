@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Day15 · 上传校验链（讲 / 找 / 预测）</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --ink:#1f2328; --ink2:#4a5259; --ink3:#7b848c;
+    --line:#e3e6ea; --line2:#eef0f3;
+    --blue:#2563eb; --blue-bg:#eff4ff;
+    --red:#c0392b; --red-bg:#fdeded;
+    --amber:#b45309; --amber-bg:#fff6e6;
+    --green:#1a7f45; --green-bg:#e9f7ef;
+    --purple:#6d28d9; --purple-bg:#f3edff;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.75;}
+  .wrap{max-width:1040px;margin:0 auto;padding:28px 20px 90px;}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+  .sub{color:var(--ink3);font-size:13px;margin-bottom:22px}
+  h2{font-size:19px;margin:38px 0 12px;padding-left:11px;border-left:4px solid var(--blue);}
+  h3{font-size:15.5px;margin:22px 0 8px;color:var(--ink);}
+  h4{font-size:14px;margin:16px 0 6px;color:var(--ink2);}
+  p{margin:8px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0;}
+  .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+  .three div{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:12px 14px;font-size:13.5px}
+  .three b{display:block;font-size:11px;letter-spacing:.5px;margin-bottom:5px;color:var(--ink3);text-transform:uppercase}
+  .l1{background:var(--red-bg);border-color:#f3c9c4}
+  .l2{background:var(--amber-bg);border-color:#f2dcb8}
+  .l3{background:var(--blue-bg);border-color:#cddcfb}
+
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px;background:var(--card)}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f4f7;font-weight:600;font-size:12.5px;color:var(--ink2)}
+  td code,p code,li code{background:#f0f2f5;padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:12.5px}
+  .danger{background:var(--red-bg)}
+  .warn{background:var(--amber-bg)}
+  .ok{background:var(--green-bg)}
+
+  /* 代码块 */
+  .cb{background:#1e2430;border-radius:10px;padding:14px 16px;margin:12px 0;overflow-x:auto}
+  .cbhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .cbhead .t{color:#9fb0c4;font-size:12px;font-family:var(--mono)}
+  .btn{background:#2b3545;color:#c7d3e3;border:1px solid #3d4a5e;border-radius:6px;
+    padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit}
+  .btn:hover{background:#364154}
+  .cl{display:flex;font-family:var(--mono);font-size:12.8px;line-height:1.65;color:#d8e0ea;white-space:pre;position:relative}
+  .ln{display:inline-block;width:30px;flex:0 0 30px;color:#5a6b80;user-select:none;text-align:right;padding-right:12px}
+  .src{flex:1}
+  .cl.hot{cursor:pointer;border-radius:4px}
+  .cl.hot:hover{background:#2a3444}
+  .cl.hot::after{content:"?";position:absolute;right:2px;top:0;color:#f0b429;font-size:11px;font-weight:700}
+  .cl.hot.open{background:#333f52}
+  .cl.hot.open::after{content:"✓";color:#5ec98a}
+  .cn{display:none;margin:2px 0 6px 42px;background:#f4f7fb;border-left:3px solid var(--blue);
+    border-radius:0 6px 6px 0;padding:8px 12px;font-size:13px;color:var(--ink);white-space:normal;font-family:inherit}
+  .cn.show{display:block}
+  .cn .k{font-weight:700;color:var(--blue);font-size:12px}
+  .cn .r{font-weight:700;color:var(--red);font-size:12px}
+  .kw{color:#c792ea}.st{color:#c3e88d}.cm{color:#62738c;font-style:italic}.nm{color:#f78c6c}
+
+  details{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin:10px 0}
+  details[open]{border-color:#c9d4e4}
+  summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--ink)}
+  summary:hover{color:var(--blue)}
+  details .body{margin-top:10px;font-size:13.5px;border-top:1px dashed var(--line);padding-top:10px}
+  .q{background:var(--purple-bg);border:1px solid #ddd0f7;border-radius:9px;padding:12px 15px;margin:12px 0}
+  .q .qt{font-weight:700;color:var(--purple);font-size:14px;margin-bottom:4px}
+  .flow{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px 16px;
+    font-family:var(--mono);font-size:12.5px;line-height:2;color:var(--ink2);overflow-x:auto}
+  .pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:600;margin-right:5px}
+  .p-red{background:var(--red-bg);color:var(--red)}
+  .p-blue{background:var(--blue-bg);color:var(--blue)}
+  .p-amber{background:var(--amber-bg);color:var(--amber)}
+  .p-green{background:var(--green-bg);color:var(--green)}
+  .tip{background:var(--amber-bg);border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  .crit{background:var(--red-bg);border-left:3px solid var(--red);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  ul,ol{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  .toc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:13px}
+  .toc a{color:var(--blue);text-decoration:none;margin-right:14px;display:inline-block;line-height:2}
+  .toc a:hover{text-decoration:underline}
+  .mini{font-size:12.5px;color:var(--ink3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Day15 · 上传校验链</h1>
+<div class="sub">码刻 CodeMark ｜ 教学方式：<b>讲 → 找 → 预测</b>（＋变异题）｜ 2026-09-27</div>
+
+<div class="toc">
+  <a href="#s0">0 进度对账 & 今日三层</a>
+  <a href="#s1">1 业务场景定位</a>
+  <a href="#s2">2 数据流 / 控制流</a>
+  <a href="#s3">3 讲：四道关逐行</a>
+  <a href="#s4">4 找：我动了哪里</a>
+  <a href="#s5">5 预测：先说答案再对</a>
+  <a href="#s6">6 变异题</a>
+  <a href="#s7">7 异常与兜底</a>
+  <a href="#s8">8 Nginx 静态代理</a>
+  <a href="#s9">9 面试话术</a>
+  <a href="#s10">10 今日完成度</a>
+</div>
+
+<!-- ============ 0 ============ -->
+<h2 id="s0">0 · 进度对账 & 今日三层</h2>
+
+<div class="card">
+<h4>前置依赖检查</h4>
+<table>
+<tr><th style="width:22%">Day15 依赖</th><th>状态</th><th>风险</th></tr>
+<tr><td>Day11 标签（已实现）</td><td class="ok">✅ 已跑通</td><td>—</td></tr>
+<tr><td>Day12 发布接口（已实现）</td><td class="ok">✅ 已跑通</td><td>上传返回的 <code>coverUrl</code> 直接喂给它，字段名必须对齐</td></tr>
+<tr><td>Day8 网关鉴权（已实现）</td><td class="ok">✅ 已跑通</td><td class="warn">⚠️ <b>白名单绝不能放行 <code>/api/content/upload</code></b>——放行 = 匿名上传打满磁盘</td></tr>
+<tr><td>Day13/14 前后端联调</td><td class="warn">⏸ 你说未完成</td><td>不阻塞今天（今天不写接口），但明天要补</td></tr>
+<tr><td>后端上传代码</td><td class="warn">⏸ 未实现（api.md 标「待实现」）</td><td>这是好事：<b>先想清楚四道关，再让 coding 工具写</b></td></tr>
+</table>
+</div>
+
+<div class="three">
+  <div class="l1"><b>L1 今天唯一的核心</b>上传校验链（大小 → 类型 → 命名 → 路径）<br>它在防：<b>木马上传 / 路径穿越 / OOM</b></div>
+  <div class="l2"><b>L2 AI 写我 review</b>上传接口骨架、存储路径配置外置、返回 URL 组装</div>
+  <div class="l3"><b>L3 AI 全包</b>Nginx 静态代理配置（今天把 Day17 并进来，只记 3 个考点）</div>
+</div>
+
+<div class="tip">
+<b>今天的玩法（你定的）</b><br>
+<b>讲</b>：下面每段代码，点带 <span style="color:#f0b429;font-weight:700">?</span> 的行之前，先自己说「这行在防什么 / 去掉会出什么事」，说完再点开对答案。<b>说不下去的那行就是缺口</b>，记下来。<br>
+<b>找</b>：第 4 节是一段「被我改动过」的代码，埋了 4 处雷，先自己找，再对答案。<br>
+<b>预测</b>：第 5 节先说会返回什么，再点开对答案。<b>预测错的地方 = 认知缺口</b>。
+</div>
+
+<!-- ============ 1 ============ -->
+<h2 id="s1">1 · 业务场景定位</h2>
+
+<h4>它在整个项目里处于哪一段？</h4>
+<div class="flow">
+用户（浏览器）──选文件──→ <b>上传接口</b> ──返回相对路径──→ 用户填完标题/标签
+                                                              │
+                                                              ▼
+                                              发布接口（Day12）把 coverUrl / videoUrl 存进 content 表
+                                                              │
+                                                              ▼
+                                    列表（Day13）返回 coverUrl ──→ 浏览器向 <b>Nginx</b> 要图片
+</div>
+<ul>
+<li><b>上游</b>：发布页 / 个人主页（前端 <code>useFileUpload.ts</code> 已就绪）</li>
+<li><b>下游</b>：Day12 发布接口（消费 <code>coverUrl</code>/<code>videoUrl</code>）、Day16 视频元数据、Nginx 静态服务</li>
+<li><b>它解决什么用户问题</b>：图文要有封面、视频要有文件。不做 = 平台只有纯文字，产品不成立。</li>
+</ul>
+
+<h4>主流方案对比（至少两种）</h4>
+<table>
+<tr><th style="width:16%">方案</th><th>怎么做</th><th>优点</th><th>缺点</th><th>适用</th></tr>
+<tr><td><b>A. 本地磁盘 + Nginx</b><br><span class="pill p-green">本项目选它</span></td><td>存服务器本地目录，Nginx <code>location</code> 代理出去</td><td>零成本、零依赖、Nginx 直接出文件性能最好、Range 自动支持</td><td>单机容量有限；多实例部署时文件不共享；迁移要搬盘</td><td>MVP、单机、预算有限</td></tr>
+<tr><td>B. 对象存储（OSS/S3）</td><td>后端直传或给前端临时签名直传</td><td>无限扩容、自带 CDN、自带鉴权与防盗链、多实例天然共享</td><td>要钱、要配 SDK、本地开发要 mock</td><td>生产、多实例、有预算</td></tr>
+<tr><td>C. 存数据库 BLOB</td><td>文件二进制写进 MySQL</td><td>事务一致、备份一起走</td><td class="danger"><b>表暴涨、备份慢、查询拖垮、无法走 Nginx 缓存</b>——业界公认反模式</td><td>仅极小图标且必须强一致，几乎不用</td></tr>
+<tr><td>D. 自建 FastDFS/MinIO</td><td>独立文件服务集群</td><td>可控、可私有化</td><td>运维成本高，个人项目严重超配</td><td>公司级私有化场景</td></tr>
+</table>
+
+<div class="tip">
+<b>为什么本项目选 A：</b>MVP 阶段「先跑通，再优化」，零成本零依赖；Day36 上 Docker 时用 volume 挂载目录即可平滑迁移。<br>
+<b>迁移触发条件（什么时候换 OSS）：</b>① 部署第二个实例（本地盘不共享）② 磁盘 &gt; 70% ③ 要防盗链/签名 URL。<br>
+<b>前瞻设计（为什么现在就要留口子）：</b>存储根目录写进配置文件，URL 由后端拼装 —— 将来换 OSS 只改这一处，数据库里的相对路径不用动。
+</div>
+
+<!-- ============ 2 ============ -->
+<h2 id="s2">2 · 数据流 / 控制流</h2>
+
+<div class="flow">
+浏览器 → 网关(JWT 鉴权，<b>不放行 upload</b>) → Nginx(client_max_body_size)
+       → Spring(multipart 解析器，max-file-size) → Controller → Service(<b>四道关</b>) → 磁盘
+</div>
+
+<table>
+<tr><th style="width:5%">#</th><th style="width:17%">步骤</th><th>输入</th><th>处理</th><th>输出 / 失败路径</th></tr>
+<tr><td>0</td><td>网关鉴权</td><td>Authorization</td><td>判白名单 → 取 → 验 → 净 → 转（Day8 五步）</td><td>失败 401；<b>放行则注入 X-User-Id</b></td></tr>
+<tr><td>1</td><td>Nginx 体量拦截</td><td>请求体</td><td><code>client_max_body_size 110m</code></td><td>超限 → <b>413</b>，请求不到后端（省带宽）</td></tr>
+<tr><td>2</td><td>Spring 解析器</td><td>multipart</td><td>≤1MB 进内存，&gt;1MB 写临时磁盘文件</td><td>超 <code>max-file-size</code> → <b>MaxUploadSizeExceededException</b>（<b>进不了你的 Controller</b>）</td></tr>
+<tr><td>3</td><td>Controller</td><td><code>type</code>, <code>file</code></td><td>只做参数接收，不写业务</td><td>—</td></tr>
+<tr><td>4</td><td>关⓪ type 白名单</td><td>typeStr</td><td>转枚举，转不了抛 400</td><td>失败 → <b>400</b></td></tr>
+<tr><td>5</td><td>关① 大小</td><td>type, file.size</td><td>按 type 取上限，O(1) 比较（<b>不读流</b>）</td><td>失败 → <b>2007</b></td></tr>
+<tr><td>6</td><td>关② 类型（魔数）</td><td>文件头 12 字节</td><td>比对魔数 → 得到真实类型</td><td>失败 → <b>2006</b></td></tr>
+<tr><td>7</td><td>关③ 重命名</td><td>真实类型</td><td>UUID + 由魔数反推的扩展名</td><td>—</td></tr>
+<tr><td>8</td><td>关④ 落盘</td><td>root, dir, storeName</td><td>normalize → startsWith 越界校验 → 流式 copy</td><td>失败 → <b>400 / 500</b></td></tr>
+<tr><td>9</td><td>返回</td><td>—</td><td>拼相对路径 URL</td><td><code>{url, fileName, size}</code></td></tr>
+</table>
+
+<div class="crit">
+<b>关键决策点</b><br>
+<b>在哪判断？</b>四道关全在 Service，Controller 一行判断都不写。<br>
+<b>在哪放行？</b>四道关全过 → 才 <code>Files.copy</code>。<br>
+<b>在哪拒绝？</b>关⓪① 在读流<b>之前</b>拒绝（最省）；关② 只读 12 字节就拒绝；关④ 在 <b>createDirectories 之前</b>拒绝（先校验后副作用）。<br>
+<b>在哪回滚？</b><span class="pill p-red">这里有坑</span><b>文件没有回滚</b>。文件不是数据库资源，<code>@Transactional</code> 回滚删不掉已写的文件 —— 这就是"分布式事务"的雏形，Day23/Day33 才正式处理（定时清理孤儿文件）。
+</div>
+
+<!-- ============ 3 ============ -->
+<h2 id="s3">3 · 讲：四道关逐行</h2>
+<p class="mini">操作：先自己说，再点带 <span style="color:#f0b429;font-weight:700">?</span> 的行看答案。说不出来就记进坑位本。</p>
+
+<h3>关⓪ + 关①：type 白名单 与 大小</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">UploadService.java · 关⓪①</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln">1</span><span class="src"><span class="cm">// —— 关⓪：type 是客户端传的字符串，先把「任意字符串」收敛成「有限枚举」——</span></span></div>
+  <div class="cl hot"><span class="ln">2</span><span class="src">UploadType type = UploadType.of(typeStr)</span></div>
+  <div class="cn"><span class="k">在防：</span>type 是外部输入的自由字符串。不收敛成枚举，后面 <code>MAX_BYTES.get(type)</code> 会拿到 <code>null</code>、<code>type.dir()</code> 会 NPE。<br><span class="r">去掉会：</span>传一个不存在的 type → NPE → 500，而且错误码是 500 不是 400，前端无法提示。更糟的是 type 若参与路径拼接，<code>type="../x"</code> 就是穿越。</div>
+  <div class="cl"><span class="ln">3</span><span class="src">        .orElseThrow(() -&gt; <span class="kw">new</span> BusinessException(<span class="nm">400</span>, <span class="st">"未知的上传类型"</span>));</span></div>
+
+  <div class="cl"><span class="ln">4</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">5</span><span class="src"><span class="cm">// —— 关①：大小。四道关里唯一「读文件之前就能拒绝」的一道 ——</span></span></div>
+  <div class="cl hot"><span class="ln">6</span><span class="src"><span class="kw">long</span> max = MAX_BYTES.get(type);   <span class="cm">// cover/avatar 5MB, video 100MB</span></span></div>
+  <div class="cn"><span class="k">在防：</span>不同业务上限不同。头像 5MB、视频 100MB，一个全局值做不到分级。<br><span class="r">去掉会（改成全局一个值）：</span>全局只能取最大值 100MB，于是<b>头像接口能被塞 100MB</b> —— 5MB 的限制形同虚设。</div>
+  <div class="cl hot"><span class="ln">7</span><span class="src"><span class="kw">if</span> (file.isEmpty()) {</span></div>
+  <div class="cn"><span class="k">在防：</span>0 字节文件。它是"能通过大小关"的（0 &lt; 5MB），会流到关②。<br><span class="r">去掉会：</span>不会崩 —— 关② 读不到字节、魔数不匹配，会被 2006 兜住。但<b>错误码是错的</b>：用户传了个空文件，你告诉他"类型不支持"。显式判空是为了给出准确错误码，而不是靠下游侥幸兜住。<span class="pill p-amber">原则：能精确定位的错误，不要靠下游兜。</span></div>
+  <div class="cl"><span class="ln">8</span><span class="src">    <span class="kw">throw new</span> BusinessException(<span class="nm">400</span>, <span class="st">"文件为空"</span>);</span></div>
+  <div class="cl"><span class="ln">9</span><span class="src">}</span></div>
+  <div class="cl hot"><span class="ln">10</span><span class="src"><span class="kw">if</span> (file.getSize() &gt; max) {</span></div>
+  <div class="cn"><span class="k">在防：</span><code>getSize()</code> 读的是 <b>MultipartFile 的元数据</b>——Spring 解析时已经知道多大，<b>不需要把文件读进来</b>。这是 O(1) 的整数比较。<br><span class="r">去掉会：</span>大文件一路走到落盘才被发现，白白吃掉磁盘 IO 和带宽。更严重的写法是 <code>if (file.getBytes().length &gt; max)</code> —— 那就<b>先把整个文件读进堆内存再判大小</b>，100MB 视频 × N 并发 = OOM。这就是计划里写的「别把整个文件读进内存再判大小」。</div>
+  <div class="cl"><span class="ln">11</span><span class="src">    <span class="kw">throw new</span> BusinessException(<span class="nm">2007</span>, <span class="st">"文件超过上限"</span> + max / <span class="nm">1024</span> / <span class="nm">1024</span> + <span class="st">"MB"</span>);</span></div>
+  <div class="cl"><span class="ln">12</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<div class="card">
+<h4>三层大小防御（少一层都不行）</h4>
+<table>
+<tr><th style="width:16%">层</th><th>配置</th><th>超限行为</th><th>为什么还需要下一层</th></tr>
+<tr><td>Nginx</td><td><code>client_max_body_size 110m</code></td><td><b>413</b>，请求不到后端</td><td>它只有一个全局值，做不了 cover/video 分级</td></tr>
+<tr><td>Spring</td><td><code>spring.servlet.multipart.max-file-size</code></td><td>抛 <code>MaxUploadSizeExceededException</code>，<b>进不了 Controller</b></td><td>同样只有一个全局值；<b>且它抛的不是 2007</b>（见预测题 3）</td></tr>
+<tr><td>应用层（关①）</td><td><code>MAX_BYTES.get(type)</code></td><td><b>2007</b></td><td>唯一能按 type 分级的一层，也是唯一能给出契约约定错误码的一层</td></tr>
+</table>
+<span class="pill p-red">硬约束</span>Spring 的 <code>max-file-size</code> 必须 <b>≥ 100MB</b>，否则视频还没走到你的关① 就被 Spring 拦了，返回的是 500 而不是 2007，<b>契约直接对不上</b>。
+</div>
+
+<h3>关②：类型 —— 读魔数，不看扩展名</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">UploadService.java · 关②</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln">13</span><span class="src"><span class="cm">// —— 关②：扩展名是「客户端说的话」，魔数是「文件自己说的话」——</span></span></div>
+  <div class="cl hot"><span class="ln">14</span><span class="src"><span class="kw">private static final int</span> HEAD_LEN = <span class="nm">12</span>;</span></div>
+  <div class="cn"><span class="k">在防：</span>12 不是随便定的，是<b>够用的最小值</b>：JPEG 看 offset 0-2、PNG 看 0-7、MP4 的 <code>ftyp</code> 在 4-7、<b>WEBP 的 <code>WEBP</code> 标记在 8-11</b>。只读 8 字节 → WEBP 判不出来；读 16 字节 → 白读 4 字节。<br><span class="r">改成 8 会：</span>真 .webp 被判成「类型不支持」，用户「我明明传的是 webp」。这种"某一种格式永远失败"的 bug 特别好查，但"某一种格式偶发失败"就难了 —— 见变异题 1。</div>
+  <div class="cl"><span class="ln">15</span><span class="src"></span></div>
+  <div class="cl hot"><span class="ln">16</span><span class="src"><span class="kw">byte</span>[] head;</span></div>
+  <div class="cn"><span class="k">在防：</span>只把「用来判断的那 12 个字节」读进来，不读整个文件。<br><span class="r">去掉会（改成读全文件）：</span>内存和 IO 全浪费在 99.99% 用不上的字节上。</div>
+  <div class="cl hot"><span class="ln">17</span><span class="src"><span class="kw">try</span> (InputStream in = file.getInputStream()) {</span></div>
+  <div class="cn"><span class="k">在防：</span><b>文件描述符泄漏</b>。try-with-resources 保证任何路径（包括抛异常）都关流。<br><span class="r">去掉 try 会：</span>每上传一次泄漏一个 fd，跑一段时间报 <code>Too many open files</code> —— 这会让<b>整个服务的所有文件操作都失败</b>（包括日志文件、类加载），属于会拖垮服务的故障，不只是上传失败。</div>
+  <div class="cl hot"><span class="ln">18</span><span class="src">    head = in.readNBytes(HEAD_LEN);   <span class="cm">// ← 不是 in.read(head)</span></span></div>
+  <div class="cn"><span class="k">在防：</span><code>InputStream.read(byte[])</code> <b>不保证填满数组</b>，它返回"这次实际读到的字节数"，可能只读到 3。<code>readNBytes(int)</code>（JDK9+）循环读直到读满或 EOF。<br><span class="r">改成 read 会：</span>没读满的部分保持 0 → WEBP（看 8-11 位）/MP4（看 4-7 位）间歇性判不出来，而 JPEG 只看前 3 位<b>永远正常</b>。症状是「webp 偶发失败」，本地测 100 次可能一次都复现不了 —— 这是最难查的一类 bug。</div>
+  <div class="cl"><span class="ln">19</span><span class="src">}</span></div>
+  <div class="cl hot"><span class="ln">20</span><span class="src">FileType sniffed = FileType.sniff(head);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>只改扩展名的木马</b>。<code>copy shell.php cat.jpg</code> —— 扩展名 .jpg 完美通过白名单，但文件头是 <code>&lt;?php</code>，魔数关直接拦掉。这是这一关存在的唯一理由。<br><span class="r">去掉会（换成看扩展名 / 看 file.getContentType()）：</span>两者<b>都是客户端说了算</b>。扩展名在文件名里，Content-Type 在请求头里，curl 想造什么造什么。攻击者传上一个 .jpg 名字的 php，如果哪天你的静态目录被配成可执行（或 Nginx 配置出错把请求转给了 PHP-FPM），就是<b>远程代码执行</b>。</div>
+  <div class="cl"><span class="ln">21</span><span class="src"><span class="kw">if</span> (sniffed == <span class="kw">null</span>) {</span></div>
+  <div class="cl"><span class="ln">22</span><span class="src">    <span class="kw">throw new</span> BusinessException(<span class="nm">2006</span>, <span class="st">"文件类型不支持"</span>);</span></div>
+  <div class="cl"><span class="ln">23</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<div class="card">
+<h4>四种格式的魔数（背下来，面试会问「你怎么判断文件类型」）</h4>
+<table>
+<tr><th style="width:14%">格式</th><th>文件头字节（十六进制）</th><th>说明</th></tr>
+<tr><td>JPEG</td><td><code>FF D8 FF</code></td><td>前 3 字节</td></tr>
+<tr><td>PNG</td><td><code>89 50 4E 47 0D 0A 1A 0A</code></td><td>后 4 位是 PNG 的"文件结束标记"防御，防传输截断</td></tr>
+<tr><td>WEBP</td><td>offset 0-3 <code>RIFF</code>，<b>offset 8-11 <code>WEBP</code></b></td><td class="warn">必须读 12 字节才看得到</td></tr>
+<tr><td>MP4</td><td>offset 4-7 <code>ftyp</code></td><td>前 4 字节是 box 长度，不固定</td></tr>
+</table>
+<span class="pill p-amber">补充</span>严格生产环境还需要「魔数通过 + 扩展名在白名单」<b>双条件</b>，以及图片要走二次压缩/重编码（把隐藏在图片数据段里的恶意 payload 彻底洗掉）。MVP 阶段魔数 + 静态目录不可执行已足够。
+</div>
+
+<h3>关③：重命名 —— 落盘名里一个字符都不来自客户端</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">UploadService.java · 关③</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln">24</span><span class="src"><span class="cm">// —— 关③：存到磁盘的名字，一个字符都不能来自客户端 ——</span></span></div>
+  <div class="cl hot"><span class="ln">25</span><span class="src">String ext = sniffed.extension();   <span class="cm">// ← 从魔数结论来，不是从原始文件名来</span></span></div>
+  <div class="cn"><span class="k">在防：</span>扩展名成为<b>「我们相信的那一边」的产出</b>。两个方向都被堵死：① 内容是 php 却叫 <code>cat.jpg</code> → 关② 根本过不来；② 内容是真 jpg 却叫 <code>shell.php</code> → 存盘时被强制改成 <code>.jpg</code>。<br><span class="r">改成从 originalFilename 取扩展名会：</span>文件名是客户端完全可控的。<code>a.jpg</code> 被白名单放过是运气，如果哪天白名单多写了一个扩展名（比如误加了 <code>.jsp</code>），攻击者立刻能用这个通道写可执行后缀的文件。<b>原则：谁可信就只信谁，不要让两份输入（文件名 + 内容）各管一半。</b></div>
+  <div class="cl hot"><span class="ln">26</span><span class="src">String storeName = UUID.randomUUID().toString().replace(<span class="st">"-"</span>, <span class="st">""</span>) + <span class="st">"."</span> + ext;</span></div>
+  <div class="cn"><span class="k">在防（一举三得）：</span><br>· <b>防同名覆盖</b>：两个用户都传 <code>头像.png</code>，用原名后者覆盖前者；UUID 永不冲突，连"并发下两个请求生成同名"的竞态都不存在。<br>· <b>防非法字符</b>：原名可能是中文（URL 编码 / 文件系统编码问题）、空格、<code>...</code>、Windows 保留名（<code>con</code>、<code>nul</code>）、<code>&lt; &gt; : " | ? *</code>。UUID 去掉横杠后是纯 <code>[0-9a-f]</code>，<b>跨 Windows/Linux/macOS 全合法</b>。<br>· <b>防路径穿越</b>：原名可以是 <code>../../etc/cron.d/pwn</code>，直接拼进路径就穿出去了。UUID 里没有 <code>/</code> 也没有 <code>..</code>。<br><span class="r">去掉（用原文件名）会：</span>上面三条全中。而且同名覆盖在并发下是 <b>TOCTOU 竞态</b>——「先查有没有同名再决定用不用」这个判断和写入之间有时间窗，应用层 if 挡不住。</div>
+  <div class="cl"><span class="ln">27</span><span class="src"><span class="cm">// 原始文件名只进数据库（列表展示「用户看到的名字」），不进文件系统</span></span></div>
+  </div>
+</div>
+
+<div class="tip">
+<b>为什么不保留原文件名做「可读性」？</b>可读性该存在数据库里（单独一列 <code>origin_name</code>），落盘名只求安全 —— <b>职责分离</b>。一个东西同时满足"安全"和"可读"往往两个都做不好。<br>
+<b>顺手带来的一个好处（跨关联系，面试加分）：</b>文件名是 UUID 意味着「内容一变，文件名一定变」，所以 Nginx 可以放心配 <code>expires 30d</code> 强缓存，<b>永远不用担心用户看到旧图</b>。这就是命名策略顺手送的缓存收益（见第 8 节）。
+</div>
+
+<h3>关④：落盘 —— 唯一决定「文件到底写到哪」的一道</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">UploadService.java · 关④</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln">28</span><span class="src"><span class="cm">// rootDir 来自 @Value("${codemark.upload.root}") —— 不写死</span></span></div>
+  <div class="cl hot"><span class="ln">29</span><span class="src">Path root = Paths.get(rootDir).toAbsolutePath().normalize();</span></div>
+  <div class="cn"><span class="k">在防：</span>① <code>toAbsolutePath()</code>：后面的 <code>startsWith</code> 是路径比较，双方必须同为绝对路径，否则相对路径和绝对路径比较结果不可预测。② <code>normalize()</code>：把 <code>.</code> <code>..</code> 折叠掉，让 root 成为"干净基准"。③ <b>配置外置</b>：本地 <code>D:/tmp</code>、服务器 <code>/data/codemark/media</code>，写死 = 每次部署改代码；而且配置外置本身就是一条安全边界（改部署不改代码）。<br><span class="r">去掉会：</span>基准不干净 → 后面的越界判断失效，穿越检测形同虚设。</div>
+  <div class="cl hot"><span class="ln">30</span><span class="src">Path dir  = root.resolve(type.dir()).resolve(datePath()).normalize();</span></div>
+  <div class="cn"><span class="k">在防：</span><code>resolve</code> 是<b>无脑拼接</b>，它不会拒绝 <code>..</code>。<code>root.resolve("../tmp")</code> 得到 <code>/data/media/../tmp</code> —— 如果不 normalize 就直接拿来用，文件真的会写到 <code>/data/tmp</code>。normalize 把穿越<b>显式化</b>，才能被下面第 33 行的判断抓到。<br><span class="cm">datePath() = "2026/09"</span>：按日期分目录。为什么？单目录塞几十万文件会让 ls / 备份 / 迁移变慢，按日期分还能直接用 <code>find -mtime</code> 清理过期文件。</div>
+  <div class="cl hot"><span class="ln">31</span><span class="src">rejectIfOutside(dir, root);</span></div>
+  <div class="cn"><span class="k">在防：</span>目录级越界。虽然 dir 由内部枚举和日期生成（理论可控），但校验<b>不信任上游，只信任自己脚下</b>。<br><span class="r">去掉会：</span>如果哪天 <code>type.dir()</code> 被人改成可配置（比如读数据库配置），立刻变成穿越入口。</div>
+  <div class="cl"><span class="ln">32</span><span class="src">Path dest = dir.resolve(storeName).normalize();</span></div>
+  <div class="cl hot"><span class="ln">33</span><span class="src">rejectIfOutside(dest, root);</span></div>
+  <div class="cn"><span class="k">在防：</span>文件级越界。你可能会问「storeName 是 UUID，怎么可能穿？」—— 现在确实不可能。但这一行防的是<b>未来</b>：哪天有人为了"方便排查"改成「原文件名 + UUID 前缀」，<code>../../evil.jsp</code> 就直接穿出去了。<b>纵深防御原则：校验要贴着危险动作发生的那一刻，而不是寄希望于上游永远正确。</b><br><span class="r">去掉会：</span>安全属性从「有两道独立的墙」降级成「依赖一个约定」，而约定是最容易被后人改掉的东西。</div>
+  <div class="cl hot"><span class="ln">34</span><span class="src">Files.createDirectories(dest.getParent());</span></div>
+  <div class="cn"><span class="k">在防：</span>日期目录第一次出现时不存在，copy 会失败。<code>createDirectories</code>（复数）是<b>幂等</b>的：已存在不报错，且会创建多级。<br><span class="r">用 createDirectory（单数）会：</span>目录已存在时抛 <code>FileAlreadyExistsException</code> —— 于是「同一天第二次上传」必失败，这是个本地绝对测不出来的 bug（第一次跑永远成功）。<br><span class="r">位置也有讲究：</span>它必须在第 33 行<b>之后</b>。先建目录再校验 = 即使判定非法路径，目录已经被建出来了（副作用发生在校验之前），攻击者能借此探测和污染文件系统目录结构。</div>
+  <div class="cl"><span class="ln">35</span><span class="src"><span class="kw">try</span> (InputStream in = file.getInputStream()) {</span></div>
+  <div class="cl hot"><span class="ln">36</span><span class="src">    Files.copy(in, dest, StandardCopyOption.REPLACE_EXISTING);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>流式拷贝</b> —— 内存占用是<b>固定的 8KB 缓冲区</b>，跟文件大小无关。100MB 视频和 1KB 图片占用一样多。<br><span class="r">换成 <code>Files.write(dest, file.getBytes())</code> 会：</span><code>getBytes()</code> 把整个文件读进 <code>byte[]</code> 堆内存。1 个 100MB 视频 = 100MB 堆，10 个并发 = 1GB → <b>OOM，整个服务崩</b>（不是上传失败，是全站 500）。注意 Spring 的 <code>file-size-threshold</code> 救不了你 —— 那是"写到磁盘临时文件"，这里是"写进你的堆"。<br><span class="r">REPLACE_EXISTING 的取舍：</span>它会在 UUID 撞车时静默覆盖。更严格的做法是 <code>CREATE_NEW</code>（撞了就抛错，暴露问题）或「先写 <code>.tmp</code> 再 <code>ATOMIC_MOVE</code>」（见下面加练）。</div>
+  <div class="cl"><span class="ln">37</span><span class="src">}</span></div>
+  <div class="cl"><span class="ln">38</span><span class="src"></span></div>
+  <div class="cl hot"><span class="ln">39</span><span class="src"><span class="kw">private void</span> rejectIfOutside(Path candidate, Path root) {</span></div>
+  <div class="cn"><span class="k">在防：</span>把「越界判断」抽成一个有名字的方法。<b>方法名即注释</b> —— 符合你的代码红线（主流程不许嵌套 if，卫语句优先）。</div>
+  <div class="cl hot"><span class="ln">40</span><span class="src">    <span class="kw">if</span> (!candidate.startsWith(root)) {</span></div>
+  <div class="cn"><span class="k">在防：</span><b>整个功能里唯一真正拦住路径穿越的一行。</b><code>Path.startsWith</code> 是<b>按路径段比较</b>的，<code>/data/media-evil</code> <b>不</b> startsWith <code>/data/media</code>。<br><span class="r">换成字符串比较 <code>dest.toString().startsWith(root.toString())</code> 会：</span>① 不比较路径段，<code>/data/mediaevil</code> 会以 <code>/data/media</code> 开头 → 误判为合法；② 更致命 —— 字符串比较<b>不包含 normalize 的语义</b>，<code>/data/media/../tmp/x</code> 字符串上确实以 <code>/data/media</code> 开头 → <b>穿越成功</b>。<br><span class="r">换成 <code>dest.toString().contains(root.toString())</code> 会：</span>更糟，只要路径里出现这串字符就算通过，等于没校验。</div>
+  <div class="cl"><span class="ln">41</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">400</span>, <span class="st">"非法存储路径"</span>);</span></div>
+  <div class="cl"><span class="ln">42</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">43</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<div class="card">
+<h4>加练（不进今天主链路，记进考点）：半写文件</h4>
+<p>现在写的是目标文件本身。如果上传到一半网络断开，磁盘上会留下一个<b>半个的坏文件</b>（而这次请求是抛异常的，不会返回 URL，所以用户拿不到它 —— 但磁盘被白占了）。</p>
+<p><b>严格做法</b>：先写 <code>{uuid}.jpg.tmp</code>，写完再 <code>Files.move(tmp, dest, StandardCopyOption.ATOMIC_MOVE)</code>。<code>ATOMIC_MOVE</code> 在同一文件系统上是原子的，要么看到完整文件要么看不到。</p>
+<p><b>面试话术</b>：「原子性靠文件系统的 rename 保证，rename 在 POSIX 里是原子操作，成本几乎为零，但换来的是『永远不会看到一个写了一半的文件』。」</p>
+</div>
+
+<!-- ============ 4 ============ -->
+<h2 id="s4">4 · 找：下面这段代码被我改动过，找出动了哪里</h2>
+<p class="mini">这是一份「看起来能跑、review 时容易放过」的版本。<b>埋了 4 处雷</b>。先自己找，找完再点开对答案。找不到 3 处以上说明第 3 节没吃透，回去重讲。</p>
+
+<div class="cb">
+  <div class="cbhead"><span class="t">UploadService.java · 「被改动版」（有雷）</span></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="kw">public</span> UploadVO upload(String typeStr, MultipartFile file) <span class="kw">throws</span> IOException {</span></div>
+  <div class="cl"><span class="ln"> 2</span><span class="src">    UploadType type = UploadType.of(typeStr)</span></div>
+  <div class="cl"><span class="ln"> 3</span><span class="src">            .orElseThrow(() -&gt; <span class="kw">new</span> BusinessException(<span class="nm">400</span>, <span class="st">"未知的上传类型"</span>));</span></div>
+  <div class="cl"><span class="ln"> 4</span><span class="src"></span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src">    <span class="cm">// ① 大小</span></span></div>
+  <div class="cl"><span class="ln"> 6</span><span class="src">    <span class="kw">long</span> max = MAX_BYTES.get(type);</span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">    <span class="kw">if</span> (file.getSize() &gt; max) {</span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">2007</span>, <span class="st">"文件超过上限"</span>);</span></div>
+  <div class="cl"><span class="ln"> 9</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">10</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">11</span><span class="src">    <span class="cm">// ② 类型</span></span></div>
+  <div class="cl"><span class="ln">12</span><span class="src">    String ext = FilenameUtils.getExtension(file.getOriginalFilename());</span></div>
+  <div class="cl"><span class="ln">13</span><span class="src">    <span class="kw">if</span> (!ALLOWED_EXT.contains(ext.toLowerCase())) {</span></div>
+  <div class="cl"><span class="ln">14</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">2006</span>, <span class="st">"类型不支持"</span>);</span></div>
+  <div class="cl"><span class="ln">15</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">16</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">17</span><span class="src">    <span class="cm">// ③ 命名</span></span></div>
+  <div class="cl"><span class="ln">18</span><span class="src">    String storeName = UUID.randomUUID() + <span class="st">"."</span> + ext;</span></div>
+  <div class="cl"><span class="ln">19</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">20</span><span class="src">    <span class="cm">// ④ 落盘</span></span></div>
+  <div class="cl"><span class="ln">21</span><span class="src">    Path root = Paths.get(rootDir);</span></div>
+  <div class="cl"><span class="ln">22</span><span class="src">    Path dir  = root.resolve(type.dir()).resolve(LocalDate.now().toString());</span></div>
+  <div class="cl"><span class="ln">23</span><span class="src">    Path dest = dir.resolve(storeName);</span></div>
+  <div class="cl"><span class="ln">24</span><span class="src">    Files.createDirectories(dir);</span></div>
+  <div class="cl"><span class="ln">25</span><span class="src">    <span class="kw">if</span> (!dest.toString().startsWith(root.toString())) {</span></div>
+  <div class="cl"><span class="ln">26</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">400</span>, <span class="st">"非法路径"</span>);</span></div>
+  <div class="cl"><span class="ln">27</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">28</span><span class="src">    file.transferTo(dest);</span></div>
+  <div class="cl"><span class="ln">29</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">30</span><span class="src">    <span class="kw">return new</span> UploadVO(<span class="st">"/media/"</span> + type.dir() + <span class="st">"/"</span></span></div>
+  <div class="cl"><span class="ln">31</span><span class="src">                        + LocalDate.now() + <span class="st">"/"</span> + storeName,</span></div>
+  <div class="cl"><span class="ln">32</span><span class="src">                        storeName, (<span class="kw">int</span>) file.getSize());</span></div>
+  <div class="cl"><span class="ln">33</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<details>
+<summary>🔍 雷 1（第 12-13 行）· 安全 · 🔴</summary>
+<div class="body">
+<b>我动了什么：</b>把「读文件头 12 字节比对魔数」换成了「看原始文件名的扩展名」。<br>
+<b>后果：</b><code>copy shell.php cat.jpg</code> 直接通过。扩展名白名单 <code>ALLOWED_EXT</code> 看起来很严谨（jpg/jpeg/png/webp），但<b>它校验的是客户端自己填的名字</b>，等于让小偷自己报身份证。<br>
+<b>怎么发现：</b>这一处改动<b>不会让任何一条正常测试用例变红</b> —— 传真图片依然成功返回 200。这就是它危险的原因：<b>安全性缺陷不会体现在功能测试上</b>。<br>
+<b>正确做法：</b>魔数判定 → 得到 <code>FileType</code> → 由它反推扩展名（第 25 行）。
+</div>
+</details>
+
+<details>
+<summary>🔍 雷 2（第 21、23、25 行）· 安全 · 🔴🔴（最严重）</summary>
+<div class="body">
+<b>我动了三处，合起来构成一次路径穿越：</b><br>
+① 第 21 行去掉了 <code>.toAbsolutePath().normalize()</code> —— root 不干净，且 dest 也没 normalize；<br>
+② 第 23 行 <code>dir.resolve(storeName)</code> 之后<b>没有 normalize</b>；<br>
+③ 第 25 行把 <code>Path.startsWith(root)</code> 换成了<b>字符串</b> <code>dest.toString().startsWith(...)</code>。<br><br>
+<b>后果：</b>字符串比较没有路径段语义，也没有 normalize 语义。<code>/data/media/../tmp/evil</code> 在字符串上<b>确实以</b> <code>/data/media</code> 开头 → 校验通过 → 文件写到 root 外面。配合雷 1（扩展名来自文件名），攻击者能拼出任意路径。<br>
+<b>一句话结论：</b><b>「字符串前缀检查」不是路径越界检查。</b>这是面试高频追问点。<br>
+<b>正确做法：</b><code>root</code> 和 <code>dest</code> 都 normalize，判越界用 <code>Path.startsWith</code>。
+</div>
+</details>
+
+<details>
+<summary>🔍 雷 3（第 24 行 vs 第 25-27 行）· 顺序 · 🟠</summary>
+<div class="body">
+<b>我动了什么：</b>把 <code>Files.createDirectories(dir)</code> 挪到了<b>越界校验之前</b>。<br>
+<b>后果：</b>即使第 25 行判定「非法路径」并抛异常，<b>目录已经被建出来了</b>。副作用发生在校验之前 —— 攻击者可以用它<b>探测和污染服务器目录结构</b>（比如反复请求，在你的文件系统里造出一堆垃圾目录）。<br>
+<b>原则：</b><b>先校验，后副作用。</b>所有"会改变外部状态"的动作（建目录、写文件、发消息、扣款）都必须排在全部校验之后。<br>
+<b>顺带：</b>第 24 行建的是 <code>dir</code>，而 copy 需要的是 <code>dest.getParent()</code> —— 这里恰好相等，但语义上应该写 <code>dest.getParent()</code>，否则以后有人往中间插一层子目录就漏了。
+</div>
+</details>
+
+<details>
+<summary>🔍 雷 4（第 22 行 + 第 31 行）· 正确性 · 🟠（最隐蔽）</summary>
+<div class="body">
+<b>我动了什么：</b><code>LocalDate.now()</code> 被调用了<b>两次</b> —— 第 22 行拼落盘目录，第 31 行拼返回给前端的 URL。<br>
+<b>后果：</b>如果一个请求跨过午夜零点（23:59:59 落盘到 <code>2026-09-27/</code>，00:00:01 拼出 URL <code>/media/cover/2026-09-28/xxx.jpg</code>），<b>落盘路径和返回 URL 不一致 → 图片永久 404</b>，而且用户已经拿到 200 响应、「发布成功」了。<br>
+<b>为什么难发现：</b>概率极低（只在跨零点的那几毫秒），本地测一万次也复现不了，上线三个月后偶发一次工单，你查不出来。<br>
+<b>正确做法：</b>把 <code>LocalDate.now()</code> 的结果存成一个局部变量，两处共用。<br>
+<b>通用教训（很值钱）：</b><b>凡是「生成一次、使用多次」的值，必须只调用一次。</b>这条对 <code>now()</code>、<code>randomUUID()</code>、<code>Sequence.next()</code>、Feign 调用都成立。<br>
+<b>顺带（小差别）：</b>第 22 行用 <code>LocalDate.now().toString()</code> 得到 <code>2026-09-27</code>，第 30-31 行拼出的 URL 是 <code>/media/cover/2026-09-27/...</code>，而正确版是 <code>/media/cover/2026/09/...</code>（契约里 2.9 的例子是 <code>/media/cover/2026/09/uuid.jpg</code>）。格式必须与 Nginx 的 location 和契约对齐。<span class="pill p-red">这里也和 api.md 契约不一致</span>
+</div>
+</details>
+
+<!-- ============ 5 ============ -->
+<h2 id="s5">5 · 预测：先说会返回什么，再对答案</h2>
+<p class="mini">规矩：先大声说出你的预测（错误码 / 落盘路径 / 文件内容），<b>再说出来</b>，然后才点开。预测错的地方就是缺口。</p>
+
+<div class="q">
+<div class="qt">预测 1 · type=cover，文件名 <code>avatar.png</code>，内容是一段 PHP 脚本（头 12 字节 = <code>&lt;?php echo 1;</code>），大小 800KB</div>
+会返回什么？HTTP 状态码？错误码？文件会不会落盘？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b><code>2006 文件类型不支持</code>，<b>不落盘</b>。<br>
+<b>为什么：</b>关② 读头 12 字节，<code>&lt;?php</code> 不匹配 jpg/png/webp 任何魔数 → <code>sniffed == null</code> → 抛 2006。<br>
+<b>陷阱：</b>扩展名 <code>.png</code> 是完全合法的，大小 800KB 也远低于 5MB —— 如果只做「扩展名白名单 + 大小」，这个木马<b>会一路绿灯</b>。这正是关② 存在的理由。<br>
+<b>追问自己：</b>如果关② 被删掉（雷 1 的版本），这个输入会返回什么？→ <code>200，/media/cover/.../uuid.png</code>，一个 php 脚本以 .png 的名字躺在你的静态目录里。
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 2 · type=cover，文件名 <code>../../../../etc/cron.d/pwn.jpg</code>，内容是真 JPEG，1.2MB</div>
+会不会穿越？最终落在哪？返回的 <code>url</code> 是什么？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b><b>200</b>，落盘 <code>{root}/cover/2026/09/{32位uuid}.jpg</code>，返回 <code>url = /media/cover/2026/09/{uuid}.jpg</code>。<b>穿越失败。</b><br>
+<b>三层原因（缺一层都可能出事）：</b><br>
+① <b>原始文件名根本没参与</b> —— storeName 是 UUID + 魔数推出来的 <code>.jpg</code>，<code>../../..</code> 从头到尾没进过任何路径变量；<br>
+② 就算它进来了，<code>normalize()</code> 会把 <code>root/cover/2026/09/../../../../etc</code> 折叠成 <code>root/etc</code>（显式化）；<br>
+③ 折叠后的 <code>root/etc</code> 过不了 <code>startsWith(root)</code>? —— 等等，<b>这里要停下来想一下</b>：<code>root/etc</code> <b>是</b> startsWith <code>root</code> 的！<br><br>
+<span class="pill p-red">关键澄清（这是本题真正的考点）</span>真正拦住穿越的不是第 33 行，而是<b>第 26 行：storeName 不含 <code>..</code></b>。第 33 行防的是"万一将来有人改了 storeName 的生成方式"。所以：<b>关③ 是主防线，关④ 是纵深防御的最后一堵墙。</b>如果你刚才答"靠第 33 行拦住"，<b>这是一个认知缺口</b> —— 记下来。<br><br>
+<b>顺带：</b>如果 storeName 真的用了原始文件名（雷 1 的版本会同时导致 ext 来自文件名），<code>../../</code> 就会穿出去 —— 关③ 和关② 是绑在一起的。
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 3 · type=video，真 mp4，101MB；Spring 配置 <code>max-file-size: 10MB</code>，Nginx <code>client_max_body_size 110m</code></div>
+返回 2007 吗？请求进得了 Controller 吗？HTTP 状态码是多少？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b><b>不是 2007。</b>请求<b>进不了 Controller</b>，Spring 的 multipart 解析器在 Controller 之前抛 <code>MaxUploadSizeExceededException</code>。<br>
+按你项目<b>现状</b>（Day2 的设计债：<code>GlobalExceptionHandler</code> 没有 <code>@ResponseStatus</code>）→ 被吞成 <code>{"code":500,"msg":"..."}</code> + <b>HTTP 200</b>。<br>
+<b>契约对不上：</b>api.md 2.9 约定的是 <code>2007</code>。前端拿到 code 500 会弹"服务器开小差了"，用户根本不知道是自己文件太大。<br>
+<b>怎么修（两件事都要做）：</b><br>
+① <code>spring.servlet.multipart.max-file-size</code> 必须 ≥ 100MB，让视频能走到你的关①；<br>
+② 在全局异常处理器里单独捕获 <code>MaxUploadSizeExceededException</code>，翻译成 <code>2007</code> + <b>HTTP 413</b>（这是最外层防线被击穿时的兜底翻译）。<br>
+<span class="pill p-amber">跨天联系</span>这笔债和 Day25 要清的「404 被吞成 500」是<b>同一个根因</b>：全局异常处理器没有按异常类型分别设 HTTP 状态码。记进坑位本，Day25 一起清。
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 4 · type=cover，真 WEBP，4.9MB，且 <code>HEAD_LEN</code> 被误写成 <code>8</code></div>
+返回什么？如果改成 12 呢？
+<details><summary>对答案</summary><div class="body">
+<b>HEAD_LEN = 8：</b><code>2006 文件类型不支持</code>。<br>
+<b>为什么：</b>WEBP 的 <code>WEBP</code> 标记在 <b>offset 8-11</b>，只读 8 字节只看得到 <code>RIFF</code>，判不出来。<br>
+<b>HEAD_LEN = 12：</b><code>200</code>，<code>/media/cover/2026/09/{uuid}.webp</code>。<br>
+<b>为什么这个数字值得记：</b>它会造成「<b>只有某一种格式失败</b>」的现象 —— 如果你不知道 WEBP 魔数在 8-11，你会先怀疑用户的文件坏了、怀疑前端传错了、怀疑白名单写错了，唯独不会怀疑一个叫 HEAD_LEN 的常量。<b>凡是为具体格式定的魔数常量，旁边必须写注释说明为什么是这个值。</b>
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 5 · Nginx 配置 <code>location /media/ { root /data/codemark/media/; }</code>，请求 <code>/media/cover/2026/09/a.jpg</code></div>
+Nginx 会去磁盘上找哪个文件？能找到吗？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b>找 <code>/data/codemark/media/<span style="color:#c0392b;font-weight:700">media</span>/cover/2026/09/a.jpg</code> → <b>404</b>。<br>
+<b>为什么（<code>root</code> vs <code>alias</code> 的经典坑）：</b><br>
+· <code>root</code>：把 <b>完整 URI</b> 拼在 root 后面 → <code>root值</code> + <code>/media/cover/...</code>；<br>
+· <code>alias</code>：把 <b>location 匹配到的前缀替换掉</b> → <code>alias值</code> + <code>cover/...</code>。<br><br>
+所以两种正确写法是：<br>
+<code>location /media/ { root /data/codemark; }</code> → <code>/data/codemark/media/cover/...</code> ✅<br>
+<code>location /media/ { alias /data/codemark/media/; }</code> → <code>/data/codemark/media/cover/...</code> ✅<br>
+<b>写成 <code>root /data/codemark/media/</code> 就多一层 media → 404。</b><br>
+<span class="pill p-amber">记忆锚点</span><b>root 是"拼接"，alias 是"替换"。</b>这是 Nginx 最高频的配置坑之一，面试常问。
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 6 · 用户在视频播放器里把进度条拖到中间，Nginx 返回什么状态码？</div>
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b><b>206 Partial Content</b>，响应头带 <code>Content-Range: bytes 1000000-1999999/50000000</code>。<br>
+<b>谁做的：</b>Nginx 对<b>静态文件自动支持 Range</b>，不需要你写任何配置（也不用写 Java 代码）。这就是选 Nginx 代理静态资源的直接收益之一。<br>
+<b>反过来会怎样：</b>如果你用 Spring 自己返回文件（<code>ResponseEntity&lt;Resource&gt;</code>）而不处理 <code>Range</code> 头 → 永远返回 <b>200 + 全量文件</b> → 拖进度条要先下载完整个视频，表现为「拖动就卡死」。<br>
+<span class="pill p-amber">注意</span>如果对该 location 开了 <code>gzip</code>，Range 与 gzip 同时作用时的行为需要实测核实（不同版本有差异）。视频/图片这类本身已压缩的资源，直接 <code>gzip off</code>。<br>
+<span class="pill p-blue">Day17 已并入今天</span>Range 请求头的手动解析（<code>bytes=100-200</code> / <code>bytes=100-</code> / <code>bytes=-200</code> 三种形态 + 越界裁剪 + 416）是 Day17 的加练 L1，今天不展开。
+</div></details>
+</div>
+
+<!-- ============ 6 ============ -->
+<h2 id="s6">6 · 变异题（改一行让它出错，说出后果和触发场景）</h2>
+<p class="mini">规则：我给你「改了哪里」，你说「会出什么事、什么场景触发、谁能发现」。说不出来的记进坑位本。</p>
+
+<details>
+<summary>🧬 变异 1 · 把 <code>in.readNBytes(12)</code> 改成 <code>in.read(head)</code></summary>
+<div class="body">
+<b>后果：</b><code>read(byte[])</code> 不保证填满数组，返回值是"实际读到的字节数"，可能是 3。剩下的 9 个字节保持 0。<br>
+<b>触发场景：</b>对 <code>FileInputStream</code> 通常一次读满（所以本地测试全绿）；但在<b>被装饰过的流、网络流、或某些容器的 MultipartFile 实现</b>上，一次 read 不足 12 字节是合法的。<br>
+<b>现象（最阴的部分）：</b>JPEG 只看前 3 字节 → <b>永远正常</b>；WEBP 看 8-11、MP4 看 4-7 → <b>间歇性判不出来</b>，报 2006。表现为"用户偶尔说传 webp 失败，我重试就好了"。<br>
+<b>为什么难查：</b>它是概率性的、只影响部分格式、本地复现不了。<b>「偶发 + 只影响部分输入」是排查成本最高的一类 bug。</b><br>
+<b>通用规则：</b>凡是要读"固定 N 个字节"做判断的地方，一律用 <code>readNBytes</code> 或自己写循环累加，不要用单次 <code>read</code>。
+</div>
+</details>
+
+<details>
+<summary>🧬 变异 2 · 删掉 <code>rejectIfOutside(dest, root)</code>，只留 dir 的校验</summary>
+<div class="body">
+<b>后果（今天）：</b><b>什么都不会发生。</b>所有测试照常通过 —— 因为 storeName 是 UUID，里面没有 <code>..</code>。<br>
+<b>后果（明天）：</b>有人提了个需求「文件名带上原始名字方便排查」，把 storeName 改成 <code>原名_uuid.jpg</code> 或 <code>uuid_原名</code>。<b>此时没有任何一道墙拦着 <code>../../etc/cron.d/x</code></b> → 任意文件写入 → 服务器被控。<br>
+<b>这一题的真正考点：</b><b>删掉一行代码，今天没有任何测试会变红 —— 这就是"安全代码"和"功能代码"最大的区别。</b>功能代码删错了立刻报错，安全代码删错了要等攻击者来。<br>
+<b>所以：</b>安全校验不能靠"现在用不上所以看起来多余"来判断要不要保留，要靠「<b>这个不变式由谁保证</b>」来判断。UUID 保证"文件名不含路径分隔符"，<code>startsWith</code> 保证"路径不越界" —— 这是两个<b>独立的</b>不变式，各自都需要一道墙。
+</div>
+</details>
+
+<details>
+<summary>🧬 变异 3 · 把 <code>Files.copy(in, dest, REPLACE_EXISTING)</code> 改成 <code>Files.write(dest, file.getBytes())</code></summary>
+<div class="body">
+<b>后果：</b><code>getBytes()</code> 把<b>整个文件读进 <code>byte[]</code> 堆内存</b>。1 个 100MB 视频 = 100MB 堆；默认堆假设 512MB → <b>第 5 个并发上传就 OOM</b>。<br>
+<b>影响范围：</b>不是"上传失败"，是<b>整个服务崩溃</b> —— 同一个 JVM 上的列表、详情、登录全挂。这是第 7 节表格里唯一标"会导致服务崩溃"的几条之一。<br>
+<b>为什么 Spring 的 <code>file-size-threshold</code> 救不了你：</b>那个配置决定的是「Spring 解析 multipart 时，超过 1MB 写<b>磁盘临时文件</b>还是放<b>内存</b>」—— 它管的是 Spring 自己那一份。而 <code>file.getBytes()</code> 是<b>你主动把磁盘临时文件整个读进你的堆</b>，跟它无关。<br>
+<b>一句话：</b><b>处理文件的代码里出现 <code>getBytes()</code> / <code>readAllBytes()</code> / 一次性 load 进 List，一律当成红灯。</b>流式处理，内存占用才是常数。
+</div>
+</details>
+
+<details>
+<summary>🧬 变异 4 · 把 <code>Map.of(...)</code> 的上限改成 <code>MAX_BYTES.getOrDefault(type, DEFAULT_MAX)</code></summary>
+<div class="body">
+<b>后果：</b>新增一种上传类型时，如果忘了往 Map 里加，它<b>不会报错</b>，而是静默使用一个"默认上限"。<br>
+<b>好坏两面（这题没有标准答案，考的是你能不能说出权衡）：</b><br>
+· 支持：fail-open，新类型上线不会因为漏配就 500，可用性更好；<br>
+· 反对：<b>安全配置必须 fail-close</b>。默认值给大了等于没限制，给小了功能不可用，而且"它到底多大"没人知道 —— 一个<b>没人能说清的安全阈值等于没有阈值</b>。<br>
+<b>我的建议（也是主流做法）：</b>把上限做成枚举的<b>字段</b>而不是外部 Map —— <code>UploadType.COVER(5 * MB)</code>。这样新增枚举<b>必须</b>填这个参数，编译器替你兜底，漏配根本编译不过。<br>
+<b>这才是这题的题眼：</b>与其在运行时讨论"默认值给多少"，不如<b>让编译器消灭"漏配"这个可能性</b>。这是"用类型系统代替防御性 if"的典型例子，面试里很加分。
+</div>
+</details>
+
+<!-- ============ 7 ============ -->
+<h2 id="s7">7 · 异常与兜底</h2>
+<table>
+<tr><th style="width:8%">类型</th><th style="width:16%">异常</th><th style="width:17%">触发条件</th><th>现象</th><th style="width:10%">影响范围</th><th style="width:7%">崩溃?</th><th>处理 / 兜底</th></tr>
+<tr><td>参数</td><td>type 非法</td><td><code>type=exe</code></td><td>400</td><td>单请求</td><td>否</td><td>枚举白名单兜底（关⓪）</td></tr>
+<tr><td>参数</td><td>空文件</td><td>0 字节</td><td>400</td><td>单请求</td><td>否</td><td><code>isEmpty()</code>；不判会被 2006 兜住但错误码错</td></tr>
+<tr><td>业务</td><td>超大小</td><td>&gt; 上限</td><td>2007</td><td>单请求</td><td>否</td><td>关① + Nginx 413 + Spring 前置拦（三层）</td></tr>
+<tr><td>业务</td><td>类型不符</td><td>木马改扩展名</td><td>2006</td><td>单请求</td><td>否</td><td>魔数（关②）</td></tr>
+<tr class="danger"><td>安全</td><td>路径穿越</td><td>恶意文件名</td><td>400</td><td>单请求 → <b>失守则全站</b></td><td><b>取决于有没有第 40 行</b></td><td><b>normalize + Path.startsWith</b>；没有它 = 任意文件写入 = 服务器被控</td></tr>
+<tr><td>系统</td><td>磁盘满</td><td><code>NoSpaceOnDisk</code></td><td>500</td><td>全站上传失败</td><td>否</td><td>捕获翻译 + <b>磁盘水位告警</b>（&gt;80% 就要管，别等到满）</td></tr>
+<tr><td>系统</td><td>临时目录不可写</td><td>IOException</td><td>500</td><td>全站上传失败</td><td>否</td><td>容器里 <code>/tmp</code> 被只读挂载是真实发生过的事；启动时探活</td></tr>
+<tr class="danger"><td>资源</td><td><b>OOM</b></td><td><code>getBytes()</code> + 并发大文件</td><td>服务无响应 → 被 kill</td><td><b>全站</b></td><td class="danger"><b>是</b></td><td>禁止 <code>getBytes()</code>，一律流式；JVM 堆监控 + 单请求体上限</td></tr>
+<tr class="danger"><td>资源</td><td><b>fd 泄漏</b></td><td>流不关</td><td><code>Too many open files</code></td><td><b>全站</b>（连日志都写不了）</td><td class="danger"><b>是</b></td><td>try-with-resources；<code>ulimit -n</code> 调大 + fd 数监控</td></tr>
+<tr><td>并发</td><td>同名覆盖</td><td>两人传同名文件</td><td>—</td><td>—</td><td>—</td><td>UUID 让这个竞态<b>根本不存在</b>（比加锁更彻底）</td></tr>
+<tr><td>边界</td><td>半写文件</td><td>上传中断</td><td>磁盘残留坏文件</td><td>单请求</td><td>否</td><td><code>.tmp</code> + <code>ATOMIC_MOVE</code></td></tr>
+<tr><td>边界</td><td>孤儿文件</td><td>传完但没发布</td><td>磁盘被白占</td><td>累积</td><td>否</td><td><b>定时清理：文件存在但 DB 无引用且 &gt;24h</b>（Day23 会正式做）</td></tr>
+<tr class="warn"><td>配置</td><td>Spring 先拦</td><td><code>max-file-size</code> &lt; 100MB</td><td><b>code 500（契约不符）</b></td><td>视频上传全挂</td><td>否</td><td>配置对齐 + 单独翻译 <code>MaxUploadSizeExceededException</code></td></tr>
+</table>
+
+<div class="crit">
+<b>三条会导致服务崩溃的（背下来，面试问"什么情况会打挂服务"时说这三条）</b><br>
+① <b>OOM</b>：一次性把大文件读进堆（<code>getBytes()</code> / <code>readAllBytes()</code>）→ 全站崩。<br>
+② <b>文件描述符耗尽</b>：流不关 → 全站任何文件操作都失败，包括写日志，届时你连现场都看不到。<br>
+③ <b>线程池打满</b>：如果用 Java 直接返回大文件而不是走 Nginx，一个 100MB 下载占住一个 Tomcat 线程几十秒，几百个并发就把线程池占满，<b>所有接口一起变慢直到不可用</b>。
+</div>
+
+<!-- ============ 8 ============ -->
+<h2 id="s8">8 · Nginx 静态代理（L3，跟着改一遍，只记 3 个考点）</h2>
+
+<div class="cb">
+  <div class="cbhead"><span class="t">nginx.conf</span></div>
+  <div class="g">
+  <div class="cl"><span class="ln">1</span><span class="src">location /media/ {</span></div>
+  <div class="cl"><span class="ln">2</span><span class="src">    <span class="nm">alias</span> /data/codemark/media/;      <span class="cm"># 不是 root（见预测 5）</span></span></div>
+  <div class="cl"><span class="ln">3</span><span class="src">    <span class="nm">sendfile</span>        on;</span></div>
+  <div class="cl"><span class="ln">4</span><span class="src">    <span class="nm">sendfile_max_chunk</span> 1m;</span></div>
+  <div class="cl"><span class="ln">5</span><span class="src">    <span class="nm">tcp_nopush</span>      on;</span></div>
+  <div class="cl"><span class="ln">6</span><span class="src">    <span class="nm">expires</span>         30d;</span></div>
+  <div class="cl"><span class="ln">7</span><span class="src">    <span class="nm">gzip</span>            off;    <span class="cm"># 图片/视频本身已压缩，再压白费 CPU</span></span></div>
+  <div class="cl"><span class="ln">8</span><span class="src">    <span class="nm">access_log</span>      off;    <span class="cm"># 静态资源日志量极大，写日志也是 IO</span></span></div>
+  <div class="cl"><span class="ln">9</span><span class="src">    limit_except GET HEAD { deny all; }</span></div>
+  <div class="cl"><span class="ln">10</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<h4>三个考点（只记这三个）</h4>
+<table>
+<tr><th style="width:14%">指令</th><th>做了什么</th><th>为什么</th></tr>
+<tr><td><b>sendfile on</b></td><td><b>零拷贝</b>：内核直接把文件页缓存写进 socket，数据<b>不经过用户态</b></td><td>传统 read+write 要 4 次上下文切换 + 2 次 CPU 拷贝；sendfile 只要 2 次切换、0 次 CPU 拷贝。大文件场景差距巨大</td></tr>
+<tr><td><b>sendfile_max_chunk 1m</b></td><td>单次 sendfile 最多传 1MB，剩下的下一轮再发</td><td>不加这个限制，一个 1GB 下载会<b>独占 worker</b>，该 worker 上的其他请求全部排队。这是"公平性"配置</td></tr>
+<tr><td><b>expires 30d</b></td><td>返回 <code>Cache-Control: max-age=2592000</code> + <code>Expires</code></td><td class="ok"><b>能这么激进，是因为关③ 用了 UUID 命名</b> —— 内容一变文件名就变，永远不怕用户看到旧图。这是命名策略顺手送的收益</td></tr>
+</table>
+
+<h4>为什么用 Nginx 代理静态资源，而不是后端直接返回？</h4>
+<table>
+<tr><th style="width:20%">维度</th><th>Tomcat/Spring 直接返回</th><th>Nginx</th></tr>
+<tr><td>并发模型</td><td class="danger">一请求一线程，100MB 下载占住线程几十秒 → 线程池打满 → <b>全站不可用</b></td><td class="ok">事件驱动异步非阻塞，一个 worker 扛上万连接</td></tr>
+<tr><td>IO 效率</td><td>数据要过 JVM 堆和用户态</td><td class="ok">sendfile 零拷贝</td></tr>
+<tr><td>Range（拖进度条）</td><td class="danger">要自己解析 <code>Range</code> 头、返回 206、算 <code>Content-Range</code>，写错就卡死</td><td class="ok"><b>静态文件自动支持</b>，零代码</td></tr>
+<tr><td>缓存</td><td>要自己配 <code>Cache-Control</code></td><td class="ok">一行 <code>expires</code></td></tr>
+</table>
+<p><b>一句话话术：</b>「静态文件交给 Nginx 不是因为 Tomcat 做不到，是因为 Tomcat 的线程模型是按『短请求』设计的，让它扛长连接大文件会拖垮整个服务的线程池。这是<b>并发模型匹配</b>问题，不是性能调优问题。」</p>
+
+<!-- ============ 9 ============ -->
+<h2 id="s9">9 · 面试话术</h2>
+
+<div class="card">
+<h4>1 分钟版</h4>
+<p>「上传这个功能看着简单，我把它当<b>安全边界</b>在做，核心是四道关。<br>
+<b>大小关</b>放最前，因为它是唯一"读文件之前就能拒绝"的一道，O(1) 的整数比较，不花 IO；<br>
+<b>类型关</b>我不看扩展名也不看 <code>Content-Type</code>，而是读文件头 12 个字节比对魔数 —— 因为前两者都是客户端说了算，改个扩展名就能把木马传上来；<br>
+<b>命名关</b>落盘名全用 UUID，扩展名由魔数结论反推，<b>不取原始文件名的任何一个字符</b> —— 同名覆盖、中文乱码、路径穿越一次性全解决；<br>
+最后是<b>落盘路径</b>，<code>resolve</code> 之后必须 <code>normalize</code> 再用 <code>Path.startsWith(root)</code> 判越界，因为 <code>resolve("../x")</code> 不 normalize 是能穿出去的，而且字符串前缀检查<b>不是</b>路径越界检查。<br>
+四道关之外还有两道前置：Nginx 的 <code>client_max_body_size</code> 和 Spring 的 <code>max-file-size</code>。」</p>
+</div>
+
+<div class="card">
+<h4>3 分钟版 · 三个追问</h4>
+<p><b>Q1：为什么不用扩展名判断类型？</b><br>
+「扩展名和 <code>Content-Type</code> 都是<b>客户端自己报的</b>。<code>cp shell.php cat.jpg</code> 一条命令就能绕过。只有文件头字节是<b>文件自己说的</b>。而且我不只是用它来拒绝 —— 我用魔数结论去<b>决定存储扩展名</b>，让『我们相信的那一边』成为唯一的命名来源。这样两个方向都堵死：内容是 php 却叫 .jpg → 关② 拦掉；内容真是 jpg 却叫 .php → 存盘时强制改成 .jpg。<b>不要让两份不可信输入各管一半。</b>」</p>
+
+<p><b>Q2：上传失败了怎么办？会不会留下脏数据？</b><br>
+「会。文件不是数据库资源，<code>@Transactional</code> 回滚删不掉已写的文件 —— 这是它和 CRUD 最大的区别，也是分布式事务的雏形。我分三种情况处理：<br>
+① 上传中断 → 磁盘留半个坏文件，严格做法是写 <code>.tmp</code> 再 <code>ATOMIC_MOVE</code>，靠文件系统 rename 的原子性保证『要么看到完整文件，要么看不到』；<br>
+② 传成功但最终没发布 → 孤儿文件，靠定时任务比对『文件存在但 DB 无引用且超过 24 小时』清理；<br>
+③ 落盘成功但数据库写失败 → 同样归到孤儿清理。<br>
+MVP 阶段我用定时任务兜底就够了，上量之后再换成消息补偿。」</p>
+
+<p><b>Q3：并发下会怎样？</b><br>
+「<b>同名覆盖的竞态根本不存在</b> —— UUID 命名让两个请求不可能生成同一个名字，这比加锁更彻底，因为我把问题消灭在源头而不是用锁去协调。<br>
+真正的并发风险是<b>内存</b>：谁要是写成 <code>file.getBytes()</code>，就是 100MB × N 并发进堆，直接 OOM、<b>整个服务崩</b>，不是上传失败。我们全程流式 copy，内存占用是固定的 8KB 缓冲区，跟文件大小无关。<br>
+第二个是<b>文件描述符</b>，必须 try-with-resources，漏一个就泄漏一个，跑一阵报 <code>Too many open files</code>，那时候连日志都写不了。<br>
+第三个是<b>线程池</b>：如果用 Java 直接返回大文件而不是走 Nginx，一个 100MB 下载占住一个 Tomcat 线程几十秒，几百个并发就把线程池打满，<b>所有接口一起挂</b>。所以我们把静态文件交给 Nginx —— 这是<b>并发模型匹配</b>问题，不是性能调优问题。」</p>
+</div>
+
+<h3>跨天连接（今天和前几天的关系）</h3>
+<ul>
+<li><b>Day8 网关鉴权</b>：上传接口必须带 token，<b>白名单绝不能放行 <code>/api/content/upload</code></b> —— 放行 = 任何人都能匿名上传打满你的磁盘。这是"功能上线前必须回查白名单"的典型场景。</li>
+<li><b>Day12 事务</b>：上传<b>不进事务</b>。文件没有回滚，孤儿文件靠定时清理（今天第 7 节）。Day23 通知幂等、Day33 对账会再遇到同一类问题：<b>跨资源的一致性不能靠本地事务</b>。</li>
+<li><b>Day13 大字段</b>：<code>coverUrl</code> 是一个 URL 字符串，不是大字段，所以列表可以放心返回它 —— 这是"不查大字段"原则的正确应用（只省 <code>contentText</code>，不省 URL）。</li>
+<li><b>Day17（今天并入）</b>：Range 请求头手动解析，三种形态 + 越界裁剪 + 416。今天只记结论（Nginx 自动支持），Day17 的 L1 已并入今天的加练清单。</li>
+<li><b>Day25（欠账）</b>：<code>MaxUploadSizeExceededException</code> 被吞成 code 500，和 404 被吞成 500 是<b>同一个根因</b>（全局异常处理器没按类型设 HTTP 状态码）。今天记进坑位本，Day25 一起清。</li>
+</ul>
+
+<!-- ============ 10 ============ -->
+<h2 id="s10">10 · 今日完成度声明（明天复制这段）</h2>
+<div class="cb">
+  <div class="cbhead"><span class="t">复制区</span><button class="btn" onclick="copyDecl()">复制</button></div>
+  <div class="g" id="decl">
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">当前进度：Day1～Day14 已完成（后端全搭好；联调未完成）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">今天进入：Day15</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">今天要学：上传校验链（大小→类型→命名→路径）+ Nginx 静态代理</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">今日 L1（讲/找/预测）：上传校验链 —— 它在防 木马上传 / 路径穿越 / OOM</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">今日 L2（AI 写我 review）：______（未做）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">今日 L3（AI 全包）：Nginx 静态代理（未做）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d"></span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">走读完成度：关①__ / 关②__ / 关③__ / 关④__（会说/不会说）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">找：4 处雷找到 __ 处</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">预测：6 题预测对 __ 题；错的是第 __ 题（记缺口）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">坑位本：__ 条 ｜ 一句话话术：__ ｜ L1 能力清单打勾：__</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d"></span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">确认跑通：______</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">没完全跑通、想回补：______</span></div>
+  </div>
+</div>
+
+<div class="tip">
+<b>给 coding 工具的指令红线（明天用它下达 L2）</b>
+<ol>
+<li>主流程不许 <code>if</code> 嵌套超过 1 层；卫语句优先，不用 <code>else</code>。</li>
+<li>四道关各拆一个私有方法，<b>方法名即注释</b>：<code>checkSize</code> / <code>sniffType</code> / <code>buildStoreName</code> / <code>resolveDest</code>。</li>
+<li><b>禁止出现</b> <code>file.getBytes()</code> / <code>readAllBytes()</code> —— 一律流式。</li>
+<li>所有 <code>InputStream</code> 必须 try-with-resources。</li>
+<li>路径校验必须 <code>normalize()</code> + <code>Path.startsWith(root)</code>，<b>不许用字符串比较</b>。</li>
+<li>存储根目录走 <code>@Value("${codemark.upload.root}")</code>，<b>不许写死</b>。</li>
+<li><code>LocalDate.now()</code> / <code>UUID.randomUUID()</code> 只调一次，结果存局部变量。</li>
+<li>返回 URL 格式必须严格对齐 api.md 2.9：<code>/media/{type}/{yyyy}/{MM}/{uuid}.{ext}</code>。</li>
+<li>错误码：2006 类型不支持 / 2007 超大小 / 400 参数层；<b>参数层一律 400，不新造业务码</b>。</li>
+<li>不顺手加任何"优化"：不要秒传、不要分片、不要压缩、不要异步 —— 那些是 Day16 和二期的事。</li>
+</ol>
+</div>
+
+</div>
+
+<script>
+  // 点击热行 → 展开/收起该行的注解
+  document.querySelectorAll('.cl.hot').forEach(function(line){
+    line.addEventListener('click', function(){
+      var note = line.nextElementSibling;
+      if (note && note.classList.contains('cn')) {
+        note.classList.toggle('show');
+        line.classList.toggle('open');
+      }
+    });
+  });
+
+  // 展开/收起本代码块全部注解
+  function toggleAll(btn){
+    var block = btn.closest('.cb').querySelector('.g');
+    var notes = block.querySelectorAll('.cn');
+    var allShown = Array.prototype.every.call(notes, function(n){ return n.classList.contains('show'); });
+    notes.forEach(function(n){
+      if (allShown) { n.classList.remove('show'); } else { n.classList.add('show'); }
+    });
+    block.querySelectorAll('.cl.hot').forEach(function(l){
+      if (allShown) { l.classList.remove('open'); } else { l.classList.add('open'); }
+    });
+    btn.textContent = allShown ? '展开本关全部' : '收起本关全部';
+  }
+
+  function copyDecl(){
+    var lines = [];
+    document.querySelectorAll('#decl .src').forEach(function(s){ lines.push(s.textContent); });
+    var text = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){ alert('已复制，粘到明天的进度声明里'); });
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+      alert('已复制');
+    }
+  }
+</script>
+</body>
+</html>

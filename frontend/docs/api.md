@@ -396,7 +396,7 @@ GET /api/user/contents?page=1&size=10&status=1&userId=
 
 ## 2. 内容服务 `content-service`
 
-### 2.1 加载器：内容卡片对象 `ContentBrief` `[待实现]`
+### 2.1 加载器：内容卡片对象 `ContentBrief` `[已实现 Day13]`
 
 这个结构在列表、搜索、我的发布、后台审核中**复用**，先定义一次。
 
@@ -432,7 +432,7 @@ GET /api/user/contents?page=1&size=10&status=1&userId=
 
 ---
 
-### 2.2 内容列表 `[待实现]`
+### 2.2 内容列表 `[已实现 Day13]`
 
 ```
 GET /api/content/contents?page=1&size=10&type=&tagId=&sort=latest
@@ -451,7 +451,7 @@ GET /api/content/contents?page=1&size=10&type=&tagId=&sort=latest
 
 ---
 
-### 2.3 内容详情 `[待实现]`
+### 2.3 内容详情 `[已实现 Day13]`
 ```
 GET /api/content/contents/{contentId}
 ```
@@ -506,7 +506,7 @@ GET /api/content/contents/{contentId}/video-url
 
 ---
 
-### 2.5 发布内容 `[待实现]`
+### 2.5 发布内容 `[已实现 Day12]`
 
 ```
 POST /api/content/contents
@@ -523,7 +523,7 @@ POST /api/content/contents
 | `videoUrl` | string | 视频必填 | ≤255 字符 | **仅 `type=2`**，来自 2.9 |
 | `duration` | int | 视频必填 | 秒 | **仅 `type=2`**，前端从本地文件读时长 |
 | `resolution` | string | ❌ | ≤32 字符 | **仅 `type=2`**，如 `1080p` |
-| `fileSize` | int | ❌ | 字节 | **仅 `type=2`** |
+| `fileSize` | long | ❌ | 字节 | **仅 `type=2`**，后端用 Long 防 >2GB 溢出，前端 `number` |
 | `tagIds` | string[] | ❌ | ≤5 个 | 标签 ID 列表 |
 
 **响应**：`{ "id": "string", "status": 0 }` —— **返回新建内容 ID 和初始状态**
@@ -569,7 +569,7 @@ DELETE /api/content/contents/{contentId}
 
 ---
 
-### 2.8 标签列表 `[待实现]`
+### 2.8 标签列表 `[已实现 Day11]`
 
 ```
 GET /api/content/tags
@@ -654,7 +654,7 @@ GET /api/content/contents/search?keyword=redis&page=1&size=10
 
 ---
 
-### 2.11 按内容查标签 `[待实现]`
+### 2.11 按内容查标签 `[已实现 Day11]`
 
 ```
 GET /api/content/contents/{contentId}/tags
@@ -666,7 +666,7 @@ GET /api/content/contents/{contentId}/tags
 
 ---
 
-### 2.12 标签管理（增删改） `[待实现]`
+### 2.12 标签管理（增删改） `[已实现 Day11 · 管理员校验待 Day24 RBAC]`
 
 ```
 POST   /api/content/tags          管理员：新建标签

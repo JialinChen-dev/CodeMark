@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>码刻 CodeMark · 记录技术成长，分享代码瞬间</title>
+<style>
+/* ============ Tokens ============ */
+:root{
+  --paper:#F6F7F9;
+  --surface:#FFFFFF;
+  --ink:#1C2340;
+  --ink-2:#57607E;
+  --line:#E4E7EE;
+  --mark:#FFD84C;
+  --blue:#3A5BFF;
+  --green:#18B981;
+  --pink:#FF6B9D;
+  --radius-card:14px;
+  --radius-btn:8px;
+  --font-ui:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono","SFMono-Regular",Consolas,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--font-ui);
+  background:var(--paper);
+  color:var(--ink);
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+::selection{background:var(--mark);color:var(--ink)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer}
+
+/* ============ Nav ============ */
+.nav{
+  position:sticky;top:0;z-index:50;
+  background:rgba(246,247,249,.88);
+  backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+}
+.nav-inner{display:flex;align-items:center;gap:28px;height:60px}
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:18px;letter-spacing:.2px}
+.logo-mark{
+  font-family:var(--font-mono);font-size:13px;font-weight:700;
+  background:var(--ink);color:var(--mark);
+  padding:3px 7px;border-radius:6px;
+}
+.logo small{font-weight:600;font-size:12px;color:var(--ink-2)}
+.nav-links{display:flex;gap:22px;margin-left:8px}
+.nav-links a{
+  font-size:14.5px;color:var(--ink-2);padding:2px 1px;
+  background-image:linear-gradient(var(--mark),var(--mark));
+  background-repeat:no-repeat;background-size:0% 42%;background-position:0 78%;
+  transition:background-size .25s ease,color .25s ease;
+}
+.nav-links a:hover,.nav-links a.active{color:var(--ink)}
+.nav-links a:hover{background-size:100% 42%}
+.nav-links a.active{background-size:100% 42%;font-weight:700}
+.nav-right{margin-left:auto;display:flex;align-items:center;gap:14px}
+.search{
+  display:flex;align-items:center;gap:7px;
+  background:var(--surface);border:1px solid var(--line);border-radius:999px;
+  padding:6px 14px;font-size:13px;color:var(--ink-2);min-width:180px;
+}
+.search input{border:none;outline:none;background:none;font-size:13px;width:100%;color:var(--ink)}
+.avatar{
+  width:32px;height:32px;border-radius:50%;
+  background:linear-gradient(135deg,var(--blue),var(--green));
+  color:#fff;font-size:13px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;
+}
+
+/* ============ Buttons ============ */
+.btn{
+  display:inline-flex;align-items:center;gap:7px;
+  border:none;border-radius:var(--radius-btn);
+  font-size:14.5px;font-weight:700;
+  padding:11px 20px;
+  transition:transform .18s ease,box-shadow .18s ease,background .18s ease;
+}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--ink);color:#fff}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(28,35,64,.22)}
+.btn-ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn-ghost:hover{border-color:var(--ink)}
+.btn-publish{background:var(--mark);color:var(--ink);padding:8px 16px;font-size:13.5px}
+.btn-publish:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(255,216,76,.45)}
+
+/* ============ Hero ============ */
+.hero{
+  display:grid;grid-template-columns:1.02fr .98fr;gap:56px;
+  align-items:center;padding:72px 0 56px;
+}
+.hero h1{
+  font-size:clamp(34px,4.6vw,50px);
+  line-height:1.24;font-weight:800;letter-spacing:.5px;
+}
+.hero .mark{
+  background-image:linear-gradient(104deg,rgba(255,216,76,0) 1%,var(--mark) 4%,var(--mark) 96%,rgba(255,216,76,0) 99%);
+  background-repeat:no-repeat;
+  background-size:0% 100%;background-position:0 0;
+  padding:0 .06em;
+  animation:mark-in .7s .8s cubic-bezier(.55,0,.15,1) forwards;
+}
+@keyframes mark-in{to{background-size:100% 100%}}
+.hero .sub{
+  margin-top:18px;font-size:16px;color:var(--ink-2);max-width:34em;
+  opacity:0;animation:rise .6s 1.2s ease forwards;
+}
+.hero .cta-row{
+  margin-top:28px;display:flex;gap:14px;
+  opacity:0;animation:rise .6s 1.45s ease forwards;
+}
+.hero .meta{
+  margin-top:26px;font-family:var(--font-mono);font-size:12.5px;color:var(--ink-2);
+  opacity:0;animation:rise .6s 1.7s ease forwards;
+}
+.hero .meta b{color:var(--ink);font-weight:700}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* ---- Hero 右侧：实时弹幕演示卡 ---- */
+.stage{opacity:0;animation:rise .7s .5s ease forwards}
+.player{
+  position:relative;border-radius:var(--radius-card);overflow:hidden;
+  background:var(--ink);
+  box-shadow:0 24px 48px -18px rgba(28,35,64,.35);
+  aspect-ratio:16/10.4;
+}
+.player-code{
+  position:absolute;inset:0;padding:26px 26px 0;
+  font-family:var(--font-mono);font-size:13.5px;line-height:1.9;
+  color:#8B93B8;
+}
+.player-code .ln{display:block;white-space:pre}
+.player-code .kw{color:#7EA4FF}
+.player-code .fn{color:#5EE0B0}
+.player-code .str{color:#FFC46B}
+.player-code .caret{
+  display:inline-block;width:8px;height:16px;background:var(--mark);
+  vertical-align:-2px;animation:blink 1s steps(1) infinite;
+}
+@keyframes blink{50%{opacity:0}}
+.player-title{
+  position:absolute;left:18px;bottom:16px;right:18px;z-index:3;
+  display:flex;align-items:center;gap:10px;color:#fff;
+}
+.player-title .play{
+  width:38px;height:38px;border-radius:50%;flex:none;
+  background:var(--mark);color:var(--ink);border:none;
+  display:flex;align-items:center;justify-content:center;
+  transition:transform .18s ease;
+}
+.player-title .play:hover{transform:scale(1.12)}
+.player-title .t{font-size:14px;font-weight:700}
+.player-title .d{font-size:12px;color:#9AA1C0;font-family:var(--font-mono)}
+.player::after{
+  content:"";position:absolute;inset:auto 0 0 0;height:96px;z-index:2;
+  background:linear-gradient(transparent,rgba(20,25,50,.85));
+}
+/* 弹幕层 */
+.dm-layer{position:absolute;inset:0 0 34% 0;z-index:2;overflow:hidden;pointer-events:none}
+.dm{
+  position:absolute;left:100%;top:var(--top);
+  white-space:nowrap;font-size:13px;font-weight:600;
+  color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.55);
+  animation:fly var(--t) linear infinite;animation-delay:var(--d);
+  will-change:transform,left;
+}
+.dm.c-green{color:#7CF2C0}.dm.c-pink{color:#FF9DBC}.dm.c-mark{color:var(--mark)}
+@keyframes fly{from{left:100%;transform:translateX(0)}to{left:0;transform:translateX(-100%)}}
+/* 弹幕输入 */
+.dm-input{
+  margin-top:14px;display:flex;gap:10px;
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:999px;padding:6px 6px 6px 18px;
+  transition:border-color .2s ease,box-shadow .2s ease;
+}
+.dm-input:focus-within{border-color:var(--ink);box-shadow:0 4px 14px rgba(28,35,64,.08)}
+.dm-input input{flex:1;border:none;outline:none;font-size:13.5px;background:none;color:var(--ink)}
+.dm-input button{
+  border:none;border-radius:999px;background:var(--pink);color:#fff;
+  font-size:13px;font-weight:700;padding:7px 18px;
+  transition:transform .15s ease;
+}
+.dm-input button:hover{transform:scale(1.05)}
+.dm-input button:active{transform:scale(.96)}
+.stage-hint{margin-top:10px;font-size:12.5px;color:var(--ink-2);text-align:center}
+
+/* ============ 标签栏 ============ */
+.tags{padding:8px 0 26px}
+.tags .label{font-size:13px;color:var(--ink-2);margin-bottom:12px}
+.tag-row{display:flex;flex-wrap:wrap;gap:10px}
+.tag{
+  font-size:13.5px;color:var(--ink-2);
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:999px;padding:6px 15px;
+  transition:all .2s ease;
+}
+.tag:hover{
+  color:var(--ink);border-color:var(--mark);
+  background:linear-gradient(var(--mark),var(--mark)) no-repeat 0 78%/100% 42%,var(--surface);
+  transform:translateY(-2px);
+}
+
+/* ============ 内容流 ============ */
+.feed-head{display:flex;align-items:baseline;gap:20px;margin:26px 0 20px}
+.feed-head h2{font-size:22px;font-weight:800}
+.feed-filters{display:flex;gap:8px}
+.fpill{
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);
+  font-size:13px;border-radius:999px;padding:5px 14px;
+  transition:all .18s ease;
+}
+.fpill:hover{color:var(--ink)}
+.fpill.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.card{
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--radius-card);overflow:hidden;
+  transition:transform .22s ease,box-shadow .22s ease;
+  animation:card-in .5s ease backwards;
+}
+@keyframes card-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.card:hover{transform:translateY(-5px);box-shadow:0 16px 34px -14px rgba(28,35,64,.2)}
+.card.hide{display:none}
+.cover{position:relative;aspect-ratio:16/9;overflow:hidden}
+.cover pre{
+  position:absolute;inset:0;padding:16px 18px;
+  font-family:var(--font-mono);font-size:11px;line-height:1.85;
+  color:rgba(28,35,64,.55);white-space:pre;overflow:hidden;
+}
+.tint-blue{background:#EAF0FF}.tint-green{background:#E7F7F0}.tint-pink{background:#FFEDF4}
+.tint-yellow{background:#FFF6DA}.tint-purple{background:#F0EDFF}.tint-ink{background:#232A4D}
+.tint-ink pre{color:rgba(255,255,255,.5)}
+.badge-type{
+  position:absolute;top:10px;left:10px;z-index:2;
+  font-size:11px;font-weight:700;border-radius:6px;padding:3px 8px;
+  background:rgba(255,255,255,.9);color:var(--ink);
+}
+.badge-dur{
+  position:absolute;bottom:10px;right:10px;z-index:2;
+  font-family:var(--font-mono);font-size:11px;
+  background:rgba(20,25,50,.75);color:#fff;border-radius:6px;padding:2px 8px;
+}
+.cover .play-mini{
+  position:absolute;inset:0;margin:auto;width:46px;height:46px;border-radius:50%;
+  background:rgba(255,255,255,.92);color:var(--ink);border:none;
+  display:flex;align-items:center;justify-content:center;
+  transition:transform .2s ease,background .2s ease;
+}
+.card:hover .play-mini{transform:scale(1.14);background:var(--mark)}
+.card-body{padding:15px 17px 16px}
+.card-title{
+  font-size:15.5px;font-weight:700;line-height:1.5;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  background-image:linear-gradient(var(--mark),var(--mark));
+  background-repeat:no-repeat;background-size:0% 40%;background-position:0 82%;
+  transition:background-size .3s ease;
+}
+.card:hover .card-title{background-size:100% 40%}
+.card-tags{margin-top:9px;display:flex;gap:7px}
+.card-tags span{
+  font-size:11.5px;color:var(--blue);background:rgba(58,91,255,.08);
+  border-radius:5px;padding:2px 7px;
+}
+.card-foot{margin-top:13px;display:flex;align-items:center;gap:8px}
+.card-foot .who{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-2)}
+.mini-avatar{
+  width:22px;height:22px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;flex:none;
+}
+.stats{margin-left:auto;display:flex;gap:13px;font-size:12.5px;color:var(--ink-2);align-items:center}
+.stat{display:inline-flex;align-items:center;gap:4px;border:none;background:none;color:var(--ink-2);font-size:12.5px;padding:2px}
+.stat svg{width:15px;height:15px}
+.stat.like{transition:color .2s ease}
+.stat.like.liked{color:var(--pink)}
+.stat.like.liked svg{animation:pop .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{0%{transform:scale(.4)}60%{transform:scale(1.35)}100%{transform:scale(1)}}
+
+/* ============ 成长面板 ============ */
+.growth{
+  margin:64px 0 0;padding:34px 36px;
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--radius-card);
+  display:grid;grid-template-columns:auto 1fr;gap:44px;align-items:center;
+}
+.growth h2{font-size:20px;font-weight:800;margin-bottom:6px}
+.growth .sub2{font-size:13.5px;color:var(--ink-2);max-width:30em}
+.growth-stats{display:flex;gap:30px;margin-top:18px}
+.gstat .num{font-size:26px;font-weight:800;font-family:var(--font-mono)}
+.gstat .num em{font-style:normal;color:var(--green)}
+.gstat .lbl{font-size:12px;color:var(--ink-2)}
+.heat{display:grid;grid-auto-flow:column;gap:3px}
+.heat .col{display:grid;grid-template-rows:repeat(7,1fr);gap:3px}
+.heat i{
+  width:11px;height:11px;border-radius:3px;background:#EDF0F5;
+  transition:transform .15s ease;
+  animation:cell-in .4s ease backwards;
+}
+@keyframes cell-in{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1)}}
+.heat i:hover{transform:scale(1.35)}
+.heat i.l1{background:#C9EBDB}.heat i.l2{background:#8FD9B6}
+.heat i.l3{background:#43C98A}.heat i.l4{background:var(--green)}
+.heat-legend{
+  display:flex;align-items:center;gap:5px;justify-content:flex-end;
+  margin-top:10px;font-size:11px;color:var(--ink-2);
+}
+.heat-legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+
+/* ============ CTA Band ============ */
+.band{
+  margin:64px 0 0;padding:52px 48px;
+  background:var(--ink);color:#F6F7F9;border-radius:20px;
+  display:flex;align-items:center;justify-content:space-between;gap:30px;
+}
+.band h2{font-size:clamp(22px,3vw,30px);font-weight:800;line-height:1.4}
+.band .m{
+  background-image:linear-gradient(104deg,transparent 1%,var(--mark) 4%,var(--mark) 96%,transparent 99%);
+  background-repeat:no-repeat;background-size:100% 100%;
+  color:var(--ink);padding:0 .06em;font-weight:800;
+}
+.band p{margin-top:8px;font-size:14px;color:#9AA1C0}
+
+/* ============ Footer / 设计令牌 ============ */
+footer{margin:56px 0 40px}
+.tokens{
+  border-top:1px solid var(--line);padding-top:26px;
+  display:grid;grid-template-columns:1fr 1fr;gap:36px;
+}
+.tokens h3{font-size:13px;color:var(--ink-2);font-weight:600;margin-bottom:12px}
+.swatches{display:flex;gap:14px;flex-wrap:wrap}
+.sw{display:flex;flex-direction:column;gap:5px;font-family:var(--font-mono);font-size:10.5px;color:var(--ink-2)}
+.sw i{width:38px;height:38px;border-radius:9px;border:1px solid var(--line);display:block}
+.type-sample .a{font-size:22px;font-weight:800}
+.type-sample .m{font-family:var(--font-mono);font-size:13px;color:var(--ink-2);margin-top:4px}
+.foot-note{
+  margin-top:26px;font-size:12.5px;color:var(--ink-2);
+  display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;
+}
+
+/* ============ Responsive ============ */
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr;gap:36px;padding:48px 0 40px}
+  .grid{grid-template-columns:repeat(2,1fr)}
+  .growth{grid-template-columns:1fr;gap:24px;padding:26px}
+  .band{flex-direction:column;align-items:flex-start;padding:38px 30px}
+  .nav-links{display:none}
+  .search{min-width:0;flex:1}
+}
+@media (max-width:560px){
+  .grid{grid-template-columns:1fr}
+  .tokens{grid-template-columns:1fr}
+  .hero .cta-row{flex-wrap:wrap}
+}
+
+/* ============ Reduced motion ============ */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition:none !important}
+  .dm{animation:none;left:110%}
+  .hero .sub,.hero .cta-row,.hero .meta,.stage{opacity:1}
+  .hero .mark{background-size:100% 100%}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= Nav ================= -->
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="logo" href="#">
+      <span class="logo-mark">&lt;/&gt;</span>
+      码刻 <small>CodeMark</small>
+    </a>
+    <nav class="nav-links">
+      <a href="#" class="active">发现</a>
+      <a href="#feed">笔记</a>
+      <a href="#feed">视频</a>
+      <a href="#growth">学习打卡</a>
+    </nav>
+    <div class="nav-right">
+      <label class="search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <input type="search" placeholder="搜笔记、视频、标签" aria-label="搜索">
+      </label>
+      <button class="btn btn-publish">发布</button>
+      <span class="avatar">刻</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- ================= Hero ================= -->
+  <section class="hero">
+    <div>
+      <h1>记录技术成长，<br><span class="mark">分享代码瞬间</span>。</h1>
+      <p class="sub">给在校生和入门开发者的轻量技术社区：一篇笔记、一段三分钟视频、一排弹幕。不用写长文，不用等大 V 翻牌——你踩过的每个坑，都值得被记下来。</p>
+      <div class="cta-row">
+        <button class="btn btn-primary">开始记录</button>
+        <a class="btn btn-ghost" href="#feed">先看看大家在写什么</a>
+      </div>
+      <p class="meta"><b>12,482</b> 篇笔记 · <b>3,901</b> 个视频 · 今日 <b>2,317</b> 条弹幕</p>
+    </div>
+
+    <div class="stage">
+      <div class="player" id="player">
+        <div class="player-code">
+          <span class="ln"><span class="kw">const</span> cache = <span class="kw">await</span> redis.<span class="fn">get</span>(key)</span>
+          <span class="ln"><span class="kw">if</span> (!cache) {</span>
+          <span class="ln">  <span class="co">// 缓存穿透：查一个永远</span></span>
+          <span class="ln">  <span class="co">// 不存在的 key 怎么办？</span></span>
+          <span class="ln">  <span class="kw">return</span> <span class="fn">queryDB</span>(key) <span class="caret"></span></span>
+          <span class="ln">}</span>
+        </div>
+        <div class="dm-layer" id="dmLayer">
+          <span class="dm c-mark" style="--top:8%;--t:9s;--d:.5s">布隆过滤器了解一下</span>
+          <span class="dm" style="--top:24%;--t:11s;--d:2.2s">空值缓存 30 秒就够了</span>
+          <span class="dm c-green" style="--top:40%;--t:10s;--d:4.5s">昨天刚被这个坑过…</span>
+          <span class="dm" style="--top:56%;--t:12s;--d:1.4s">前排学习</span>
+          <span class="dm c-pink" style="--top:14%;--t:10.5s;--d:6s">面试高频考点 mark</span>
+        </div>
+        <div class="player-title">
+          <button class="play" aria-label="播放">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+          </button>
+          <div>
+            <div class="t">三分钟搞懂 Redis 缓存穿透</div>
+            <div class="d">03:24 · 弹幕 217</div>
+          </div>
+        </div>
+      </div>
+      <div class="dm-input">
+        <input id="dmText" type="text" maxlength="64" placeholder="发条弹幕，和正在看的人打个招呼" aria-label="发送弹幕">
+        <button id="dmSend">发送</button>
+      </div>
+      <p class="stage-hint">试试发一条——它会立刻飞过屏幕</p>
+    </div>
+  </section>
+
+  <!-- ================= 标签 ================= -->
+  <section class="tags">
+    <p class="label">按标签逛逛</p>
+    <div class="tag-row">
+      <a class="tag" href="#"># Java</a>
+      <a class="tag" href="#"># SpringBoot</a>
+      <a class="tag" href="#"># MySQL</a>
+      <a class="tag" href="#"># Redis</a>
+      <a class="tag" href="#"># 前端</a>
+      <a class="tag" href="#"># 算法</a>
+      <a class="tag" href="#"># 面试</a>
+      <a class="tag" href="#"># 踩坑记录</a>
+      <a class="tag" href="#"># 学习打卡</a>
+    </div>
+  </section>
+
+  <!-- ================= 内容流 ================= -->
+  <section id="feed">
+    <div class="feed-head">
+      <h2>此刻大家在写</h2>
+      <div class="feed-filters" role="tablist">
+        <button class="fpill on" data-filter="all">全部</button>
+        <button class="fpill" data-filter="note">图文笔记</button>
+        <button class="fpill" data-filter="video">视频</button>
+      </div>
+    </div>
+
+    <div class="grid" id="grid">
+      <!-- 视频卡 -->
+      <article class="card" data-type="video" style="animation-delay:.05s">
+        <div class="cover tint-ink">
+          <span class="badge-type">视频</span>
+          <pre>// 弹幕三层架构
+Redis 批量接收
+  → Kafka 异步落库
+  → WebSocket 实时推送</pre>
+          <button class="play-mini" aria-label="播放视频"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+          <span class="badge-dur">05:12</span>
+        </div>
+        <div class="card-body">
+          <h3 class="card-title">弹幕系统怎么做高并发？我把三层架构画给你看</h3>
+          <div class="card-tags"><span>WebSocket</span><span>Kafka</span></div>
+          <div class="card-foot">
+            <span class="who"><i class="mini-avatar" style="background:var(--blue)">南</i>南岸代码</span>
+            <span class="stats">
+              <button class="stat like" aria-label="点赞"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.6 2.3 5 5.7 5c2 0 3.4 1.1 4.3 2.4h4C15 6.1 16.4 5 18.4 5c3.4 0 5.3 3.6 3.7 6.7C19.5 16.4 12 21 12 21z" transform="scale(.9) translate(1.3,1.3)"/></svg><span>342</span></button>
+              <span class="stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/></svg>56</span>
+            </span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 笔记卡 -->
+      <article class="card" data-type="note" style="animation-delay:.1s">
+        <div class="cover tint-blue">
+          <span class="badge-type">笔记</span>
+          <pre>-- 索引失效的 5 种情况
+SELECT * FROM orders
+WHERE DATE(created_at)
+  = '2026-09-22';
+-- ✗ 对索引列用了函数</pre>
+        </div>
+        <div class="card-body">
+          <h3 class="card-title">MySQL 索引失效排查笔记：实习第一周踩的坑</h3>
+          <div class="card-tags"><span>MySQL</span><span>踩坑记录</span></div>
+          <div class="card-foot">
+            <span class="who"><i class="mini-avatar" style="background:var(--green)">桃</i>桃不掉的发际线</span>
+            <span class="stats">
+              <button class="stat like" aria-label="点赞"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.6 2.3 5 5.7 5c2 0 3.4 1.1 4.3 2.4h4C15 6.1 16.4 5 18.4 5c3.4 0 5.3 3.6 3.7 6.7C19.5 16.4 12 21 12 21z" transform="scale(.9) translate(1.3,1.3)"/></svg><span>518</span></button>
+              <span class="stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8-8z"/></svg>89</span>
+            </span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 笔记卡 -->
+      <article class="card" data-type="note" style="animation-delay:.15s">
+        <div class="cover tint-green">
+          <span class="badge-type">笔记</span>
+          <pre># JWT 鉴权流程速记
+1. 登录签发 token
+2. 网关验签 + 放行
+3. 服务内读可信头
+   X-User-Id</pre>
+        </div>
+        <div class="card-body">
+          <h3 class="card-title">网关 + 服务双层鉴权，一张图记清楚谁来验什么</h3>
+          <div class="card-tags"><span>SpringCloud</span><span>面试</span></div>
+          <div class="card-foot">
+            <span class="who"><i class="mini-avatar" style="background:var(--pink)">阿</i>阿茶在成长</span>
+            <span class="stats">
+              <button class="stat like" aria-label="点赞"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.6 2.3 5 5.7 5c2 0 3.4 1.1 4.3 2.4h4C15 6.1 16.4 5 18.4 5c3.4 0 5.3 3.6 3.7 6.7C19.5 16.4 12 21 12 21z" transform="scale(.9) translate(1.3,1.3)"/></svg><span>276</span></button>
+              <span class="stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8-8z"/></svg>41</span>
+            </span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 视频卡 -->
+      <article class="card" data-type="video" style="animation-delay:.2s">
+        <div class="cover tint-purple">
+          <span class="badge-type">视频</span>
+          <pre>git rebase -i HEAD~3
+# pick → reword
+# 把三次杂乱提交
+# 合成一次干净记录</pre>
+          <button class="play-mini" aria-label="播放视频"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+          <span class="badge-dur">04:08</span>
+        </div>
+        <div class="card-body">
+          <h3 class="card-title">Git 提交记录太乱被 review 打回？三分钟学会整理</h3>
+          <div class="card-tags"><span>Git</span><span>新手向</span></div>
+          <div class="card-foot">
+            <span class="who"><i class="mini-avatar" style="background:#8B5CF6">陈</i>陈同学敲代码</span>
+            <span class="stats">
+              <button class="stat like" aria-label="点赞"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.6 2.3 5 5.7 5c2 0 3.4 1.1 4.3 2.4h4C15 6.1 16.4 5 18.4 5c3.4 0 5.3 3.6 3.7 6.7C19.5 16.4 12 21 12 21z" transform="scale(.9) translate(1.3,1.3)"/></svg><span>193</span></button>
+              <span class="stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8-8z"/></svg>27</span>
+            </span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 笔记卡 -->
+      <article class="card" data-type="note" style="animation-delay:.25s">
+        <div class="cover tint-yellow">
+          <span class="badge-type">笔记</span>
+          <pre>// 动态规划入门
+// dp[i] = max(
+//   dp[i-1],
+//   dp[i-2] + nums[i]
+// )</pre>
+        </div>
+        <div class="card-body">
+          <h3 class="card-title">打家劫舍教我的 DP 思维：状态转移方程怎么列</h3>
+          <div class="card-tags"><span>算法</span><span>学习打卡</span></div>
+          <div class="card-foot">
+            <span class="who"><i class="mini-avatar" style="background:#E8890C">小</i>小菜刷题日记</span>
+            <span class="stats">
+              <button class="stat like" aria-label="点赞"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.6 2.3 5 5.7 5c2 0 3.4 1.1 4.3 2.4h4C15 6.1 16.4 5 18.4 5c3.4 0 5.3 3.6 3.7 6.7C19.5 16.4 12 21 12 21z" transform="scale(.9) translate(1.3,1.3)"/></svg><span>431</span></button>
+              <span class="stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8-8z"/></svg>73</span>
+            </span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 视频卡 -->
+      <article class="card" data-type="video" style="animation-delay:.3s">
+        <div class="cover tint-pink">
+          <span class="badge-type">视频</span>
+          <pre>@SentinelResource(
+  value = "feed",
+  fallback = "degrade"
+)
+// 限流不是越多越好</pre>
+          <button class="play-mini" aria-label="播放视频"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+          <span class="badge-dur">06:40</span>
+        </div>
+        <div class="card-body">
+          <h3 class="card-title">Sentinel 限流实操：从压测翻车到稳住 2000 QPS</h3>
+          <div class="card-tags"><span>Sentinel</span><span>微服务</span></div>
+          <div class="card-foot">
+            <span class="who"><i class="mini-avatar" style="background:var(--blue)">南</i>南岸代码</span>
+            <span class="stats">
+              <button class="stat like" aria-label="点赞"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.6 2.3 5 5.7 5c2 0 3.4 1.1 4.3 2.4h4C15 6.1 16.4 5 18.4 5c3.4 0 5.3 3.6 3.7 6.7C19.5 16.4 12 21 12 21z" transform="scale(.9) translate(1.3,1.3)"/></svg><span>267</span></button>
+              <span class="stat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8-8z"/></svg>38</span>
+            </span>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ================= 成长面板 ================= -->
+  <section class="growth" id="growth">
+    <div>
+      <h2>成长看得见</h2>
+      <p class="sub2">每发一篇笔记、每录一个视频，热力图就亮一格。学习不是打卡给别人看，是三个月后回头看，知道自己走了多远。</p>
+      <div class="growth-stats">
+        <div class="gstat"><div class="num"><em>12</em></div><div class="lbl">连续打卡（天）</div></div>
+        <div class="gstat"><div class="num">9</div><div class="lbl">本月笔记</div></div>
+        <div class="gstat"><div class="num">148</div><div class="lbl">收获点赞</div></div>
+      </div>
+    </div>
+    <div>
+      <div class="heat" id="heat" role="img" aria-label="学习打卡热力图"></div>
+      <div class="heat-legend">
+        少
+        <i style="background:#EDF0F5"></i><i style="background:#C9EBDB"></i>
+        <i style="background:#8FD9B6"></i><i style="background:#43C98A"></i>
+        <i style="background:var(--green)"></i>
+        多
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CTA Band ================= -->
+  <section class="band">
+    <div>
+      <h2>今天学到的东西，<span class="m">今天就记下来</span>。</h2>
+      <p>三分钟就能发一篇笔记，第一次发布还有同好来弹幕里打招呼。</p>
+    </div>
+    <button class="btn btn-publish" style="font-size:15px;padding:13px 26px">免费开始记录</button>
+  </section>
+
+  <!-- ================= Footer / 设计令牌 ================= -->
+  <footer>
+    <div class="tokens">
+      <div>
+        <h3>设计令牌 · 色板（交接用）</h3>
+        <div class="swatches">
+          <span class="sw"><i style="background:#F6F7F9"></i>paper<br>#F6F7F9</span>
+          <span class="sw"><i style="background:#1C2340"></i>ink<br>#1C2340</span>
+          <span class="sw"><i style="background:#FFD84C"></i>mark<br>#FFD84C</span>
+          <span class="sw"><i style="background:#3A5BFF"></i>blue<br>#3A5BFF</span>
+          <span class="sw"><i style="background:#18B981"></i>green<br>#18B981</span>
+          <span class="sw"><i style="background:#FF6B9D"></i>pink<br>#FF6B9D</span>
+        </div>
+      </div>
+      <div class="type-sample">
+        <h3>设计令牌 · 字体与原则</h3>
+        <p class="a">码刻，记录技术成长</p>
+        <p class="m">JetBrains Mono — 代码即内容 const mark = true</p>
+        <p style="margin-top:10px;font-size:12.5px;color:var(--ink-2);line-height:1.8">
+          原则：荧光笔黄是唯一主张色 · 动效只回应内容（弹幕/代码）与用户动作 · 圆角分级（卡片 14 / 按钮 8）· 阴影只在悬停出现
+        </p>
+      </div>
+    </div>
+    <div class="foot-note">
+      <span>码刻 CodeMark · 记录技术成长，分享代码瞬间</span>
+      <span>首页视觉原型 v1 · 响应式 / 键盘可达 / 尊重 reduced-motion</span>
+    </div>
+  </footer>
+
+</main>
+
+<script>
+/* ---------- 弹幕发送 ---------- */
+(function(){
+  var layer = document.getElementById('dmLayer');
+  var input = document.getElementById('dmText');
+  var btn = document.getElementById('dmSend');
+  var lanes = [8, 22, 36, 50];
+  var colors = ['', 'c-green', 'c-pink', 'c-mark'];
+  var i = 0;
+  function send(){
+    var text = input.value.trim();
+    if(!text) { input.focus(); return; }
+    var el = document.createElement('span');
+    el.className = 'dm ' + colors[i % colors.length];
+    el.textContent = text;
+    el.style.setProperty('--top', lanes[i % lanes.length] + '%');
+    el.style.setProperty('--t', '9s');
+    el.style.setProperty('--d', '0s');
+    el.style.animationIterationCount = '1';
+    layer.appendChild(el);
+    el.addEventListener('animationend', function(){ el.remove(); });
+    i++;
+    input.value = '';
+    input.focus();
+  }
+  btn.addEventListener('click', send);
+  input.addEventListener('keydown', function(e){ if(e.key === 'Enter') send(); });
+})();
+
+/* ---------- 点赞 ---------- */
+document.querySelectorAll('.stat.like').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var num = btn.querySelector('span');
+    var liked = btn.classList.toggle('liked');
+    btn.querySelector('svg').setAttribute('fill', liked ? 'currentColor' : 'none');
+    num.textContent = parseInt(num.textContent, 10) + (liked ? 1 : -1);
+  });
+});
+
+/* ---------- 内容流筛选 ---------- */
+(function(){
+  var pills = document.querySelectorAll('.fpill');
+  var cards = document.querySelectorAll('#grid .card');
+  pills.forEach(function(p){
+    p.addEventListener('click', function(){
+      pills.forEach(function(x){ x.classList.remove('on'); });
+      p.classList.add('on');
+      var f = p.dataset.filter;
+      cards.forEach(function(c){
+        var show = f === 'all' || c.dataset.type === f;
+        c.classList.toggle('hide', !show);
+        if(show){ c.style.animation = 'none'; c.offsetHeight; c.style.animation = ''; }
+      });
+    });
+  });
+})();
+
+/* ---------- 打卡热力图（16 周） ---------- */
+(function(){
+  var heat = document.getElementById('heat');
+  var seed = 42;
+  function rand(){ seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+  var delay = 0;
+  for(var w = 0; w < 16; w++){
+    var col = document.createElement('div');
+    col.className = 'col';
+    for(var d = 0; d < 7; d++){
+      var cell = document.createElement('i');
+      var r = rand();
+      var level = r > .82 ? 4 : r > .62 ? 3 : r > .42 ? 2 : r > .26 ? 1 : 0;
+      if(level) cell.className = 'l' + level;
+      cell.style.animationDelay = (delay += 8) + 'ms';
+      col.appendChild(cell);
+    }
+    heat.appendChild(col);
+  }
+})();
+</script>
+</body>
+</html>
