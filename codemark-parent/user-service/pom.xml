@@ -84,6 +84,18 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
+        <!--
+          Feign 客户端靠 spring-cloud-loadbalancer 把服务名解析成实例地址。
+          user-service 之前只是"被调方"（自己不发 Feign 请求）所以不需要；
+          契约 1.6 让它通过 ContentFeignClient 调 content-service，缺这个 starter 会在启动时抛
+          "No Feign Client for loadBalancing defined"。
+          ⚠️ 单测抓不到：@MockBean 直接注册 mock，绕过了 Feign 的 FactoryBean 创建流程。
+             只有不 mock 的全上下文测试（UserServiceApplicationTests）能抓到。
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-commons</artifactId>

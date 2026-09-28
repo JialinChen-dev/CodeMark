@@ -1,6 +1,7 @@
 package com.codemark.user.controller;
 
 import com.codemark.common.auth.RoleSnapshot;
+import com.codemark.common.feign.UserBriefVO;
 import com.codemark.user.service.SysUserService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,5 +67,22 @@ class InternalUserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.enabled").value(false));
+    }
+
+    @Test
+    @DisplayName("批量用户简要信息：内容服务组装 author 的数据源（契约 2.1）")
+    void should_return_user_briefs() throws Exception {
+        UserBriefVO brief = new UserBriefVO();
+        brief.setId(7L);
+        brief.setNickname("阿七");
+        brief.setAvatar("http://a/7.png");
+        when(sysUserService.getBriefs(List.of(7L, 8L))).thenReturn(List.of(brief));
+
+        mockMvc.perform(get("/internal/users/briefs?ids=7,8"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data[0].id").value("7"))
+                .andExpect(jsonPath("$.data[0].nickname").value("阿七"))
+                .andExpect(jsonPath("$.data[0].avatar").value("http://a/7.png"));
     }
 }

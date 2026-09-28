@@ -58,12 +58,12 @@ export function deleteContent(contentId: ID): Promise<null> {
   return request.delete<null>(`/content/contents/${contentId}`)
 }
 
-/** [待实现] 2.8 标签列表（不分页，标签总量小） */
+/** 2.8 标签列表（不分页，标签总量小；Day11 已接入真后端） */
 export function listTags(): Promise<Tag[]> {
   return request.get<Tag[]>('/content/tags')
 }
 
-/** [待实现] 2.11 按内容查标签（编辑页用；详情页已内联 tags） */
+/** 2.11 按内容查标签（编辑页用；详情页已内联 tags；Day11 已接入真后端） */
 export function listTagsOfContent(contentId: ID): Promise<Tag[]> {
   return request.get<Tag[]>(`/content/contents/${contentId}/tags`)
 }
@@ -113,7 +113,7 @@ export function uploadFile(
   )
 }
 
-/** [待实现] 管理员：新建标签 */
+/** 2.12 管理员：新建标签（Day11 已接入真后端；管理员校验待 Day24 RBAC） */
 export function createTag(data: {
   tagName: string
   sort?: number
@@ -121,7 +121,7 @@ export function createTag(data: {
   return request.post<Tag>('/content/tags', data)
 }
 
-/** [待实现] 管理员：修改标签 */
+/** 2.12 管理员：修改标签（Day11 已接入真后端） */
 export function updateTag(
   tagId: ID,
   data: { tagName?: string; sort?: number },
@@ -129,7 +129,7 @@ export function updateTag(
   return request.put<Tag>(`/content/tags/${tagId}`, data)
 }
 
-/** [待实现] 管理员：删除标签（标签下仍有内容时后端返回 2004） */
+/** 2.12 管理员：删除标签（Day11 已接入真后端；标签下仍有内容时后端返回 2004） */
 export function deleteTag(tagId: ID): Promise<null> {
   return request.delete<null>(`/content/tags/${tagId}`)
 }

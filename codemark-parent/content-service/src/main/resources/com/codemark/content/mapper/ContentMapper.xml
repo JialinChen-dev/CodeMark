@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.codemark.content.mapper.ContentMapper">
+
+    <!--
+      列表分页查询（api.md 2.2）。两条刻意的写法：
+
+      1. 投影写死列清单，没有 content_text —— 列表是卡片不是全文（Day13 决策 1），
+         大字段进列表 = 带宽与溢出页随机 IO 的线性浪费。禁止 select *。
+      2. tagId 筛选用 EXISTS 而不是 JOIN：一条内容挂多个标签时 JOIN 会产生重复行，
+         EXISTS 对每行只回答「有没有」，天然去重。注意这里的 WHERE 过滤 status=1
+         是写死的主表条件（列表是公开接口，只出已发布内容）。
+
+      排序：latest 用 id DESC —— 雪花 ID 时间有序，等价于按时间倒序，
+      却走主键索引、免 filesort，还顺手拿到稳定的翻页 tie-breaker；
+      hot 是加权计算列，走不了索引会 filesort，MVP 数据量可接受（Day13 决策 3）。
+    -->
+    <select id="selectBriefPage" resultType="com.codemark.content.vo.ContentBriefRow">
+        SELECT c.id,
+               c.user_id,
+               c.title,
+               c.type,
+               c.cover_url,
+               c.status,
+               c.view_count,
+               c.like_count,
+               c.comment_count,
+               c.created_at
+        FROM content c
+        WHERE c.status = 1
+        <if test="type != null">
+            AND c.type = #{type}
+        </if>
+        <if test="tagId != null">
+            AND EXISTS (SELECT 1
+                        FROM content_tag_rel r
+                        WHERE r.content_id = c.id
+                          AND r.tag_id = #{tagId})
+        </if>
+        <choose>
+            <when test="sort == 'HOT'">
+                ORDER BY (c.like_count * 3 + c.view_count) DESC, c.id DESC
+            </when>
+            <otherwise>
+                ORDER BY c.id DESC
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 契约 1.6 的统计：只聚合 status=1。COALESCE 兜住 SUM 的 NULL（用户有内容但赞全为 0） -->
+    <select id="selectStatsByUserIds" resultType="com.codemark.common.feign.ContentStatsVO">
+        SELECT c.user_id        AS userId,
+               COUNT(*)         AS contentCount,
+               COALESCE(SUM(c.like_count), 0) AS likeCount
+        FROM content c
+        WHERE c.status = 1
+          AND c.user_id IN
+        <foreach collection="userIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        GROUP BY c.user_id
+    </select>
+
+</mapper>

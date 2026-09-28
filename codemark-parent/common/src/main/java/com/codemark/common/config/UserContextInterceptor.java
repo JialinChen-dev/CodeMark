@@ -24,7 +24,10 @@ import java.util.List;
  *
  * <p>信任模型：这些头只应该由网关写入。本拦截器做的是「防御性读取」——
  * 业务服务不映射公网端口时外部直连不到，但容器内部互调、以及将来任何配置漂移
- * 都可能让伪造头进来，所以缺头、非数字一律拒绝，不做静默放行。</p>
+ * 都可能让伪造头进来，所以私有路径缺头、非数字一律拒绝，不做静默放行。
+ * 公开路径（PublicPaths 命中）则是「身份可选」：有可信头就还原上下文供业务
+ * 做可见性判断（如作者本人看待审核稿），没头或坏头按匿名放行 —— 不能因身份
+ * 问题拒绝匿名浏览。</p>
  *
  * <p>roles 只是提示值：管理员路径在网关已查库复核过（X-Roles-Verified=true），
  * 其余场景要走权限判断时仍应查库，不能只信头。</p>
@@ -36,18 +39,28 @@ public class UserContextInterceptor implements HandlerInterceptor {
                              HttpServletResponse response,
                              Object handler) {
         String uri = StringUtils.cleanPath(request.getRequestURI());
-        if (PublicPaths.isPublic(request.getMethod(), uri)) {
-            return true;
-        }
+        boolean isPublic = PublicPaths.isPublic(request.getMethod(), uri);
+        String rawUserId = request.getHeader(AuthHeaders.X_USER_ID);
 
-        String userId = request.getHeader(AuthHeaders.X_USER_ID);
-        if (userId == null || userId.isBlank()) {
+        // 公开路径是「身份可选」：有可信头就还原上下文（作者本人查看待审核内容
+        // 靠它判定），没有头就当匿名放行。在此之前公开路径直接 return true，
+        // 连带把带身份的请求也拒之门外，作者本人反而看不了自己的待审核稿。
+        if (rawUserId == null || rawUserId.isBlank()) {
+            if (isPublic) {
+                return true;
+            }
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
+
         Long parsedUserId;
         try {
-            parsedUserId = Long.valueOf(userId.trim());
+            parsedUserId = Long.valueOf(rawUserId.trim());
         } catch (NumberFormatException e) {
+            if (isPublic) {
+                // 公开路径上坏身份头按匿名处理：首页是最公开的面孔，
+                // 不能因为网关/代理传了垃圾头就 401 整站
+                return true;
+            }
             throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
 

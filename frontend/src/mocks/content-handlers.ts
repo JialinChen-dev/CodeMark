@@ -1,11 +1,13 @@
 import { http, HttpResponse } from 'msw'
 
-import type { ContentBrief, ContentSort, PageResult, Tag } from '@/api/types'
+import type { ContentBrief, ContentSort, PageResult } from '@/api/types'
 import { ErrorCode } from '@/api/error-codes'
 import { bearerOf, decodeJwtPayload } from './helpers'
 // TAGS 与 CONTENTS 从 content.ts 取，而不是 tags.ts —— 因为 contentCount 是由
-// 内容数据推导出来的，只有一个真源（见 content.ts 的 countContentsByTag）
-import { CONTENTS, TAGS, findRow } from './data/content'
+// 内容数据推导出来的，只有一个真源（见 content.ts 的 countContentsByTag）。
+// 注意：TAGS（data/content.ts）只用于给假内容数据内联标签；标签自身的接口
+// （2.8/2.11/2.12）已于 Day11 后端落地，不再由 mock 提供。
+import { CONTENTS, findRow } from './data/content'
 import { deltaOf, isLiked, like, unlike } from './data/likes'
 import {
   authorBriefOf,
@@ -115,11 +117,6 @@ export function queryContents(query: ContentQuery): PageResult<ContentBrief> {
 /** 热度：点赞权重更高，因为点赞需要主动操作，比浏览更能反映内容质量 */
 function hotness(item: ContentBrief): number {
   return item.viewCount + item.likeCount * 5
-}
-
-/** 标签列表：按 sort 升序（契约 2.8），不分页 */
-export function queryTags(): Tag[] {
-  return [...TAGS].sort((a, b) => a.sort - b.sort)
 }
 
 /* ==================================================================
@@ -274,6 +271,3 @@ export const contentListHandler = http.get(
     )
   },
 )
-
-/** GET /api/content/tags（契约 2.8） */
-export const tagListHandler = http.get('/api/content/tags', () => ok(queryTags()))

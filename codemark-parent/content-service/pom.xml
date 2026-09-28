@@ -77,6 +77,13 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- H2（仅测试）：给「事务真的会回滚」这类必须连真库才能验证的红灯用。
+             版本由 spring-boot-dependencies BOM 托管，不写死。 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

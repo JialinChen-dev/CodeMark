@@ -38,10 +38,16 @@ withDefaults(
   gap: var(--cm-space-3);
 }
 
+/* </> 做成「墨底黄字」芯片：编辑器的暗底亮字语义，
+   也是荧光笔黄在全站最小的固定出场位。
+   尺寸由 prop 驱动（em 内边距随字号等比缩放） */
 .brand__mark {
   font-family: var(--cm-font-code);
   font-weight: 700;
-  color: var(--cm-accent);
+  background: var(--cm-ink);
+  color: var(--cm-mark);
+  padding: 0.16em 0.34em;
+  border-radius: 0.28em;
   letter-spacing: -0.06em;
   line-height: 1;
 }

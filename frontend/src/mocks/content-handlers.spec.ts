@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { CONTENTS, TAGS } from './data/content'
-import { DEFAULT_SIZE, MAX_SIZE, queryContents, queryTags } from './content-handlers'
+import { DEFAULT_SIZE, MAX_SIZE, queryContents } from './content-handlers'
 
 /**
  * 假数据与契约的一致性测试
@@ -271,17 +271,5 @@ describe('queryContents 实现契约 2.2 的行为', () => {
   })
 })
 
-describe('queryTags 实现契约 2.8', () => {
-  it('按 sort 升序返回全部标签', () => {
-    const tags = queryTags()
-    expect(tags.length).toBe(TAGS.length)
-    const sorts = tags.map((t) => t.sort)
-    expect(sorts).toEqual([...sorts].sort((a, b) => a - b))
-  })
-
-  it('不修改原数组（避免调用方排序影响全局数据）', () => {
-    const before = TAGS.map((t) => t.id)
-    queryTags()
-    expect(TAGS.map((t) => t.id)).toEqual(before)
-  })
-})
+// queryTags 的契约测试已随 2.8 切真后端移除（Day11），标签行为由
+// content-service 的 TagServiceImplTest / ContentTagRelServiceImplTest 负责。

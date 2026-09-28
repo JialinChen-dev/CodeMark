@@ -1,19 +1,8 @@
 import { http, HttpResponse } from 'msw'
 
-import {
-  notImplemented,
-  unauthorized,
-  bearerOf,
-  decodeJwtPayload,
-} from './helpers'
-import {
-  contentDetailHandler,
-  contentListHandler,
-  likeHandler,
-  tagListHandler,
-  unlikeHandler,
-} from './content-handlers'
-import { publishHandler, uploadHandler } from './publish-handlers'
+import { notImplemented } from './helpers'
+import { likeHandler, unlikeHandler } from './content-handlers'
+import { uploadHandler } from './publish-handlers'
 import { danmakuListHandler, sendDanmakuHandler } from './danmaku-handlers'
 import {
   commentListHandler,
@@ -38,10 +27,28 @@ import { myContentsHandler, publicUserHandler } from './users-handlers'
 /**
  * MSW handlers —— 只拦「后端尚未实现」的接口
  * ------------------------------------------------------------
- * 已实现且**故意不拦**的接口（走真实后端）：
- *   POST /api/user/register   → user-service
- *   POST /api/user/login      → user-service
- * 原因见 helpers.ts 顶部注释：只有真链路才能验证封装层是否正确。
+ *
+ * ⚠️ 状态表（防契约漂移，Day14 建立）
+ * ------------------------------------------------------------
+ * 摘录：只有「后端未实现」的接口才允许出现在本文件。已实现的必须删除，
+ * 否则 mock 与真后端会各自漂移（典型标本：PUT /api/user/profile 后端早已
+ * 实现，mock 却返回 501，静默躺了很久没人发现）。
+ *
+ * | 接口 | 状态 | 摘除日 |
+ * | --- | --- | --- |
+ * | POST /api/user/register | ✅ 真后端 | Day11 |
+ * | POST /api/user/login | ✅ 真后端 | Day11 |
+ * | GET  /api/user/me | ✅ 真后端 | **Day14** |
+ * | PUT  /api/user/profile | ✅ 真后端 | **Day14** |
+ * | POST /api/content/contents | ✅ 真后端 | Day12 |
+ * | 标签 CRUD（2.8/2.11/2.12） | ✅ 真后端 | Day11 |
+ * | PUT /api/user/password | ⏳ mock（后端未实现） | — |
+ * | POST /api/user/logout | ⏳ mock（后端未实现，前端登出必须 200） | — |
+ * | 内容列表（2.2） | ✅ 真后端 | **Day14** |
+ * | 内容详情（2.3） | ✅ 真后端 | **Day14** |
+ * | 搜索（2.10） | ⏳ mock | — |
+ * | 互动域（点赞/评论/弹幕/通知） | ⏳ mock | — |
+ * | 管理后台 4 个接口 | ⏳ mock（Day24） | — |
  *
  * 后端每实现一个接口，把这里对应的行删掉即可，前端零改动。
  * 未实现清单见 docs/api.md 第 6 节。
@@ -50,44 +57,6 @@ import { myContentsHandler, publicUserHandler } from './users-handlers'
 /* ============================================================
    用户域 —— 特例处理
    ============================================================ */
-
-/**
- * GET /api/user/me —— 从 token 反推当前用户
- *
- * 这是占位层里唯一需要"真逻辑"的接口：会话恢复必须给出与登录用户
- * 一致的 id，否则刷新页面后会出现"登录态是 A、资料显示成 B"。
- * 做法是解出 token 的 sub（后端把 userId 放在这里），而不是编一个假 ID。
- *
- * 昵称/头像/简介不在 token 里（刻意如此，见 Day6 避坑：JWT 不放敏感信息），
- * 所以这里返回占位值 —— 界面优先用登录时已持久化的 nickname。
- * 角色按 id 派生，让管理后台入口在开发期可被验证。
- */
-const meHandler = http.get('/api/user/me', ({ request }) => {
-  const token = bearerOf(request)
-  if (!token) return unauthorized()
-
-  const payload = decodeJwtPayload(token)
-  const sub = payload?.sub
-  if (typeof sub !== 'string' || !sub) return unauthorized()
-
-  // 角色派生规则（仅占位层使用）：id 末位为 0 视为管理员，
-  // 方便在开发期验证 /admin 路由守卫与后台界面
-  const isAdmin = sub.endsWith('0')
-
-  return HttpResponse.json({
-    code: 200,
-    msg: 'success',
-    data: {
-      id: sub,
-      username: `user_${sub.slice(-6)}`,
-      nickname: `用户${sub.slice(-4)}`,
-      avatar: null,
-      bio: null,
-      role: isAdmin ? 'admin' : 'user',
-      createdAt: new Date().toISOString().slice(0, 19),
-    },
-  })
-})
 
 /**
  * POST /api/user/logout —— 后端未实现，但前端登出必须成功
@@ -107,7 +76,8 @@ const logoutHandler = http.post('/api/user/logout', () =>
 const userPlaceholders = [
   // 注意：GET /api/user/users/:userId（1.6）与 GET /api/user/contents（1.9）
   // 已由 users-handlers.ts 提供内存实现，不在这里
-  http.put('/api/user/profile', () => notImplemented('修改个人资料')),
+  // 注意：PUT /api/user/profile（1.7）已于 Day14 摘除 —— 后端早已实现，
+  // 这里却一直返回 501，是「契约漂移」的标本：后端演进到 v2、mock 停在 v1。
   http.put('/api/user/password', () => notImplemented('修改密码')),
 ]
 
@@ -122,9 +92,6 @@ const contentPlaceholders = [
   http.get('/api/content/contents/:contentId/video-url', () =>
     notImplemented('获取视频地址'),
   ),
-  http.get('/api/content/contents/:contentId/tags', () =>
-    notImplemented('查询内容标签'),
-  ),
   http.put('/api/content/contents/:contentId', () => notImplemented('编辑内容')),
   http.delete('/api/content/contents/:contentId', () =>
     notImplemented('删除内容'),
@@ -133,12 +100,14 @@ const contentPlaceholders = [
   // 注意：以下接口已由前面的实现处理器提供数据，不再列为占位
   //   GET  /api/content/contents        内容列表
   //   GET  /api/content/contents/:id    内容详情
-  //   GET  /api/content/tags            标签列表
-  //   POST /api/content/contents        发布内容
   //   POST /api/content/upload          上传文件
-  http.post('/api/content/tags', () => notImplemented('新建标签')),
-  http.put('/api/content/tags/:tagId', () => notImplemented('修改标签')),
-  http.delete('/api/content/tags/:tagId', () => notImplemented('删除标签')),
+  // 注意：以下接口已于 Day11/Day12 后端落地，已按顶部协议摘除 mock，直连真后端：
+  //   GET    /api/content/tags                    标签列表（2.8）
+  //   POST   /api/content/tags                    新建标签（2.12，管理员）
+  //   PUT    /api/content/tags/:tagId             修改标签（2.12，管理员）
+  //   DELETE /api/content/tags/:tagId             删除标签（2.12，管理员）
+  //   GET    /api/content/contents/:id/tags       按内容查标签（2.11）
+  //   POST   /api/content/contents                发布内容（2.5，Day12）
 ]
 
 /* ============================================================
@@ -182,7 +151,8 @@ const interactionPlaceholders = [
    ============================================================ */
 
 export const handlers = [
-  meHandler,
+  // ⚠️ meHandler 已于 Day14 删除：GET /api/user/me 走真后端。
+  // 角色不再由「id 末位为 0」这条假规则派生，而是库里 sys_user_role 的真值。
   logoutHandler,
   ...userPlaceholders,
 
@@ -194,14 +164,14 @@ export const handlers = [
   // MSW 按声明顺序取首个命中，放在后面的话 "search" 会被当成 contentId 吃掉，
   // 表现为搜索永远返回"内容不存在"。（这个顺序我写反过一次，
   // 而且是先把警示注释写在正确位置、却把 handler 放在错误位置，e2e 才抓出来。）
+  // ⚠️ contentListHandler / contentDetailHandler 已于 Day14 摘除：
+  // 内容列表（2.2）与内容详情（2.3）走真后端。
+  // 摘除前必须先修好网关 —— 公开路径此前不注入身份头，导致作者本人
+  // 看不了自己的待审核稿（403）、详情页 liked 恒 false。
   searchHandler,
-  contentListHandler,
-  contentDetailHandler,
-  tagListHandler,
   likeHandler,
   unlikeHandler,
   uploadHandler,
-  publishHandler,
   danmakuListHandler,
   sendDanmakuHandler,
   commentListHandler,

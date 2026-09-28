@@ -29,3 +29,12 @@ mybatis-plus:
 
 # 公开路径已收敛到 common 的 PublicPaths（api.md 0.4），网关与服务内拦截器共享同一份规则，
 # 不再需要 extra-exclude-paths。方法语义（GET 公开 / POST 要登录）也由 PublicPaths 统一判定。
+
+# Feign 超时（Day13 决策 5）：作者信息是旁路数据源，user-service 抖动时
+# AuthorAssembler 捕获异常降级占位昵称 —— 超时必须短，否则列表会被拖死
+feign:
+  client:
+    config:
+      user-service:
+        connect-timeout: 1000
+        read-timeout: 2000

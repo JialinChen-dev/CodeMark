@@ -79,7 +79,9 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
             // ① 判：这个请求归我管吗 —— 公开路径由 common 的 PublicPaths 单一事实源判定
             if (isPublic(request, path)) {
-                return chain.filter(exchange);
+                // 公开不等于无身份：作者本人要看自己的待审核稿、详情页要判 liked，
+                // 都依赖下游拿得到身份。所以是「身份可选」而不是「一律匿名」。
+                return filterPublic(exchange, chain, request);
             }
             // CORS 预检是 OPTIONS 且不带任何自定义头（含 Authorization），必须放行
             if (props.isAllowOptions() && HttpMethod.OPTIONS == request.getMethod()) {
@@ -223,6 +225,50 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         return token.isEmpty() ? null : token;
     }
 
+    /**
+     * 公开路径的处理：身份可选（Day14 修复）。
+     *
+     * <p>此前这里直接 {@code chain.filter(exchange)} 放行，一个身份头都不注入。
+     * 后果是下游 {@code UserContextHolder} 恒为空，于是
+     * {@code requireVisible} 里「作者本人 / 管理员」两个分支永远走不到 ——
+     * 表现为**作者本人看不了自己刚发布的待审核稿**（403），
+     * 且详情页的 {@code liked} 恒为 false。Day13 那条「作者/管理员可见」的决策
+     * 就是被这一行无声短路掉的。</p>
+     *
+     * <p>修法是「有凭证就解析注入，没有就匿名放行」：</p>
+     * <ul>
+     *   <li>有有效 token → 走 {@link #clean}，注入身份，但 {@code verified=false}
+     *       （角色仍只是 token 声明，公开路径不值得为它查库）</li>
+     *   <li>没 token / token 坏了 → 按匿名放行，<b>但仍然必须清掉伪造头</b></li>
+     * </ul>
+     *
+     * <p>⚠️ 最后一条最容易漏：匿名分支若图省事直接原样放行，客户端自带的
+     * {@code X-User-Id} 就能一路直达下游 —— **匿名请求反而能伪造身份**，
+     * 而且失效方式是静默的。放行 ≠ 不设防。</p>
+     */
+    private Mono<Void> filterPublic(ServerWebExchange exchange,
+                                    GatewayFilterChain chain,
+                                    ServerHttpRequest request) {
+        String token = resolveToken(request);
+        if (token != null) {
+            try {
+                JwtPayload payload = jwtUtils.parse(token);
+                if (payload != null && payload.getUserId() != null) {
+                    return chain.filter(exchange.mutate()
+                            .request(clean(request, payload.getUserId(), payload.getRoles(), false))
+                            .build());
+                }
+            } catch (JwtException | IllegalArgumentException e) {
+                // 过期或无效都按匿名处理：公开页面不能因为凭证坏了就拒绝浏览。
+                // 只 debug 不 warn —— 过期 token 访问首页是每天都在发生的正常事。
+                log.debug("公开路径携带无效或已过期凭证，按匿名放行：path={}", request.getURI().getPath());
+            }
+        }
+        return chain.filter(exchange.mutate()
+                .request(cleanAnonymous(request))
+                .build());
+    }
+
     // ==================== ④ 净 ====================
 
     /**
@@ -235,15 +281,38 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
                                     Long userId,
                                     Collection<String> roles,
                                     boolean rolesVerified) {
-        ServerHttpRequest.Builder builder = request.mutate();
-        for (String header : AuthHeaders.FORGEABLE_HEADERS) {
-            builder.headers(headers -> headers.remove(header));
-        }
+        ServerHttpRequest.Builder builder = stripForgeableHeaders(request);
         builder.header(AuthHeaders.X_USER_ID, String.valueOf(userId));
         builder.header(AuthHeaders.X_USER_ROLES, roles == null || roles.isEmpty()
                 ? "" : String.join(",", roles));
         builder.header(AuthHeaders.X_ROLES_VERIFIED, String.valueOf(rolesVerified));
         return builder.build();
+    }
+
+    /**
+     * 只清场、不写入身份头 —— 用于公开路径的匿名分支。
+     *
+     * <p>「删」这一步不能省：匿名请求同样可能自带 {@code X-User-Id}，
+     * 而下游拦截器对公开路径是「有头就还原上下文」的（见
+     * {@code UserContextInterceptor}），不清场等于把身份开关交给调用方。</p>
+     */
+    private ServerHttpRequest cleanAnonymous(ServerHttpRequest request) {
+        return stripForgeableHeaders(request).build();
+    }
+
+    /**
+     * 按 {@link AuthHeaders#FORGEABLE_HEADERS} 名单逐个删除。
+     *
+     * <p>名单里必须包含大小写变体：{@code HttpHeaders} 的读是大小写不敏感的，
+     * 但 {@code remove} 是精确匹配 —— 只删标准写法会被 {@code x-user-id} 绕过，
+     * 且完全静默。</p>
+     */
+    private ServerHttpRequest.Builder stripForgeableHeaders(ServerHttpRequest request) {
+        ServerHttpRequest.Builder builder = request.mutate();
+        for (String header : AuthHeaders.FORGEABLE_HEADERS) {
+            builder.headers(headers -> headers.remove(header));
+        }
+        return builder;
     }
 
     // ==================== 输出 ====================

@@ -10,6 +10,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.stream.Collectors;
@@ -66,6 +68,41 @@ public class GlobalExceptionHandler {
                 .collect(Collectors.joining("; "));
         log.warn("参数校验异常：{}", msg);
         return ResponseEntity.badRequest().body(Result.fail(400, msg));
+    }
+
+    /**
+     * 参数类型转换失败：路径变量 / 请求参数的类型对不上（{@code /users/abc}、
+     * 超出 Long 范围的 id 都走这里）。
+     *
+     * <p>契约依据 api.md 0.3：<b>参数层错误一律 400，不新造业务码</b>。
+     * 之前没人认领这个异常，它掉进兜底的 {@code Exception} handler 变成 500，
+     * 于是「用户手滑输错」和「服务真炸了」在监控里长得一样 ——
+     * 4xx 是调用方的问题，5xx 才是我们的故障，混在一起等于让告警系统失去意义。
+     * （联调 1.6 时发现，加这条之前 {@code GET /api/user/users/abc} 返回 500。）</p>
+     *
+     * <p>回显参数名是安全的（接口签名本来就是公开的）；但不回显原始值，
+     * 免得把用户输入原样反射到日志/响应里。</p>
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Result<?>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        String msg = "参数类型错误：" + e.getName();
+        if (e.getRequiredType() != null) {
+            msg = msg + "（应为 " + e.getRequiredType().getSimpleName() + "）";
+        }
+        log.warn("{}，收到无法转换的值", msg);
+        return ResponseEntity.badRequest().body(Result.fail(400, msg));
+    }
+
+    /**
+     * 请求体不是合法 JSON（或字段类型对不上）。同属参数层错误 → 400。
+     *
+     * <p>只回笼统文案：<b>不把解析异常信息透出去</b>，它可能含内部类名、字段结构，
+     * 属于没必要暴露的实现细节。排查靠服务端日志。</p>
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Result<?>> handleNotReadable(HttpMessageNotReadableException e) {
+        log.warn("请求体解析失败：{}", e.getMessage());
+        return ResponseEntity.badRequest().body(Result.fail(400, "请求体格式错误"));
     }
 
     /**

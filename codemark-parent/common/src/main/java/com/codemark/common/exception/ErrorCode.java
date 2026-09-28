@@ -23,6 +23,7 @@ public enum ErrorCode {
 
     // ---------- 通用 ----------
     UNAUTHORIZED(401, "未登录", HttpStatus.UNAUTHORIZED),
+    PARAM_INVALID(400, "参数不合法", HttpStatus.BAD_REQUEST),
 
     // ---------- 1xxx 用户域 ----------
     USER_NOT_FOUND(1001, "用户不存在", HttpStatus.NOT_FOUND),

@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: content-service
+  datasource:
+    # H2 内存库，MySQL 兼容模式。DATABASE_TO_LOWER=TRUE 让表名小写，与 MP 生成的 SQL 对齐；
+    # DB_CLOSE_DELAY=-1 让库在同一个 JVM 内跨测试用例存活。
+    url: jdbc:h2:mem:contentdb;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+    service-registry:
+      auto-registration:
+        enabled: false
+    compatibility-verifier:
+      enabled: false
+
+mybatis-plus:
+  mapper-locations: classpath*:com/codemark/**/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false

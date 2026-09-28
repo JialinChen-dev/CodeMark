@@ -6,6 +6,7 @@ import com.codemark.user.dto.UserUpdate;
 import com.codemark.user.entity.SysUser;
 import com.codemark.user.vo.LoginVO;
 import com.codemark.user.vo.UserProfileVO;
+import com.codemark.user.vo.UserPublicVO;
 
 import java.util.Map;
 
@@ -40,6 +41,19 @@ public interface SysUserService {
      * @return 用户个人信息（不含密码）
      */
     UserProfileVO getProfile(Long userId);
+
+    /**
+     * 获取用户公开信息
+     * 对应 api.md 1.6 GET /api/user/users/{userId}
+     *
+     * <p>与 {@link #getProfile(Long)} 的关键差异：这是<b>匿名可见</b>的公开接口，
+     * 返回窄 VO（不含 username / role / createdAt），
+     * 统计只算已发布内容（避免用数量差反推待审核稿件数）。</p>
+     *
+     * @param userId 用户 ID
+     * @return 用户公开信息 + 已发布内容统计
+     */
+    UserPublicVO getPublicProfile(Long userId);
 
     /**
      * 修改个人资料
@@ -106,5 +120,17 @@ public interface SysUserService {
      * @return 角色快照，用户不存在时 enabled=false
      */
     com.codemark.common.auth.RoleSnapshot getRoleSnapshot(Long userId);
+
+    /**
+     * 批量查用户简要信息（id/nickname/avatar），供内容服务组装 author 字段
+     * （api.md 2.1 AuthorBrief 的数据源，Day13 决策 5）。
+     *
+     * <p>投影只取三列，密码/手机号等敏感字段在 SQL 层就被裁掉；
+     * 入参为空直接回空表；不存在的 id 静默跳过，由调用方降级占位。</p>
+     *
+     * @param ids 用户ID列表
+     * @return 简要信息列表（顺序不保证，调用方按 id 取用）
+     */
+    java.util.List<com.codemark.common.feign.UserBriefVO> getBriefs(java.util.List<Long> ids);
 
 }

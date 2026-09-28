@@ -10,6 +10,7 @@ import {
   reviewContent,
   setUserStatus,
 } from '@/api/admin'
+import { createTag, deleteTag, listTags, updateTag } from '@/api/content'
 import { BusinessError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { formatRelativeTime } from '@/utils/time'
@@ -17,6 +18,7 @@ import type {
   AdminUser,
   ContentBrief,
   ContentStatus,
+  Tag,
   UserStatus,
 } from '@/api/types'
 
@@ -24,14 +26,15 @@ import type {
  * 管理后台
  * ------------------------------------------------------------
  * 实现 docs/api.md 第 4 节：4.1 内容审核列表、4.2 内容审核、
- * 4.3 用户列表、4.4 启用/禁用用户。
+ * 4.3 用户列表、4.4 启用/禁用用户；以及 2.8 / 2.12 的标签管理。
  * 接口当前由 MSW 按契约提供内存实现，后端实现后删掉 handler 即可，本页零改动。
+ * （标签管理已于 Day11 切换为真后端，是本页第一个走真链路的模式。）
  *
- * 关于「一个页面两个模式」而不是两个路由：
- *   审核队列与用户管理共用同一套外壳（顶栏 + 标题 + 模式切换），
- *   拆成两个路由会让"当前在哪个模式"变成两份状态（URL 一份、组件一份），
+ * 关于「一个页面多个模式」而不是多个路由：
+ *   审核队列、用户管理与标签管理共用同一套外壳（顶栏 + 标题 + 模式切换），
+ *   拆成多个路由会让"当前在哪个模式"变成两份状态（URL 一份、组件一份），
  *   切换时还要处理挂载/卸载与重新请求。这里的切换只是换一张表 ——
- *   **两个模式的筛选条件甚至在切换后仍然保留**，因为 state 在模块外。
+ *   **各模式的筛选条件在切换后仍然保留**，因为 state 在组件里。
  *
  * 关于审核的交互：
  *   通过是一步操作（无需确认）；驳回必须弹框填理由 ——
@@ -41,7 +44,7 @@ import type {
 
 const auth = useAuthStore()
 
-type Mode = 'review' | 'users'
+type Mode = 'review' | 'users' | 'tags'
 const mode = ref<Mode>('review')
 
 /* ==================================================================
@@ -245,6 +248,139 @@ async function toggleUser(user: AdminUser): Promise<void> {
 }
 
 /* ==================================================================
+   标签管理（api.md 2.8 / 2.12）—— 第一个走真后端的模式
+   ------------------------------------------------------------------
+   后端链路：POST/PUT/DELETE /api/content/tags → content-service
+   （Day11 落地）。2003 同名 / 2004 标签下有内容 都由后端裁决，
+   前端只做「别让用户白点一次」的输入预检。
+   ================================================================== */
+
+const tags = ref<Tag[]>([])
+const tagsLoading = ref(false)
+const tagsError = ref('')
+
+/** 新建表单：名称必填 ≤32（契约 2.12），排序默认排到最后 */
+const newTagName = ref('')
+const newTagSort = ref(0)
+const creating = ref(false)
+
+/** 行内编辑：editingId 为空表示没有行处于编辑态 */
+const editingId = ref<string | null>(null)
+const editName = ref('')
+const editSort = ref(0)
+const savingId = ref<string | null>(null)
+const deletingId = ref<string | null>(null)
+
+async function loadTags(): Promise<void> {
+  tagsLoading.value = true
+  tagsError.value = ''
+
+  try {
+    tags.value = await listTags()
+  } catch (error) {
+    tags.value = []
+    tagsError.value = describeFailure(error)
+  } finally {
+    tagsLoading.value = false
+  }
+}
+
+/** 新建输入预检：与后端 DTO 同规则（契约 2.12：tagName ≤32） */
+function validateTagName(name: string): string {
+  if (!name.trim()) return '标签名不能为空'
+  if (name.trim().length > 32) return '标签名最长 32 个字符'
+  return ''
+}
+
+async function submitCreateTag(): Promise<void> {
+  const problem = validateTagName(newTagName.value)
+  if (problem) {
+    ElMessage.warning(problem)
+    return
+  }
+
+  creating.value = true
+  try {
+    await createTag({
+      tagName: newTagName.value.trim(),
+      sort: newTagSort.value,
+    })
+    ElMessage.success('标签已创建')
+    newTagName.value = ''
+    newTagSort.value = 0
+    await loadTags()
+  } catch (error) {
+    // 2003（同名）等业务错误直接展示后端文案
+    ElMessage.error(
+      error instanceof BusinessError ? error.message : '创建失败了，请稍后重试。',
+    )
+  } finally {
+    creating.value = false
+  }
+}
+
+function startEdit(tag: Tag): void {
+  editingId.value = tag.id
+  editName.value = tag.tagName
+  editSort.value = tag.sort
+}
+
+function cancelEdit(): void {
+  editingId.value = null
+}
+
+async function saveEdit(tag: Tag): Promise<void> {
+  const problem = validateTagName(editName.value)
+  if (problem) {
+    ElMessage.warning(problem)
+    return
+  }
+
+  savingId.value = tag.id
+  try {
+    await updateTag(tag.id, {
+      tagName: editName.value.trim(),
+      sort: editSort.value,
+    })
+    ElMessage.success('已保存')
+    editingId.value = null
+    await loadTags()
+  } catch (error) {
+    ElMessage.error(
+      error instanceof BusinessError ? error.message : '保存失败了，请稍后重试。',
+    )
+  } finally {
+    savingId.value = null
+  }
+}
+
+async function removeTag(tag: Tag): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `删除「${tag.tagName}」后不可恢复。标签下仍有内容时会被后端拒绝（2004）。`,
+      '删除这个标签',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+
+  deletingId.value = tag.id
+  try {
+    await deleteTag(tag.id)
+    ElMessage.success('已删除')
+    await loadTags()
+  } catch (error) {
+    // 2004（标签下仍有内容）是最可能的失败，后端文案已足够解释
+    ElMessage.error(
+      error instanceof BusinessError ? error.message : '删除失败了，请稍后重试。',
+    )
+  } finally {
+    deletingId.value = null
+  }
+}
+
+/* ==================================================================
    公共
    ================================================================== */
 
@@ -267,9 +403,10 @@ function describeFailure(error: unknown): string {
 function switchMode(next: Mode): void {
   if (mode.value === next) return
   mode.value = next
-  // 两个模式各自记住自己的筛选，切换回来不用重新选
+  // 各模式各自记住自己的筛选，切换回来不用重新选
   if (next === 'review' && reviewItems.value.length === 0) void loadReview()
   if (next === 'users' && users.value.length === 0) void loadUsers()
+  if (next === 'tags' && tags.value.length === 0) void loadTags()
 }
 
 onMounted(async () => {
@@ -319,6 +456,14 @@ const reviewEmptyTitle = computed(() =>
             @click="switchMode('users')"
           >
             用户管理
+          </button>
+          <button
+            type="button"
+            class="mode"
+            :class="{ 'mode--on': mode === 'tags' }"
+            @click="switchMode('tags')"
+          >
+            标签管理
           </button>
         </nav>
       </header>
@@ -431,7 +576,7 @@ const reviewEmptyTitle = computed(() =>
       </section>
 
       <!-- ============ 用户管理 ============ -->
-      <section v-else class="panel" aria-label="用户管理">
+      <section v-else-if="mode === 'users'" class="panel" aria-label="用户管理">
         <div class="filters">
           <div class="filters__group" role="group" aria-label="按状态筛选">
             <button
@@ -544,6 +689,113 @@ const reviewEmptyTitle = computed(() =>
                 >
                   禁用
                 </ElButton>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- ============ 标签管理 ============ -->
+      <section v-else class="panel" aria-label="标签管理">
+        <!-- 新建：契约 2.12，仅管理员。发布页只提供选择已有标签，
+             标签的「生」只有这一个入口 —— 所以这里值得一次做顺手 -->
+        <form class="tag-create" @submit.prevent="submitCreateTag">
+          <input
+            v-model="newTagName"
+            class="search tag-create__name"
+            type="text"
+            maxlength="32"
+            placeholder="新标签名（≤32 字符）"
+            aria-label="新标签名"
+          />
+          <input
+            v-model.number="newTagSort"
+            class="search tag-create__sort"
+            type="number"
+            aria-label="排序权重"
+          />
+          <ElButton size="small" type="primary" native-type="submit" :loading="creating">
+            添加标签
+          </ElButton>
+        </form>
+
+        <div v-if="tagsLoading" class="loading">
+          <ElSkeleton :rows="4" animated />
+        </div>
+
+        <PendingPanel
+          v-else-if="tagsError"
+          title="标签列表没能加载出来"
+          :detail="tagsError"
+        >
+          <ElButton @click="loadTags">重新加载</ElButton>
+        </PendingPanel>
+
+        <PendingPanel
+          v-else-if="tags.length === 0"
+          class="panel__empty"
+          title="还没有任何标签"
+          detail="用上面的表单创建第一个标签。发布页的标签选择、首页的标签筛选都会用到它。"
+        />
+
+        <table v-else class="table">
+          <thead>
+            <tr>
+              <th scope="col">标签名</th>
+              <th scope="col">排序</th>
+              <th scope="col">已发布内容数</th>
+              <th scope="col" class="table__actions-head">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="tag in tags" :key="tag.id" class="row">
+              <td class="table__name">
+                <template v-if="editingId === tag.id">
+                  <input
+                    v-model="editName"
+                    class="search tag-edit__name"
+                    type="text"
+                    maxlength="32"
+                    aria-label="标签名"
+                  />
+                </template>
+                <template v-else>{{ tag.tagName }}</template>
+              </td>
+              <td class="table__sort">
+                <input
+                  v-if="editingId === tag.id"
+                  v-model.number="editSort"
+                  class="search tag-edit__sort"
+                  type="number"
+                  aria-label="排序权重"
+                />
+                <span v-else class="cm-mono">{{ tag.sort }}</span>
+              </td>
+              <td class="table__count cm-mono">{{ tag.contentCount }}</td>
+              <td class="table__actions">
+                <template v-if="editingId === tag.id">
+                  <ElButton
+                    size="small"
+                    type="primary"
+                    :loading="savingId === tag.id"
+                    @click="saveEdit(tag)"
+                  >
+                    保存
+                  </ElButton>
+                  <ElButton size="small" :disabled="savingId === tag.id" @click="cancelEdit">
+                    取消
+                  </ElButton>
+                </template>
+                <template v-else>
+                  <ElButton size="small" @click="startEdit(tag)">编辑</ElButton>
+                  <ElButton
+                    size="small"
+                    :loading="deletingId === tag.id"
+                    @click="removeTag(tag)"
+                  >
+                    删除
+                  </ElButton>
+                </template>
               </td>
             </tr>
           </tbody>
@@ -860,6 +1112,34 @@ const reviewEmptyTitle = computed(() =>
 
 .table {
   min-width: 720px;
+}
+
+/* ---------- 标签管理 ---------- */
+.tag-create {
+  display: flex;
+  align-items: center;
+  gap: var(--cm-space-2);
+  margin-bottom: var(--cm-space-4);
+  flex-wrap: wrap;
+}
+
+.tag-create__name {
+  width: 240px;
+}
+
+/* 排序是很短的整数，输入框不必和名称一样宽 */
+.tag-create__sort,
+.tag-edit__sort {
+  width: 88px;
+}
+
+.tag-edit__name {
+  width: 200px;
+}
+
+.table__name {
+  min-width: 180px;
+  color: var(--cm-ink);
 }
 
 @media (max-width: 900px) {

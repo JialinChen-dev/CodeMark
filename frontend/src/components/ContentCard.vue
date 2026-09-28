@@ -6,15 +6,13 @@ import type { ContentBrief } from '@/api/types'
 /**
  * 内容卡片
  * ------------------------------------------------------------
- * 视觉立场：**不用卡片**。
+ * 视觉立场：内容平台的「货架」要用内容本身填满。
+ * 每张卡顶部是封面：有真图用真图；没有封面的图文
+ * 用「代码纹理」顶上 —— 从标题和标签生成一段装饰性伪代码，
+ * 让信息流在第一屏就呈现出「这里全是技术内容」的密度。
  *
- * 圆角白卡片 + 柔和阴影是"内容商城"的语汇（信息是并列的商品），
- * 而本项目是「技术笔记」—— 信息在时间上连续。所以这里用
- * 细线分隔的列表项 + 左侧一条时间轴式的竖线，
- * 让结构本身编码「这是一条条按时间积累的记录」。
- *
- * 另一个刻意选择：标签用等宽字体，与正文形成「技术 / 叙述」两个声部，
- * 而不是给标签加彩色背景（那是电商标签的做法）。
+ * 封面色调由内容 id 决定（确定性散列，同一内容永远同一配色），
+ * 不是随机 —— 刷新后卡片长相稳定，才像内容而不是抽奖。
  */
 
 const props = defineProps<{
@@ -36,198 +34,332 @@ watch(
     coverBroken.value = false
   },
 )
+
+/* ---------- 装饰性代码封面（仅无真封面时） ---------- */
+
+/** 简单字符串散列：只用字符和，足够做「稳定选色」这种非安全用途 */
+function hashText(text: string): number {
+  let sum = 0
+  for (let i = 0; i < text.length; i += 1) {
+    sum = (sum + text.charCodeAt(i) * (i + 7)) % 100000
+  }
+  return sum
+}
+
+const TINTS = ['tint-blue', 'tint-green', 'tint-pink', 'tint-yellow', 'tint-purple'] as const
+
+const coverTint = computed(
+  () => TINTS[hashText(props.content.id) % TINTS.length],
+)
+
+/** 截断：伪代码行太长会换行破坏纹理，按显示宽度砍 */
+function truncate(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text
+}
+
+/** 从标题 + 标签拼三行伪代码，像一条没写完的笔记 */
+const fauxLines = computed(() => {
+  const title = truncate(props.content.title.replace(/[`"']/g, ''), 16)
+  const tag = props.content.tags[0]?.tagName ?? 'note'
+  return [
+    `// ${title}`,
+    `const topic = "${tag}"`,
+    `mark(${props.content.type === 2 ? '"video"' : '"note"'}) // →`,
+  ]
+})
+
+const showImageCover = computed(
+  () => isVideo && !!props.content.coverUrl && !coverBroken.value,
+)
 </script>
 
 <template>
-  <article class="item">
-    <!-- 左侧时间轴竖线：暗示内容在时间上连续，而非并列的商品 -->
-    <span class="item__axis" aria-hidden="true" />
+  <article class="card">
+    <!-- 封面区：真图 / 代码纹理，二选一 -->
+    <div class="card__cover" :class="showImageCover ? '' : coverTint">
+      <img
+        v-if="showImageCover"
+        class="card__cover-img"
+        :src="content.coverUrl ?? undefined"
+        :alt="`${content.title} 的封面`"
+        loading="lazy"
+        @error="coverBroken = true"
+      />
+      <pre v-else class="card__faux cm-mono" aria-hidden="true">{{ fauxLines.join('\n') }}</pre>
 
-    <div class="item__main">
-      <header class="item__head">
-        <span class="item__type cm-mono">{{ isVideo ? '视频' : '图文' }}</span>
-        <h3 class="item__title">
-          <!-- 用 RouterLink 而不是 <a href>：href 会触发整页刷新，
-               丢失 SPA 状态（滚动位置、已加载的分页），也拿不到路由守卫 -->
-          <RouterLink
-            class="item__link"
-            :to="{ name: 'content-detail', params: { contentId: content.id } }"
-          >
-            {{ content.title }}
-          </RouterLink>
-        </h3>
-      </header>
+      <span class="card__type cm-mono">{{ isVideo ? '视频' : '图文' }}</span>
 
-      <footer class="item__foot">
+      <span v-if="isVideo" class="card__play" aria-hidden="true">
+        <Icon name="play" :size="13" />
+      </span>
+    </div>
+
+    <div class="card__body">
+      <h3 class="card__title">
+        <!-- 用 RouterLink 而不是 <a href>：href 会触发整页刷新，
+             丢失 SPA 状态（滚动位置、已加载的分页），也拿不到路由守卫 -->
+        <RouterLink
+          class="card__link"
+          :to="{ name: 'content-detail', params: { contentId: content.id } }"
+        >
+          {{ content.title }}
+        </RouterLink>
+      </h3>
+
+      <ul v-if="content.tags.length" class="card__tags" aria-label="标签">
+        <li v-for="tag in content.tags" :key="tag.id" class="card__tag cm-mono">
+          # {{ tag.tagName }}
+        </li>
+      </ul>
+
+      <footer class="card__foot">
         <!-- 作者名可点进个人主页（契约 1.6）。在卡片里就让作者可点，
              是因为"这个人还写过什么"是阅读时最常见的下一步动作 -->
         <RouterLink
-          class="item__author"
+          class="card__author"
           :to="{ name: 'user-profile', params: { userId: content.author.id } }"
         >
           {{ content.author.nickname }}
         </RouterLink>
-        <span class="item__dot" aria-hidden="true">·</span>
-        <time class="item__time cm-mono">{{ formatRelativeTime(content.createdAt) }}</time>
+        <time class="card__time cm-mono">{{ formatRelativeTime(content.createdAt) }}</time>
 
-        <ul class="item__tags">
-          <li v-for="tag in content.tags" :key="tag.id" class="item__tag cm-mono">
-            {{ tag.tagName }}
-          </li>
-        </ul>
-
-        <span class="item__stats">
-          <span class="item__stat">
+        <span class="card__stats">
+          <span class="card__stat" :title="`浏览 ${content.viewCount}`">
             <Icon name="eye" />
             <span class="cm-mono">{{ formatCount(content.viewCount) }}</span>
           </span>
-          <span class="item__stat">
+          <span class="card__stat" :title="`点赞 ${content.likeCount}`">
             <Icon name="heart" />
             <span class="cm-mono">{{ formatCount(content.likeCount) }}</span>
           </span>
-          <span class="item__stat">
+          <span class="card__stat" :title="`评论 ${content.commentCount}`">
             <Icon name="comment" />
             <span class="cm-mono">{{ formatCount(content.commentCount) }}</span>
           </span>
         </span>
       </footer>
     </div>
-
-    <!-- 封面：仅视频有。无封面或加载失败时用图形占位而不是灰色方块，
-         灰块看起来像加载失败，图形占位至少说明了"这是个视频" -->
-    <div v-if="isVideo" class="item__cover">
-      <img
-        v-if="content.coverUrl && !coverBroken"
-        class="item__cover-img"
-        :src="content.coverUrl"
-        :alt="`${content.title} 的封面`"
-        loading="lazy"
-        @error="coverBroken = true"
-      />
-      <span v-else class="item__cover-stub" aria-hidden="true">
-        <Icon name="play" :size="18" />
-      </span>
-      <span
-        v-if="content.coverUrl && !coverBroken"
-        class="item__play"
-        aria-hidden="true"
-      >
-        <Icon name="play" :size="11" />
-      </span>
-    </div>
   </article>
 </template>
 
 <style scoped>
-.item {
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-line);
+  border-radius: var(--cm-radius-lg);
+  overflow: hidden;
+  transition:
+    transform 0.22s ease,
+    box-shadow 0.22s ease,
+    border-color 0.22s ease;
+  /* 入场交错延迟由父级通过 --d 注入（首页内容流） */
+  animation: card-in 0.45s cubic-bezier(0.25, 0.7, 0.3, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 悬停：抬起 + 描边变墨 + 黄色顶线点亮 —— 三个信号叠加出「可以进」 */
+.card:hover {
+  transform: translateY(-5px);
+  border-color: var(--cm-ink-3);
+  box-shadow: var(--cm-shadow-lift);
+}
+
+.card:hover .card__cover::after {
+  opacity: 1;
+}
+
+/* ---------- 封面 ---------- */
+.card__cover {
   position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--cm-space-4);
-  padding: var(--cm-space-5) 0 var(--cm-space-5) var(--cm-space-4);
-  border-bottom: 1px solid var(--cm-line-soft);
-}
-
-.item:last-child {
-  border-bottom: 0;
-}
-
-/* 时间轴竖线：内容流的结构隐喻 */
-.item__axis {
-  position: absolute;
-  left: 0;
-  top: var(--cm-space-6);
-  bottom: var(--cm-space-6);
-  width: 1px;
-  background: var(--cm-line);
-  transition: background 0.15s ease;
-}
-
-.item:hover .item__axis {
-  background: var(--cm-accent);
-}
-
-.item__main {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.item__head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--cm-space-3);
-}
-
-/* 类型标记用等宽字体承担"技术"声部。
-   小字号与大字号按基线对齐时视觉上会偏下，所以微调下移量而不是用
-   align-items: center —— center 会让标记浮在标题文字块正中，
-   多行标题时位置会跟着变，反而不稳定。 */
-.item__type {
+  aspect-ratio: 16 / 9.6;
+  overflow: hidden;
   flex: none;
-  margin-top: 3px;
-  font-size: var(--cm-text-micro);
-  color: var(--cm-ink-4);
-  letter-spacing: 0.04em;
 }
 
-.item__title {
-  font-size: var(--cm-text-heading);
-  font-weight: var(--cm-weight-medium);
-  line-height: 1.5;
-  min-width: 0;
+/* 顶部荧光线：静息隐藏，悬停点亮 —— 卡片的「书签丝带」 */
+.card__cover::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--cm-mark);
+  opacity: 0;
+  transition: opacity 0.25s ease;
 }
 
-.item__link {
+.card__cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.card:hover .card__cover-img {
+  transform: scale(1.04);
+}
+
+/* 代码纹理封面：5 色纸底 + 等宽伪代码，装饰但每组内容恒定 */
+.card__faux {
+  position: absolute;
+  inset: 0;
+  padding: var(--cm-space-4);
+  font-size: 11.5px;
+  line-height: 1.9;
+  color: rgba(28, 35, 64, 0.5);
+  white-space: pre;
+  overflow: hidden;
+}
+
+.tint-blue {
+  background: #eaf0ff;
+}
+
+.tint-green {
+  background: #e7f7f0;
+}
+
+.tint-pink {
+  background: #ffedf4;
+}
+
+.tint-yellow {
+  background: #fff6da;
+}
+
+.tint-purple {
+  background: #f0edff;
+}
+
+.card__type {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 3px 9px;
+  border-radius: var(--cm-radius-pill);
+  background: rgba(255, 255, 255, 0.92);
   color: var(--cm-ink);
+  font-size: 11px;
+  font-weight: var(--cm-weight-semibold);
+  backdrop-filter: blur(4px);
 }
 
-.item__link:hover {
-  color: var(--cm-accent);
-}
-
-.item__foot {
-  margin-top: var(--cm-space-3);
+.card__play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--cm-radius-pill);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--cm-ink);
   display: flex;
   align-items: center;
+  justify-content: center;
+  transition:
+    transform 0.2s ease,
+    background 0.2s ease;
+}
+
+.card:hover .card__play {
+  background: var(--cm-mark);
+  transform: scale(1.12);
+}
+
+/* ---------- 卡身 ---------- */
+.card__body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cm-space-2);
+  padding: var(--cm-space-4);
+}
+
+.card__title {
+  font-size: 15.5px;
+  font-weight: var(--cm-weight-semibold);
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 标题悬停 = 荧光笔扫过，而不是变色 ——
+   变色是「链接」，扫过才是「标记」，后者才是本站的语汇 */
+.card__link {
+  color: var(--cm-ink);
+  background-image: linear-gradient(var(--cm-mark), var(--cm-mark));
+  background-repeat: no-repeat;
+  background-size: 0% 40%;
+  background-position: 0 86%;
+  transition: background-size 0.3s ease;
+}
+
+.card__link:hover {
+  color: var(--cm-ink);
+  background-size: 100% 40%;
+}
+
+.card__tags {
+  display: flex;
   flex-wrap: wrap;
+  gap: 6px;
+}
+
+.card__tag {
+  font-size: var(--cm-text-micro);
+  color: var(--cm-accent-ink);
+  background: var(--cm-accent-tint-2);
+  padding: 1px 8px;
+  border-radius: var(--cm-radius-pill);
+}
+
+.card__foot {
+  margin-top: auto;
+  padding-top: var(--cm-space-2);
+  border-top: 1px solid var(--cm-line-soft);
+  display: flex;
+  align-items: center;
   gap: var(--cm-space-2);
   font-size: var(--cm-text-meta);
   color: var(--cm-ink-3);
 }
 
-.item__author {
+/* 作者可点，但不加下划线：一屏多卡，下划线会把页脚切碎。
+   用 hover 变色表达可点 */
+.card__author {
   color: var(--cm-ink-2);
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 作者可点，但**不加下划线**：一屏十张卡片，十条下划线会把页脚切碎。
-   用 hover 变色表达可点，与全站的克制语汇一致 */
-.item__author:hover {
+.card__author:hover {
   color: var(--cm-accent);
 }
 
-.item__dot {
-  color: var(--cm-ink-4);
-}
-
-.item__time {
-  color: var(--cm-ink-4);
+.card__time {
   font-size: var(--cm-text-micro);
+  color: var(--cm-ink-4);
+  flex: none;
 }
 
-.item__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cm-space-2);
-  margin-left: var(--cm-space-2);
-}
-
-.item__tag {
-  font-size: var(--cm-text-micro);
-  color: var(--cm-accent);
-}
-
-/* 统计靠右，数字用等宽避免跳动 */
-.item__stats {
+.card__stats {
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -236,68 +368,9 @@ watch(
   font-size: var(--cm-text-micro);
 }
 
-.item__stat {
+.card__stat {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-/* ---------- 封面 ---------- */
-.item__cover {
-  position: relative;
-  flex: none;
-  width: 104px;
-  height: 68px;
-  border-radius: var(--cm-radius);
-  overflow: hidden;
-  background: var(--cm-surface-sunken);
-}
-
-.item__cover-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.item__cover-stub {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  color: var(--cm-ink-4);
-  background: var(--cm-surface-sunken);
-}
-
-.item__play {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--cm-radius-pill);
-  background: rgba(20, 22, 26, 0.72);
-  color: #fff;
-}
-
-/* 窄屏：封面缩到右侧更小，标题优先 */
-@media (max-width: 640px) {
-  .item {
-    padding-left: var(--cm-space-3);
-  }
-
-  .item__cover {
-    width: 76px;
-    height: 52px;
-  }
-
-  .item__stats {
-    width: 100%;
-    margin-left: 0;
-    margin-top: var(--cm-space-1);
-  }
 }
 </style>

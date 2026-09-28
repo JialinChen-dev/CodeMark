@@ -6,20 +6,20 @@ import {
   buildMediaPath,
   extensionOf,
   isUploadKind,
-  nextContentId,
-  publishedRecords,
-  resetPublished,
-  validatePublish,
   validateUpload,
 } from '@/mocks/publish-handlers'
 import { ErrorCode } from '@/api/error-codes'
 
 /**
- * 发布与上传的契约测试
+ * 上传的契约测试
  *
  * 重点：上传限制必须与 docs/api.md 2.9 的表格一致。
  * 这类"前端放过去、后端 400"的撕扯，根源就是两端规则不一致，
  * 所以把契约里的数字写成断言。
+ *
+ * 历史说明：本文件曾包含 2.5 发布接口的 mock 契约测试。
+ * Day12 后端发布落地后，发布请求直连真后端（publishHandler 已摘除），
+ * 发布侧的行为验证由后端 content-service 的测试负责。
  */
 
 describe('清晰度档位归一（resolutionOfHeight）', () => {
@@ -131,97 +131,5 @@ describe('存储路径生成', () => {
     const a = buildMediaPath('cover', 'same.jpg', when)
     const b = buildMediaPath('cover', 'same.jpg', when)
     expect(a).not.toBe(b)
-  })
-})
-
-describe('validatePublish 与契约 2.5 一致', () => {
-  it('标题必填', () => {
-    expect(validatePublish({ title: '', type: 1 })?.message).toContain('标题')
-    expect(validatePublish({ title: '   ', type: 1 })?.message).toContain('标题')
-    expect(validatePublish({ type: 1 })).not.toBeNull()
-  })
-
-  it('标题上限 128 字符，边界精确', () => {
-    expect(validatePublish({ title: 'a'.repeat(128), type: 1 })).toBeNull()
-    expect(validatePublish({ title: 'a'.repeat(129), type: 1 })).not.toBeNull()
-  })
-
-  it('正文上限 20000 字符', () => {
-    expect(
-      validatePublish({ title: 'x', type: 1, contentText: 'a'.repeat(20000) }),
-    ).toBeNull()
-    expect(
-      validatePublish({ title: 'x', type: 1, contentText: 'a'.repeat(20001) }),
-    ).not.toBeNull()
-  })
-
-  it('正文可以为空（支持"零草稿焦虑"的低门槛发布）', () => {
-    expect(validatePublish({ title: '只写标题', type: 1 })).toBeNull()
-  })
-
-  it('type 只能是 1 或 2', () => {
-    expect(validatePublish({ title: 'x', type: 3 as 1 })).not.toBeNull()
-    expect(validatePublish({ title: 'x', type: 1 })).toBeNull()
-    expect(validatePublish({ title: 'x', type: 2, videoUrl: '/a.mp4', duration: 10 })).toBeNull()
-  })
-
-  it('视频类必须带 videoUrl 与 duration（契约明确要求）', () => {
-    expect(validatePublish({ title: 'x', type: 2 })?.message).toContain('视频')
-    expect(
-      validatePublish({ title: 'x', type: 2, videoUrl: '/a.mp4' })?.message,
-    ).toContain('时长')
-    // duration 为 0 / NaN / Infinity 都不算有效
-    expect(
-      validatePublish({ title: 'x', type: 2, videoUrl: '/a.mp4', duration: 0 }),
-    ).not.toBeNull()
-    expect(
-      validatePublish({ title: 'x', type: 2, videoUrl: '/a.mp4', duration: NaN }),
-    ).not.toBeNull()
-    expect(
-      validatePublish({
-        title: 'x',
-        type: 2,
-        videoUrl: '/a.mp4',
-        duration: Infinity,
-      }),
-    ).not.toBeNull()
-  })
-
-  it('图文不要求 videoUrl', () => {
-    expect(validatePublish({ title: 'x', type: 1, contentText: '正文' })).toBeNull()
-  })
-
-  it('标签最多 5 个', () => {
-    const tagIds = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`)
-    expect(validatePublish({ title: 'x', type: 1, tagIds: tagIds(5) })).toBeNull()
-    expect(validatePublish({ title: 'x', type: 1, tagIds: tagIds(6) })).not.toBeNull()
-  })
-})
-
-describe('发布记录的会话内存储', () => {
-  it('id 是 19 位字符串（与前端类型假设一致）', () => {
-    resetPublished()
-    const id = nextContentId()
-    expect(typeof id).toBe('string')
-    expect(id).toMatch(/^\d{19}$/)
-  })
-
-  it('连续生成的 id 递增且不重复', () => {
-    resetPublished()
-    const a = nextContentId()
-    const b = nextContentId()
-    expect(Number(b)).toBe(Number(a) + 1)
-  })
-
-  it('reset 后 id 回到起点（保证测试可重复）', () => {
-    resetPublished()
-    const first = nextContentId()
-    resetPublished()
-    expect(nextContentId()).toBe(first)
-  })
-
-  it('publishedRecords 反映已提交内容', () => {
-    resetPublished()
-    expect(publishedRecords().length).toBe(0)
   })
 })

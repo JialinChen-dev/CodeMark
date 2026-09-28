@@ -135,7 +135,7 @@ const isEmpty = computed(
 )
 
 onMounted(async () => {
-  // 标签先取：右栏和筛选都依赖它。失败不影响列表渲染
+  // 标签先取：筛选胶囊行依赖它。失败不影响列表渲染
   void listTags()
     .then((list) => {
       tags.value = list
@@ -145,6 +145,22 @@ onMounted(async () => {
     })
 
   await fetchList(true)
+})
+
+/* ---------- 纯展示数据（无接口依赖） ---------- */
+
+/** 弹幕横幅的内容：最新 10 条的真实标题——用产品自己的数据当氛围 */
+const tickerItems = computed(() => contents.value.slice(0, 10).map((c) => c.title))
+
+/** 侧栏热力图的装饰纹理：确定性伪随机，同一会话内长相稳定 */
+const heatCells = computed<number[]>(() => {
+  const cells: number[] = []
+  let seed = 7
+  for (let i = 0; i < 70; i += 1) {
+    seed = (seed * 93 + 41) % 97
+    cells.push(seed % 5)
+  }
+  return cells
 })
 </script>
 
@@ -156,11 +172,26 @@ onMounted(async () => {
       <!-- ============ 主内容列 ============ -->
       <main class="home__main">
         <header class="home__intro">
-          <h1 class="cm-display">今天写了什么？</h1>
+          <h1 class="cm-display">
+            今天<span class="cm-mark cm-mark-in">写了什么</span>？
+          </h1>
           <p class="home__lede">
             一个知识点、一次踩坑、一段跑通的代码——都可以成为一条笔记。
           </p>
         </header>
+
+        <!-- 弹幕横幅：让最新内容的标题先"飞"起来。
+             数据就是下面的内容流——用产品自己的内容当氛围，不是假数据 -->
+        <div v-if="tickerItems.length" class="ticker" aria-hidden="true">
+          <div class="ticker__track">
+            <span
+              v-for="(title, i) in [...tickerItems, ...tickerItems]"
+              :key="i"
+              class="ticker__item"
+              :class="{ 'ticker__item--alt': i % 3 === 1 }"
+            >{{ title }}</span>
+          </div>
+        </div>
 
         <!-- 筛选工具栏 -->
         <div class="toolbar">
@@ -217,14 +248,32 @@ onMounted(async () => {
           </span>
         </div>
 
-        <!-- 内容流 -->
-        <section class="feed" aria-label="内容流">
+        <!-- 标签筛选：放在主列、贴近内容流。
+             筛选是内容的延伸，不是边栏的附属 —— 且移动端折叠后
+             标签不该掉到页面底部，横向胶囊行在任何宽度都够得着 -->
+        <div v-if="tags.length" class="tag-row" role="group" aria-label="按标签筛选">
+          <button
+            v-for="tag in tags"
+            :key="tag.id"
+            type="button"
+            class="tag-pill"
+            :class="{ 'tag-pill--on': activeTagId === tag.id }"
+            @click="selectTag(tag.id)"
+          >
+            # {{ tag.tagName }}
+            <span class="tag-pill__count cm-mono">{{ tag.contentCount }}</span>
+          </button>
+        </div>
+
+        <!-- 内容流：卡片网格，交错入场 -->
+        <section class="feed cm-card-grid" aria-label="内容流">
           <div v-if="loading" class="feed__loading">
             <ElSkeleton :rows="5" animated />
           </div>
 
           <PendingPanel
             v-else-if="blocker"
+            class="feed__panel"
             :title="blocker.title"
             :detail="blocker.detail"
           >
@@ -236,6 +285,7 @@ onMounted(async () => {
 
           <PendingPanel
             v-else-if="isEmpty && isFiltered"
+            class="feed__panel"
             title="这个条件下还没有内容"
             detail="换一个类型或标签看看，也许内容在别的分类下。"
           >
@@ -246,15 +296,17 @@ onMounted(async () => {
 
           <PendingPanel
             v-else-if="isEmpty"
+            class="feed__panel"
             title="还没有人发布内容"
             detail="成为第一个记录的人——你发布的第一条会出现在这里。"
           />
 
           <template v-else>
             <ContentCard
-              v-for="item in contents"
+              v-for="(item, index) in contents"
               :key="item.id"
               :content="item"
+              :style="{ '--d': `${Math.min(index, 8) * 55}ms` }"
             />
 
             <div class="feed__more">
@@ -272,28 +324,30 @@ onMounted(async () => {
       </main>
 
       <!-- ============ 右侧栏 ============ -->
-      <aside class="home__rail" aria-label="标签筛选">
+      <aside class="home__rail" aria-label="侧栏">
+        <!-- 写作引导：侧栏第一顺位给「下一步动作」，而不是信息展示 -->
+        <section class="home__rail-block home__rail-cta">
+          <h2 class="home__rail-title">写下来</h2>
+          <p class="cm-meta home__rail-note">
+            今天学到的东西，今天就记下来。三分钟就能发一篇。
+          </p>
+          <RouterLink class="home__rail-publish" :to="{ name: 'publish' }">
+            写一篇笔记
+          </RouterLink>
+        </section>
+
+        <!-- 学习热力：装饰性纹理 + 一句邀请，给「学习感」一个可视锚点 -->
         <section class="home__rail-block">
-          <h2 class="home__rail-title">技术标签</h2>
-
-          <ul v-if="tags.length" class="rail-tags">
-            <li v-for="tag in tags" :key="tag.id">
-              <button
-                type="button"
-                class="rail-tags__btn"
-                :class="{ 'rail-tags__btn--on': activeTagId === tag.id }"
-                @click="selectTag(tag.id)"
-              >
-                <span class="rail-tags__name">{{ tag.tagName }}</span>
-                <span class="rail-tags__count cm-mono">
-                  {{ tag.contentCount }}
-                </span>
-              </button>
-            </li>
-          </ul>
-
-          <p v-else class="cm-meta home__rail-empty">
-            标签接口开发中（<span class="cm-mono">GET /api/content/tags</span>）
+          <h2 class="home__rail-title">成长看得见</h2>
+          <div class="heat" aria-hidden="true">
+            <i
+              v-for="(level, i) in heatCells"
+              :key="i"
+              :class="level ? `heat__l${level}` : ''"
+            />
+          </div>
+          <p class="cm-meta home__rail-note">
+            每记一条，就点亮一格。
           </p>
         </section>
 
@@ -306,6 +360,11 @@ onMounted(async () => {
         </section>
       </aside>
     </div>
+
+    <footer class="home__footer">
+      <p class="cm-mono">码刻 CodeMark · 记录技术成长，分享代码瞬间</p>
+      <p class="cm-meta">面向在校学生与入门开发者的轻量技术社区</p>
+    </footer>
   </div>
 </template>
 
@@ -319,7 +378,8 @@ onMounted(async () => {
   margin: 0 auto;
   padding: var(--cm-space-6) var(--cm-space-5) var(--cm-space-8);
   display: grid;
-  grid-template-columns: minmax(0, var(--cm-main-width)) var(--cm-rail-width);
+  /* 主列弹性撑满、右栏定宽：外壳加宽时加的是内容区，不是留白 */
+  grid-template-columns: minmax(0, 1fr) var(--cm-rail-width);
   gap: var(--cm-space-7);
   align-items: start;
 }
@@ -338,6 +398,60 @@ onMounted(async () => {
   color: var(--cm-ink-3);
   max-width: 38ch;
   line-height: var(--cm-leading-body);
+}
+
+/* ---------- 弹幕横幅：最新内容标题的跑马灯 ---------- */
+.ticker {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--cm-radius);
+  background: var(--cm-stage);
+  padding: 9px 0;
+  margin-bottom: var(--cm-space-4);
+  /* 两端渐隐：弹幕"飞出屏幕"的观感 */
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 5%,
+    #000 95%,
+    transparent
+  );
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+
+.ticker__track {
+  display: flex;
+  width: max-content;
+  animation: ticker-roll 38s linear infinite;
+}
+
+/* 悬停暂停：想看清哪条标题时，页面停下来等用户 */
+.ticker:hover .ticker__track {
+  animation-play-state: paused;
+}
+
+.ticker__item {
+  margin-right: 44px;
+  white-space: nowrap;
+  font-size: var(--cm-text-micro);
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* 代码注释前缀 + 隔条荧光黄：弹幕的"技术弹"语感 */
+.ticker__item::before {
+  content: '// ';
+  color: rgba(255, 255, 255, 0.32);
+}
+
+.ticker__item--alt {
+  color: var(--cm-mark);
+}
+
+@keyframes ticker-roll {
+  to {
+    /* 轨道是两份相同内容的拼接，位移一半即无缝循环 */
+    transform: translateX(-50%);
+  }
 }
 
 /* ---------- 筛选工具栏 ---------- */
@@ -391,8 +505,8 @@ onMounted(async () => {
   left: var(--cm-space-2);
   right: var(--cm-space-2);
   bottom: 0;
-  height: 2px;
-  background: var(--cm-accent);
+  height: 3px;
+  background: var(--cm-mark);
 }
 
 .toolbar__count {
@@ -401,13 +515,112 @@ onMounted(async () => {
   color: var(--cm-ink-4);
 }
 
-/* ---------- 内容流 ---------- */
+/* ---------- 标签胶囊行 ---------- */
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cm-space-2);
+  padding: var(--cm-space-3) 0 var(--cm-space-2);
+}
+
+.tag-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  border: 1px solid var(--cm-line);
+  border-radius: var(--cm-radius-pill);
+  background: var(--cm-surface);
+  padding: 5px var(--cm-space-3);
+  font-size: var(--cm-text-meta);
+  color: var(--cm-ink-2);
+  cursor: pointer;
+  /* 悬停 = 胶囊底下扫出一层荧光 */
+  background-image: linear-gradient(var(--cm-mark), var(--cm-mark));
+  background-repeat: no-repeat;
+  background-size: 0% 36%;
+  background-position: 0 84%;
+  transition:
+    background-size 0.22s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.18s ease;
+}
+
+.tag-pill:hover {
+  color: var(--cm-ink);
+  border-color: var(--cm-mark);
+  background-size: 100% 36%;
+  transform: translateY(-1px);
+}
+
+/* 选中 = 整颗涂黄：标签筛选是「给内容做标记」，用最直给的品牌色 */
+.tag-pill--on {
+  background: var(--cm-mark);
+  border-color: var(--cm-mark);
+  color: var(--cm-ink);
+  font-weight: var(--cm-weight-medium);
+}
+
+.tag-pill--on:hover {
+  background: var(--cm-mark);
+  background-size: 100% 36%;
+  transform: none;
+}
+
+.tag-pill__count {
+  font-size: 11px;
+  color: var(--cm-ink-4);
+}
+
+.tag-pill--on .tag-pill__count {
+  color: var(--cm-mark-ink);
+}
+
+/* ---------- 内容流：四列大卡 ----------
+   覆盖全局 .cm-card-grid 的三列：主列弹性变宽后固定四列，
+   单卡比例更大、封面更耐看。层级覆盖依赖样式注入顺序，
+   组件样式在 base.css 之后加载 */
+.feed {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--cm-space-4);
+}
+
+@media (max-width: 900px) {
+  .feed {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .feed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+/* 四列卡片有充足宽度：恢复接近标准档的排版密度 */
+.feed :deep(.card__body) {
+  padding: 14px;
+  gap: 8px;
+}
+
+.feed :deep(.card__title) {
+  font-size: 15px;
+}
+
+/* 骨架屏 / 空状态 / 加载更多占满整行 */
+.feed__loading,
+.feed__panel,
+.feed__more {
+  grid-column: 1 / -1;
+}
+
 .feed__loading {
   padding: var(--cm-space-4) 0;
 }
 
 .feed__more {
-  padding: var(--cm-space-6) 0 var(--cm-space-2);
+  padding: var(--cm-space-5) 0 var(--cm-space-2);
   text-align: center;
 }
 
@@ -432,53 +645,81 @@ onMounted(async () => {
   margin-bottom: var(--cm-space-2);
 }
 
-.rail-tags {
-  display: flex;
-  flex-direction: column;
-}
-
-.rail-tags__btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cm-space-2);
-  padding: var(--cm-space-2) var(--cm-space-2);
-  border: 0;
-  border-bottom: 1px solid var(--cm-line-soft);
-  background: transparent;
-  cursor: pointer;
-  font-size: var(--cm-text-meta);
-  color: var(--cm-ink-2);
-  text-align: left;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.rail-tags__btn:hover {
-  background: var(--cm-accent-tint-2);
-  color: var(--cm-ink);
-}
-
-.rail-tags__btn--on {
-  background: var(--cm-accent-tint-2);
-  color: var(--cm-accent-ink);
-  font-weight: var(--cm-weight-medium);
-  /* 选中用左侧竖线标记，和内容流的时间轴竖线呼应 */
-  box-shadow: inset 2px 0 0 var(--cm-accent);
-}
-
-.rail-tags__count {
-  font-size: var(--cm-text-micro);
-  color: var(--cm-ink-4);
-}
-
-.home__rail-empty,
 .home__rail-note {
   line-height: var(--cm-leading-body);
 }
 
-/* ---------- 窄屏 ---------- */
-@media (max-width: 1080px) {
+/* 写作引导：黄色按钮与顶栏「发布」同一语义（把内容刻进社区） */
+.home__rail-publish {
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--cm-space-3);
+  padding: 8px var(--cm-space-4);
+  border-radius: var(--cm-radius);
+  background: var(--cm-mark);
+  color: var(--cm-ink);
+  font-size: var(--cm-text-meta);
+  font-weight: var(--cm-weight-semibold);
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.home__rail-publish:hover {
+  color: var(--cm-ink);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(255, 216, 76, 0.5);
+}
+
+/* ---------- 成长热力（装饰） ---------- */
+.heat {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+  margin-bottom: var(--cm-space-2);
+}
+
+.heat i {
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--cm-surface-sunken);
+}
+
+.heat__l1 {
+  background: #cfeee0;
+}
+
+.heat__l2 {
+  background: #9fdcc0;
+}
+
+.heat__l3 {
+  background: #5fc9a0;
+}
+
+.heat__l4 {
+  background: var(--cm-green);
+}
+
+/* ---------- 页脚 ---------- */
+.home__footer {
+  max-width: var(--cm-shell-max);
+  margin: 0 auto;
+  padding: var(--cm-space-5) var(--cm-space-5) var(--cm-space-7);
+  border-top: 1px solid var(--cm-line);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cm-space-2);
+}
+
+.home__footer .cm-mono {
+  color: var(--cm-ink-2);
+}
+
+/* ---------- 窄屏：右栏掉到主列下方，与三列内容流的断点对齐 ---------- */
+@media (max-width: 900px) {
   .home__shell {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--cm-space-6);

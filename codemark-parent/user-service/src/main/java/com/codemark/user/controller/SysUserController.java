@@ -11,6 +11,7 @@ import com.codemark.user.entity.SysUser;
 import com.codemark.user.service.SysUserService;
 import com.codemark.user.vo.LoginVO;
 import com.codemark.user.vo.UserProfileVO;
+import com.codemark.user.vo.UserPublicVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -69,6 +70,22 @@ public class SysUserController {
         }
         UserProfileVO profile = sysUserService.getProfile(userId);
         return Result.success(profile);
+    }
+
+    /**
+     * 查看用户公开信息
+     * 对应 api.md 1.6 GET /api/user/users/{userId}
+     *
+     * <p>匿名可访问（内容详情页要展示作者信息），已在 PublicPaths 白名单里。
+     * 返回窄 VO：不含 username / role / createdAt。</p>
+     */
+    @Operation(summary = "查看用户公开信息", description = "匿名可见；只回昵称/头像/简介 + 已发布统计")
+    @GetMapping("/users/{userId}")
+    // 名字必须显式写：省略时 Spring 要靠编译器的 -parameters 标志反射参数名，
+    // 一旦某个模块没带这个编译参数，运行时直接 500「Name for argument not specified」。
+    // 这是隐式依赖，不该让代码能不能跑取决于构建配置。
+    public Result<UserPublicVO> getPublicProfile(@PathVariable("userId") Long userId) {
+        return Result.success(sysUserService.getPublicProfile(userId));
     }
 
     /**

@@ -446,7 +446,7 @@ watch(
           <p v-else class="cm-meta">这条内容还没有正文。</p>
         </section>
 
-        <!-- 操作区 -->
+        <!-- 操作区：点赞 + 阅读数据。内容平台的"这一页值得停留"的证据 -->
         <footer class="detail__actions">
           <button
             type="button"
@@ -460,6 +460,17 @@ watch(
             <span class="like__count cm-mono">{{ formatCount(detail.likeCount) }}</span>
             <span class="like__label">{{ detail.liked ? '已点赞' : '点赞' }}</span>
           </button>
+
+          <span class="detail__counts">
+            <span class="count-chip" title="浏览量">
+              <Icon name="eye" />
+              <span class="cm-mono">{{ formatCount(detail.viewCount) }}</span>
+            </span>
+            <span class="count-chip" title="评论数">
+              <Icon name="comment" />
+              <span class="cm-mono">{{ formatCount(detail.commentCount) }}</span>
+            </span>
+          </span>
         </footer>
 
         <!-- 评论区 -->
@@ -684,8 +695,12 @@ watch(
   margin-bottom: var(--cm-space-6);
 }
 
-/* ---------- 操作区：顶部细线，与全站结构语汇一致 ---------- */
+/* ---------- 操作区：点赞（互动粉）+ 数据芯片 ---------- */
 .detail__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--cm-space-3);
+  flex-wrap: wrap;
   padding-top: var(--cm-space-5);
   border-top: 1px solid var(--cm-line);
   margin-bottom: var(--cm-space-7);
@@ -702,19 +717,40 @@ watch(
   color: var(--cm-ink-2);
   font-size: var(--cm-text-meta);
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease,
+    transform 0.15s ease;
 }
 
 .like:hover:not(:disabled) {
-  border-color: var(--cm-accent);
-  color: var(--cm-accent);
+  border-color: var(--cm-pink);
+  color: var(--cm-pink);
+  transform: translateY(-1px);
 }
 
-/* 已点赞：填充强调色。这是页面上唯一一处"实心"的交互元素 */
+/* 已点赞：互动粉实心态 + 弹跳一下。粉色的语义是"人与人之间的互动" */
 .like--on {
-  background: var(--cm-accent-tint-2);
-  border-color: var(--cm-accent);
-  color: var(--cm-accent);
+  background: rgba(255, 107, 157, 0.1);
+  border-color: var(--cm-pink);
+  color: var(--cm-pink);
+}
+
+.like--on svg {
+  animation: like-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes like-pop {
+  0% {
+    transform: scale(0.5);
+  }
+  60% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .like:disabled {
@@ -724,6 +760,24 @@ watch(
 
 .like__label {
   color: inherit;
+}
+
+.detail__counts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cm-space-2);
+  margin-left: auto;
+}
+
+.count-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px var(--cm-space-3);
+  border-radius: var(--cm-radius-pill);
+  background: var(--cm-surface-sunken);
+  color: var(--cm-ink-3);
+  font-size: var(--cm-text-micro);
 }
 
 /* ---------- 评论区 ---------- */

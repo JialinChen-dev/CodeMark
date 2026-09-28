@@ -1,20 +1,20 @@
 import { http, HttpResponse } from 'msw'
 
-import type { PublishContentRequest } from '@/api/types'
 import { ErrorCode } from '@/api/error-codes'
 import { bearerOf, decodeJwtPayload } from './helpers'
 
 /**
- * 发布与上传 handler（开发期假数据）
+ * 上传 handler（开发期假数据）
  * ------------------------------------------------------------
- * 实现 docs/api.md 2.5（发布内容）与 2.9（上传文件）。
+ * 实现 docs/api.md 2.9（上传文件）。
  *
- * 两个刻意的行为选择：
- *   1. 上传的大小/类型校验**在假数据层也照样执行**，而不是一律放行。
- *      否则前端会依赖一个"永远成功"的接口，等真后端上线才发现
- *      超限文件被拒时界面没有任何提示。
- *   2. 发布后内容进入「待审核」（status=0），因此**不会出现在首页列表**。
- *      这与契约一致，也是产品叙事的核心：把模糊的"发布成功"变成可见的状态流转。
+ * 上传的大小/类型校验**在假数据层也照样执行**，而不是一律放行。
+ * 否则前端会依赖一个"永远成功"的接口，等真后端上线才发现
+ * 超限文件被拒时界面没有任何提示。
+ *
+ * 历史说明：本文件曾经同时假实现 2.5（发布内容）。Day12 后端
+ * 发布接口落地后，publishHandler 已按 handlers.ts 顶部的协议摘除
+ * ——发布请求现在直连真后端，由后端负责校验与落库。
  */
 
 /* ==================================================================
@@ -79,110 +79,8 @@ export function buildMediaPath(kind: UploadKind, fileName: string, now: Date): s
 }
 
 /* ==================================================================
-   发布内容的会话内存储
-   ------------------------------------------------------------------
-   只在内存里，刷新即重置。这是刻意的：
-   用 localStorage 假装持久化会掩盖"待审核内容如何流转"这个真实问题，
-   让人误以为发布链路已经完整。
-   ================================================================== */
-
-function isoOf(timestamp: number): string {
-  const d = new Date(timestamp)
-  const p = (n: number): string => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-}
-
-export interface PublishRecord {
-  id: string
-  title: string
-  type: 1 | 2
-  status: 0
-  createdAt: string
-}
-
-const PUBLISHED: PublishRecord[] = []
-
-/** 雪花 ID 形状的自增序列 —— 用长度一致的 19 位，避免前端类型假设被打破 */
-let idCounter = 1930000000000000000
-
-export function nextContentId(): string {
-  idCounter += 1
-  return String(idCounter)
-}
-
-/** 本次会话内已提交的内容（测试与后续"我的发布"功能会用到） */
-export function publishedRecords(): readonly PublishRecord[] {
-  return PUBLISHED
-}
-
-/** 测试用重置 */
-export function resetPublished(): void {
-  PUBLISHED.length = 0
-  idCounter = 1930000000000000000
-}
-
-/* ==================================================================
-   校验
-   ================================================================== */
-
-export interface PublishValidationError {
-  code: number
-  message: string
-}
-
-/**
- * 校验发布请求体。返回 null 表示通过。
- *
- * 校验规则必须与 RegisterRequest 那套一样，与后端 DTO 注解严格一致，
- * 否则会出现「前端放过去、后端 400」。
- */
-export function validatePublish(
-  body: Partial<PublishContentRequest>,
-): PublishValidationError | null {
-  const title = body.title?.trim() ?? ''
-  if (!title) {
-    return { code: ErrorCode.BAD_REQUEST, message: '标题不能为空' }
-  }
-  if (title.length > 128) {
-    return { code: ErrorCode.BAD_REQUEST, message: '标题最多 128 个字符' }
-  }
-
-  if (body.type !== 1 && body.type !== 2) {
-    return { code: ErrorCode.BAD_REQUEST, message: '内容类型只能是图文或视频' }
-  }
-
-  if (body.contentText && body.contentText.length > 20000) {
-    return { code: ErrorCode.BAD_REQUEST, message: '正文最多 20000 个字符' }
-  }
-
-  if (body.coverUrl && body.coverUrl.length > 255) {
-    return { code: ErrorCode.BAD_REQUEST, message: '封面地址过长' }
-  }
-
-  // 视频类内容的必填项（契约 2.5：videoUrl 与 duration 视频必填）
-  if (body.type === 2) {
-    if (!body.videoUrl) {
-      return { code: ErrorCode.BAD_REQUEST, message: '视频内容必须上传视频文件' }
-    }
-    if (typeof body.duration !== 'number' || !Number.isFinite(body.duration) || body.duration <= 0) {
-      return { code: ErrorCode.BAD_REQUEST, message: '读不出视频时长，请重新选择文件' }
-    }
-  }
-
-  if (body.tagIds && body.tagIds.length > 5) {
-    return { code: ErrorCode.BAD_REQUEST, message: '最多选择 5 个标签' }
-  }
-
-  return null
-}
-
-/* ==================================================================
    MSW handler
    ================================================================== */
-
-function bodyOf<T>(request: Request): Promise<T> {
-  return request.json() as Promise<T>
-}
 
 function currentUserIdOf(request: Request): string | null {
   const token = bearerOf(request)
@@ -245,48 +143,3 @@ export const uploadHandler = http.post('/api/content/upload', async ({ request }
     },
   })
 })
-
-/**
- * POST /api/content/contents（契约 2.5）
- *
- * 落库后 status 为 0（待审核），因此不会出现在公开列表里。
- * 响应显式返回 status，让前端能明确告诉用户"已提交，等待审核"，
- * 而不是含糊的"发布成功"。
- */
-export const publishHandler = http.post(
-  '/api/content/contents',
-  async ({ request }) => {
-    const userId = currentUserIdOf(request)
-    if (!userId) {
-      return HttpResponse.json(
-        { code: ErrorCode.UNAUTHORIZED, msg: '未登录', data: null },
-        { status: 401 },
-      )
-    }
-
-    const body = await bodyOf<Partial<PublishContentRequest>>(request)
-    const error = validatePublish(body)
-    if (error) {
-      return HttpResponse.json(
-        { code: error.code, msg: error.message, data: null },
-        { status: 400 },
-      )
-    }
-
-    const id = nextContentId()
-    const record: PublishRecord = {
-      id,
-      title: body.title!.trim(),
-      type: body.type as 1 | 2,
-      status: 0,
-      createdAt: isoOf(Date.now()),
-    }
-    PUBLISHED.push(record)
-
-    return HttpResponse.json({
-      code: 200,
-      msg: 'success',
-      data: { id, status: 0 },
-    })
-  },
-)

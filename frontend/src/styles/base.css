@@ -27,7 +27,7 @@ body {
      作用是把大面积留白从「空」变成「有材质」。 */
   background-image: radial-gradient(
     circle at 1px 1px,
-    rgba(28, 30, 33, 0.055) 1px,
+    rgba(28, 35, 64, 0.05) 1px,
     transparent 0
   );
   background-size: 22px 22px;
@@ -176,6 +176,78 @@ samp {
 
 .cm-rule-soft {
   border-top-color: var(--cm-line-soft);
+}
+
+/* ---------- 荧光笔工具类 ----------
+
+/* 选中文字 = 荧光笔涂过 —— 品牌签名最小的出场位置 */
+::selection {
+  background: var(--cm-mark);
+  color: var(--cm-ink);
+}
+
+/* .cm-mark —— 静态荧光笔标记（画在字下面，两端不规则收尾） */
+.cm-mark {
+  background-image: linear-gradient(
+    104deg,
+    rgba(255, 216, 76, 0) 1%,
+    var(--cm-mark) 4%,
+    var(--cm-mark) 96%,
+    rgba(255, 216, 76, 0) 99%
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 46%;
+  background-position: 0 84%;
+  padding: 0 0.06em;
+}
+
+/* .cm-mark-in —— 页面加载时马克笔从左到右「划上」的一下。
+   全站每屏最多出现一次：马克笔划过是开场动作，不是常驻装饰。 */
+.cm-mark-in {
+  background-size: 0% 46%;
+  animation: cm-mark-sweep 0.7s 0.55s cubic-bezier(0.55, 0, 0.15, 1) forwards;
+}
+
+@keyframes cm-mark-sweep {
+  to {
+    background-size: 100% 46%;
+  }
+}
+
+/* .cm-sweep —— 悬停时荧光笔扫过（链接、导航、卡片标题通用） */
+.cm-sweep {
+  background-image: linear-gradient(var(--cm-mark), var(--cm-mark));
+  background-repeat: no-repeat;
+  background-size: 0% 42%;
+  background-position: 0 82%;
+  transition:
+    background-size 0.25s ease,
+    color 0.2s ease;
+}
+
+.cm-sweep:hover {
+  background-size: 100% 42%;
+}
+
+/* ---------- 内容卡片网格 ----------
+   内容平台的内容流统一布局：宽屏三列、平板两列、手机单列。
+   卡片本体样式在 ContentCard 内，这里只管排布 */
+.cm-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cm-space-5);
+}
+
+@media (max-width: 1080px) {
+  .cm-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .cm-card-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------- 滚动条：与整体克制风格一致 ---------- */

@@ -175,9 +175,12 @@ async function evaluate(expression) {
 /** 采集首页的确定性快照字段 */
 const SNAPSHOT_EXPR = `JSON.stringify({
   articles: document.querySelectorAll('article').length,
-  ids: [...document.querySelectorAll('.item__link')].map(a => a.getAttribute('href')),
-  types: [...document.querySelectorAll('.item__type')].map(e => e.textContent.trim()),
-  tagButtons: document.querySelectorAll('.rail-tags__btn').length,
+  ids: [...document.querySelectorAll('.card__link')].map(a => a.getAttribute('href')),
+  types: [...document.querySelectorAll('.card__type')].map(e => e.textContent.trim()),
+  // ⚠️ Day14 修正：标签早已从右栏移到工具栏，class 是 .tag-pill，
+  // 旧选择器 .rail-tags__btn 在前端源码里根本不存在 —— 这是 e2e 与前端 DOM 的漂移，
+  // 表现为"右栏渲染 12 个标签 — 实际 0"，且后续依赖标签的用例直接抛错。
+  tagButtons: document.querySelectorAll('.tag-pill').length,
   chips: document.querySelectorAll('.chip').length,
   pendingPanels: document.querySelectorAll('.pending').length,
   totalText: (document.querySelector('.toolbar__count')||{}).textContent || '',
@@ -201,10 +204,18 @@ async function snapshot() {
 }
 
 /** 按文字点击工具栏/侧栏里的按钮 */
-async function clickByText(selector, text) {
+/**
+ * 比较前先把空白全部去掉。
+ *
+ * Day14：标签按钮的文案是「标签名 + 计数 span」拼出来的，模板里带换行时
+ * textContent 会变成 "Redis\n  3"，与 'Redis3' 精确比永远不等 ——
+ * 表现是"找不到按钮"，而页面上看得见那个按钮，非常误导。
+ */
+const clickByText = async (selector, text) => {
   const ok = await evaluate(`(() => {
+    const norm = (s) => String(s ?? '').replace(/\\s+/g, '')
     const nodes = [...document.querySelectorAll(${JSON.stringify(selector)})]
-    const target = nodes.find(n => n.textContent.trim() === ${JSON.stringify(text)})
+    const target = nodes.find((n) => norm(n.textContent) === norm(${JSON.stringify(text)}))
     if (!target) return false
     target.click()
     return true
@@ -233,14 +244,47 @@ const first = await snapshot()
 console.log('\n--- 首屏 ---')
 console.log(JSON.stringify(first, null, 0))
 
+/**
+ * 从真接口取基线，而不是把数据集形状写死在断言里。
+ *
+ * Day14 教训：摘掉 mock 后 e2e 全线变红，原因是断言里写死了 30 条 / 12 个标签 /
+ * Redis 3 条 —— 那是**数据量基线漂移**，跟字段漂移是同一类问题，只是它不体现在
+ * 字段上，机器也永远不会报错。现在所有"应该是多少"都从接口问，e2e 只验证
+ * "页面上显示的，和接口说的，是不是同一件事"。
+ */
+const BASELINE = JSON.parse(
+  await evaluate(`(async () => {
+    const j = (r) => r.json()
+    const list = await fetch('/api/content/contents?page=1&size=1').then(j)
+    const tags = await fetch('/api/content/tags').then(j)
+    const videos = await fetch('/api/content/contents?page=1&size=1&type=2').then(j)
+    const tagList = tags.data || []
+    const redis = tagList.find((t) => t.tagName === 'Redis')
+    return JSON.stringify({
+      total: list?.data?.total ?? 0,
+      tagCount: tagList.length,
+      videoTotal: videos?.data?.total ?? 0,
+      // 模板是 "# {{ tagName }}<span>{{ contentCount }}</span>"，
+      // 去掉空白后正好是 "#Redis3" —— 与 clickByText 的归一化口径一致
+      redisLabel: redis ? '#' + redis.tagName + redis.contentCount : null,
+      redisCount: redis ? redis.contentCount : 0,
+      latestId: list?.data?.records?.[0]?.id ? String(list.data.records[0].id) : null,
+    })
+  })()`),
+)
+console.log('基线:', JSON.stringify(BASELINE))
+
 check('首屏渲染 10 条（默认每页 10）', first.articles === 10, `实际 ${first.articles}`)
-check('右栏渲染 12 个标签', first.tagButtons === 12, `实际 ${first.tagButtons}`)
+check('标签数量与接口一致', first.tagButtons === BASELINE.tagCount, `页面 ${first.tagButtons} / 接口 ${BASELINE.tagCount}`)
 check('工具栏有 5 个筛选片', first.chips === 5, `实际 ${first.chips}`)
 check('没有残留骨架屏/待实现面板', first.pendingPanels === 0)
-check('总数显示 30 条', first.totalText.includes('30'), first.totalText)
+check('总数与接口的 total 一致', first.totalText.includes(String(BASELINE.total)), `${first.totalText} / 接口 ${BASELINE.total}`)
 check('出现"加载更多"按钮', first.moreText.includes('加载更多'), first.moreText)
-check('默认排序第一条是最新的（38 分钟前那条）', first.ids[0]?.includes('1920000000000000001'), first.ids[0])
-check('首屏全部为图文（视频应排在更早）', first.types.every((t) => t === '图文'))
+check('默认按最新排序：首条是接口返回的第一条', Boolean(BASELINE.latestId) && first.ids[0]?.includes(BASELINE.latestId), `页面 ${first.ids[0]} / 接口 ${BASELINE.latestId}`)
+// 原断言是「首屏全为图文（视频应排在更早）」，那是把 mock 数据的排序结果当成了规则。
+// 真实数据按时间倒序，视频完全可能出现在首屏 —— 该验证的是「每张卡都渲染出了合法的类型标签」，
+// 而不是「数据恰好长成某个样子」。
+check('每张卡都渲染出类型标签', first.types.length === first.articles && first.types.every((t) => t === '图文' || t === '视频'), first.types.join('/'))
 
 /* ---------- 2. 加载更多 ---------- */
 console.log('\n--- 加载更多 ---')
@@ -262,7 +306,8 @@ console.log('\n--- 类型筛选：视频 ---')
 await clickByText('.chip', '视频')
 const videos = await snapshot()
 check('点击视频后结果全部为视频', videos.types.length > 0 && videos.types.every((t) => t === '视频'), videos.types.join('/'))
-check('视频筛选后总数变小', Number(String(videos.totalText).replace(/\D/g, '')) < 30, videos.totalText)
+check('视频总数比全部少', Number(String(videos.totalText).replace(/\D/g, '')) < BASELINE.total, `${videos.totalText} / 全部 ${BASELINE.total}`)
+check('视频总数与接口一致', Number(String(videos.totalText).replace(/\D/g, '')) === BASELINE.videoTotal, `${videos.totalText} / 接口 ${BASELINE.videoTotal}`)
 check('筛选后回到第 1 页（10 条）', videos.articles <= 10, `实际 ${videos.articles}`)
 
 /* ---------- 4. 最热排序 ---------- */
@@ -275,15 +320,15 @@ check('最热排序改变了首条（与最新不同）', hot.ids[0] !== first.i
 /* ---------- 5. 标签筛选 ---------- */
 console.log('\n--- 标签筛选：Redis ---')
 await clickByText('.chip', '最新')
-await clickByText('.rail-tags__btn', 'Redis3')
+await clickByText('.tag-pill', BASELINE.redisLabel ?? 'Redis')
 const byTag = await snapshot()
-check('Redis 标签筛选出 3 条（与侧栏计数一致）', byTag.articles === 3, `实际 ${byTag.articles}`)
-check('总数同步为 3', byTag.totalText.includes('3'), byTag.totalText)
+check('标签筛选条数与标签上的计数一致', byTag.articles === BASELINE.redisCount, `实际 ${byTag.articles} / 计数 ${BASELINE.redisCount}`)
+check('总数同步为筛选条数', byTag.totalText.includes(String(BASELINE.redisCount)), byTag.totalText)
 
 console.log('\n--- 再次点击同一标签可取消筛选 ---')
-await clickByText('.rail-tags__btn', 'Redis3')
+await clickByText('.tag-pill', BASELINE.redisLabel ?? 'Redis')
 const cancelled = await snapshot()
-check('取消筛选后恢复 30 条', cancelled.totalText.includes('30'), cancelled.totalText)
+check('取消筛选后恢复全部', cancelled.totalText.includes(String(BASELINE.total)), cancelled.totalText)
 
 /* ============================================================
    详情页
@@ -292,7 +337,7 @@ console.log('\n--- 详情页：从列表点进去 ---')
 
 // 点击第一条标题，走 RouterLink
 await evaluate(`(() => {
-  const link = document.querySelector('.item__link')
+  const link = document.querySelector('.card__link')
   if (!link) return false
   link.click()
   return true
@@ -307,9 +352,11 @@ const detailSnapshot = async () =>
       type: (document.querySelector('.detail__type')||{}).textContent || '',
       author: (document.querySelector('.detail__author')||{}).textContent || '',
       tags: [...document.querySelectorAll('.detail__tag')].map(e => e.textContent.trim()),
-      paragraphs: document.querySelectorAll('.prose__text').length,
-      codeBlocks: document.querySelectorAll('.prose__code').length,
-      codeText: (document.querySelector('.prose__code code')||{}).textContent || '',
+      // Day14 修正：正文由 ProseText 组件渲染，产出的是原生标签
+      // （<div class="prose"><p>…<pre><code>…），不再有 .prose__text / .prose__code
+      paragraphs: document.querySelectorAll('.prose p').length,
+      codeBlocks: document.querySelectorAll('.prose pre').length,
+      codeText: (document.querySelector('.prose pre code')||{}).textContent || '',
       hasVideo: !!document.querySelector('.stage__player'),
       likeText: (document.querySelector('.like')||{}).textContent || '',
       likeOn: !!document.querySelector('.like--on'),
@@ -363,15 +410,47 @@ console.log('\n--- 已登录点赞 ---')
  * @param userId 想以谁的身份登录。默认普通用户；
  *   后台相关的用例要传管理员 id —— 项目的假数据规则是「id 末位为 0 = 管理员」。
  */
-const login = async (userId = '1859234567890123456') => {
-  await evaluate(`(() => {
-    const b64url = (obj) => btoa(JSON.stringify(obj)).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')
-    const token = b64url({ alg: 'HS256', typ: 'JWT' }) + '.' + b64url({ sub: ${JSON.stringify(userId)}, iat: 1757500000, exp: 9999999999 }) + '.sig'
+/**
+ * 真实登录，拿到后端签发的 token。
+ *
+ * Day14 修正：以前这里是**伪造一个未签名的假 token** 塞进 sessionStorage。
+ * 摘掉 /me 的 mock 之后这条路的后果变了 —— 真网关会验签，假 token 打 /me 拿到 401，
+ * 前端的 bootstrap 随即清掉会话，于是"已登录"的用例全跑在登出态上，
+ * 表现为 `aria-pressed=`（元素压根没渲染）而不是"断言失败"，极难定位。
+ *
+ * 教训和摘 mock 是同一条：**用假规则做的验证，通过了也不能证明什么。**
+ * 假 token 之所以曾经有效，只是因为 /me 那时由 mock 提供、不验签。
+ */
+const login = async (user = 'day14probe', password = 'Test123456') => {
+  // 允许传 19 位 userId：种子账号的 username 统一是 seed_<id 后 6 位>
+  const username = /^\d{15,}$/.test(String(user)) ? 'seed_' + String(user).slice(-6) : user
+  const res = await evaluate(`(async () => {
+    const resp = await fetch('/api/user/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: ${JSON.stringify(username)}, password: ${JSON.stringify(password)} }),
+    })
+    // 先取文本再 parse：直接 resp.json() 遇到空响应体会抛
+    // "Unexpected end of JSON input"，把真正的线索（状态码）全埋掉
+    const body = await resp.text()
+    let r = null
+    try { r = JSON.parse(body) } catch { /* 留着 body 原样返回 */ }
+    if (!r || r.code !== 200 || !r.data?.token) {
+      return JSON.stringify({ ok: false, status: resp.status, body: String(body).slice(0, 200) })
+    }
     sessionStorage.setItem('codemark.session', JSON.stringify({
-      auth: { token, userId: ${JSON.stringify(userId)}, nickname: '测试用户', profile: null, bootstrapping: false, bootstrapped: false }
+      auth: {
+        token: r.data.token,
+        userId: String(r.data.userId),
+        nickname: r.data.nickname ?? '',
+        profile: null, bootstrapping: false, bootstrapped: false,
+      },
     }))
-    return true
+    return JSON.stringify({ ok: true, userId: r.data.userId })
   })()`)
+  const parsed = JSON.parse(res)
+  if (!parsed.ok) throw new Error(`登录失败(${username}): ${JSON.stringify(parsed)}`)
+  return parsed
 }
 
 await login()
@@ -984,9 +1063,13 @@ check(
   submitted.doneDetail.includes('审核通过'),
   submitted.doneDetail.slice(0, 60),
 )
+// 以前写死 /19\d{17}/ —— 那是 mock 数据集的 id 前缀（1920000000000000001）。
+// 真后端用雪花算法，id 前缀由机器/时间决定，不再以 19 开头。
+// 这里真正要验证的是「页面上给了一串可核对的数字编号」，不是「这串数字以 19 开头」。
 check(
   '成功页给出内容编号（用户可核对）',
-  /19\d{17}/.test(submitted.doneDetail),
+  /\d{16,}/.test(submitted.doneDetail),
+  String(submitted.doneDetail).slice(0, 60),
 )
 
 /* 待审核内容不应出现在公开列表 */
@@ -994,14 +1077,15 @@ await send('Page.navigate', { url: `${BASE}/` })
 await sleep(3000)
 const afterPublish = await snapshot()
 check(
-  '待审核内容不出现在公开列表（总数仍为 30）',
-  afterPublish.totalText.includes('30'),
-  afterPublish.totalText,
+  '待审核内容不出现在公开列表（总数不变）',
+  afterPublish.totalText.includes(String(BASELINE.total)),
+  `${afterPublish.totalText} / 基线 ${BASELINE.total}`,
 )
+// 同上：首条的期望值从接口问，不写死 mock 的 id
 check(
-  '待审核内容的第一条仍是原来那条',
-  afterPublish.ids[0]?.includes('1920000000000000001'),
-  afterPublish.ids[0],
+  '公开列表首条仍是原来那条',
+  Boolean(BASELINE.latestId) && afterPublish.ids[0]?.includes(BASELINE.latestId),
+  `页面 ${afterPublish.ids[0]} / 基线 ${BASELINE.latestId}`,
 )
 
 /* ---------- 未登录不能进发布页 ---------- */
@@ -1275,7 +1359,13 @@ console.log(JSON.stringify(adm0))
 
 check('管理员可访问 /admin', adm0.url === '/admin', adm0.url)
 check('页面标题渲染', adm0.title === '管理后台', adm0.title)
-check('有两个模式（内容审核 / 用户管理）', adm0.modes.length === 2, adm0.modes.join('/'))
+// 后台后来加了「标签管理」，写死 2 个模式会在加功能时变成假红灯。
+// 该守住的是两个核心模式都在，而不是模式的个数。
+check(
+  '包含内容审核与用户管理两个模式',
+  adm0.modes.includes('内容审核') && adm0.modes.includes('用户管理'),
+  adm0.modes.join('/'),
+)
 check('默认停在内容审核', adm0.activeMode === '内容审核', adm0.activeMode)
 check('审核队列默认只列待审核（2 条）', adm0.rows === 2, `实际 ${adm0.rows}`)
 check('列表里是待审核状态', adm0.firstStatus === '待审核', adm0.firstStatus)
@@ -1666,7 +1756,7 @@ const searchSnapshot = async () =>
       countText: ${textOf('.search__count')},
       keywordShown: ${textOf('.search__keyword')},
       articles: document.querySelectorAll('article').length,
-      ids: [...document.querySelectorAll('.item__link')].map(a => a.getAttribute('href')),
+      ids: [...document.querySelectorAll('.card__link')].map(a => a.getAttribute('href')),
       moreText: ${textOf('.feed__more')},
       headerSearchDisabled: (document.querySelector('.hdr__search input')||{}).disabled ?? null,
     })`),
@@ -1712,7 +1802,7 @@ check('渲染出结果卡片', s1.articles > 0, `实际 ${s1.articles} 条`)
 
 // 结果必须都是已发布内容（搜索不能搜出待审核内容）
 const allIdsArePublished = await evaluate(`(async () => {
-  const hrefs = [...document.querySelectorAll('.item__link')].map(a => a.getAttribute('href'))
+  const hrefs = [...document.querySelectorAll('.card__link')].map(a => a.getAttribute('href'))
   return JSON.stringify(hrefs)
 })()`)
 check('结果是内容详情链接', /\/content\/\d{19}/.test(String(allIdsArePublished)), String(allIdsArePublished).slice(0, 60))
@@ -1745,7 +1835,7 @@ check(
 check(
   '这些结果的标题里不含该短语（证明匹配的是正文）',
   (await evaluate(
-    `[...document.querySelectorAll('.item__link')].every(a => !a.textContent.includes('再把变量一个个剥离出来'))`,
+    `[...document.querySelectorAll('.card__link')].every(a => !a.textContent.includes('再把变量一个个剥离出来'))`,
   )) === true,
 )
 
@@ -1805,7 +1895,7 @@ check(
 /* ---------- 从内容卡片点作者名进主页 ---------- */
 await send('Page.navigate', { url: `${BASE}/` })
 await sleep(2800)
-await evaluate(`document.querySelector('.item__author').click()`)
+await evaluate(`document.querySelector('.card__author').click()`)
 await sleep(2400)
 const fromCard = await evaluate(`location.pathname`)
 check(
@@ -1848,10 +1938,10 @@ console.log(JSON.stringify({ activeTab: p2.activeTab, articles: p2.articles }))
 check('切到「审核中」有内容（作者能看见自己的待审核投稿）', p2.articles > 0, `实际 ${p2.articles} 条`)
 check(
   '审核中的标题是那条待审核投稿',
-  (await evaluate(`String((document.querySelector('.item__link')||{}).textContent ?? '')`)).includes(
+  (await evaluate(`String((document.querySelector('.card__link')||{}).textContent ?? '')`)).includes(
     'Vue3 项目',
   ),
-  await evaluate(`String((document.querySelector('.item__link')||{}).textContent ?? '')`),
+  await evaluate(`String((document.querySelector('.card__link')||{}).textContent ?? '')`),
 )
 
 await clickByText('.ptab', '已下架')

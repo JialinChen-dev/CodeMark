@@ -4,6 +4,10 @@ import com.codemark.common.auth.AuthHeaders;
 import com.codemark.common.auth.RoleSnapshot;
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
+import com.codemark.common.feign.ContentFeignClient;
+import com.codemark.common.feign.ContentStatsVO;
+import com.codemark.common.feign.UserBriefVO;
+import com.codemark.common.result.Result;
 import com.codemark.common.utils.JwtUtils;
 import com.codemark.user.dto.LoginRequest;
 import com.codemark.user.dto.RegisterRequest;
@@ -15,6 +19,7 @@ import com.codemark.user.mapper.SysUserRoleMapper;
 import com.codemark.user.service.SysUserService;
 import com.codemark.user.vo.LoginVO;
 import com.codemark.user.vo.UserProfileVO;
+import com.codemark.user.vo.UserPublicVO;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +50,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     @Autowired
     private JwtUtils jwtUtils;
+
+    /** content-service 的内部统计接口（契约 1.6 的数据源）。失败降级为 0，见 applyPublishedStats */
+    @Autowired
+    private ContentFeignClient contentFeignClient;
 
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -158,6 +167,57 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         }
 
         return vo;
+    }
+
+    @Override
+    public UserPublicVO getPublicProfile(Long userId) {
+        SysUser user = this.getById(userId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+
+        // 逐字段显式拷贝，而不是 BeanUtils.copyProperties(user, vo) 之后删敏感字段：
+        // 后者在将来给 SysUser 加列时会静默泄露新字段（加列的人不会想起这里还要删）。
+        UserPublicVO vo = new UserPublicVO();
+        vo.setId(user.getId());
+        vo.setNickname(user.getNickname());
+        vo.setAvatar(user.getAvatar());
+        vo.setBio(user.getBio());
+        applyPublishedStats(vo, userId);
+        return vo;
+    }
+
+    /**
+     * 从 content-service 取统计并回填；拿不到就填 0。
+     *
+     * <h3>为什么这里是 fail-open（降级为 0），而不是抛错</h3>
+     * 这个接口服务于「内容详情页展示作者」，昵称头像才是主信息，统计是锦上添花。
+     * content-service 抖一下不该让整块作者信息消失。
+     *
+     * <p>对照网关管理员路径的 fail-close：那边保护的是<b>权限</b>，
+     * 出错时放行 = 越权；这边保护的是<b>展示</b>，出错时缺失 = 少两个数字。
+     * 同样是「依赖挂了」，结论相反，因为出错的代价完全不同 ——
+     * 判断依据永远是「保护的东西值多少」，而不是「要不要严格」。</p>
+     */
+    private void applyPublishedStats(UserPublicVO vo, Long userId) {
+        vo.setContentCount(0);
+        vo.setLikeCount(0);
+        try {
+            Result<List<ContentStatsVO>> res = contentFeignClient.getStats(List.of(userId));
+            if (res == null || res.getData() == null) {
+                return;
+            }
+            res.getData().stream()
+                    .filter(s -> s != null && userId.equals(s.getUserId()))
+                    .findFirst()
+                    .ifPresent(s -> {
+                        vo.setContentCount(s.getContentCount());
+                        vo.setLikeCount(s.getLikeCount());
+                    });
+        } catch (Exception e) {
+            // 保留 cause：否则线上只看到「统计是 0」，查不出是超时、404 还是序列化错
+            log.warn("[1.6] 取用户内容统计失败，降级为 0。userId={}", userId, e);
+        }
     }
 
     /**
@@ -286,5 +346,31 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         // status == 1 为正常，其余（0 禁用 / 已删除）一律视为不可用
         snapshot.setEnabled(user != null && user.getStatus() != null && user.getStatus() == 1);
         return snapshot;
+    }
+
+    /**
+     * 批量用户简要信息（Day13 决策 5）：一次 IN 查询 + 投影裁列，
+     * 无论调用方传多少个 id 都只有这 1 次往返 —— 循环里逐个查就是把
+     * 调用方的 N+1 搬到这里。空入参卫语句：IN () 是 SQL 语法错误。
+     */
+    @Override
+    public List<UserBriefVO> getBriefs(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return lambdaQuery()
+                .select(SysUser::getId, SysUser::getNickname, SysUser::getAvatar)
+                .in(SysUser::getId, ids)
+                .list().stream()
+                .map(SysUserServiceImpl::toBrief)
+                .toList();
+    }
+
+    private static UserBriefVO toBrief(SysUser user) {
+        UserBriefVO vo = new UserBriefVO();
+        vo.setId(user.getId());
+        vo.setNickname(user.getNickname());
+        vo.setAvatar(user.getAvatar());
+        return vo;
     }
 }

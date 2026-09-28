@@ -201,7 +201,7 @@ async function handleCommand(command: string): Promise<void> {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(250, 250, 248, 0.86);
+  background: rgba(246, 247, 249, 0.86);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--cm-line);
 }
@@ -229,18 +229,27 @@ async function handleCommand(command: string): Promise<void> {
   flex: none;
 }
 
+/* 导航悬停 = 荧光笔扫过（渐显的黄色底纹），与全站 .cm-sweep 同语汇 */
 .hdr__link {
   position: relative;
   font-size: var(--cm-text-meta);
   color: var(--cm-ink-2);
-  padding: var(--cm-space-2) 0;
+  padding: var(--cm-space-2) 1px;
+  background-image: linear-gradient(var(--cm-mark), var(--cm-mark));
+  background-repeat: no-repeat;
+  background-size: 0% 42%;
+  background-position: 0 80%;
+  transition:
+    background-size 0.25s ease,
+    color 0.2s ease;
 }
 
 .hdr__link:hover {
   color: var(--cm-ink);
+  background-size: 100% 42%;
 }
 
-/* 当前页用一条青色下划线标记，而不是加粗变色 —— 与全站的细线语汇一致 */
+/* 当前页用一条荧光笔下划线标记 —— 「你在这里」是标记，不是装饰 */
 .hdr__link.router-link-exact-active {
   color: var(--cm-ink);
   font-weight: var(--cm-weight-medium);
@@ -252,8 +261,8 @@ async function handleCommand(command: string): Promise<void> {
   left: 0;
   right: 0;
   bottom: -19px;
-  height: 2px;
-  background: var(--cm-accent);
+  height: 3px;
+  background: var(--cm-mark);
 }
 
 .hdr__search {

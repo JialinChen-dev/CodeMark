@@ -99,7 +99,9 @@ function goLogin(): void {
       </div>
 
       <div class="auth__pitch">
-        <h1 class="auth__slogan">从第一条笔记<br />开始积累</h1>
+        <h1 class="auth__slogan">
+          从<span class="cm-mark cm-mark-in">第一条笔记</span><br />开始积累
+        </h1>
         <p class="auth__desc">
           这里不看你已经会多少，只看你今天比昨天多懂了什么。
         </p>
@@ -230,6 +232,26 @@ function goLogin(): void {
   max-width: 32ch;
   color: var(--cm-ink-3);
   line-height: var(--cm-leading-body);
+}
+
+/* 入场编排：品牌语先落位，表单紧随其后 —— 全页一次，不做分散特效 */
+.auth__pitch {
+  animation: auth-rise 0.55s 0.05s ease backwards;
+}
+
+.auth__form-wrap {
+  animation: auth-rise 0.55s 0.15s ease backwards;
+}
+
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .auth__panel {

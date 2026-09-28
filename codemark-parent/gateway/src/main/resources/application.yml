@@ -12,7 +12,13 @@ spring:
       globalcors:
         cors-configurations:
           '[/**]':
-            allowedOriginPatterns: "http://localhost:5173"
+            # ⚠️ localhost 与 127.0.0.1 必须都列（Day14 修复）：
+            # 浏览器对同源 POST 也会带 Origin 头，只放行 localhost 的话，
+            # 用 127.0.0.1:5173 打开页面时，GET 因为不带 Origin 能过，
+            # POST/PUT/DELETE 会被 CORS 拦成 **403 且响应体为空** ——
+            # 前端 axios 拿到的是空 body，报错是 "Unexpected end of JSON input"，
+            # 完全看不出是 CORS，也不会有浏览器跨域提示（因为是同源请求）。
+            allowedOriginPatterns: "http://localhost:5173,http://127.0.0.1:5173"
             allowedMethods: "GET,POST,PUT,DELETE,OPTIONS"
             allowedHeaders: "*"
             allowCredentials: true

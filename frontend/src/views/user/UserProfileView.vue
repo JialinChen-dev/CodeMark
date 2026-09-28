@@ -252,7 +252,7 @@ onMounted(() => {
           </RouterLink>
         </PendingPanel>
 
-        <section v-else class="feed" aria-label="内容列表">
+        <section v-else class="feed cm-card-grid" aria-label="内容列表">
           <p class="profile__count cm-meta">
             共 <span class="cm-mono">{{ items.length }}</span> 条
           </p>
@@ -419,6 +419,7 @@ onMounted(() => {
 }
 
 .profile__count {
+  grid-column: 1 / -1;
   padding-bottom: var(--cm-space-2);
   font-size: var(--cm-text-micro);
   color: var(--cm-ink-4);

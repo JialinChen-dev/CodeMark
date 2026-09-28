@@ -107,6 +107,32 @@
             </plugin>
 
             <!--
+              构建机的 JAVA_HOME 可能停在 JDK 8，而项目要求 17。
+              toolchains-plugin 在 validate 阶段从 ~/.m2/toolchains.xml 选出 JDK 17
+              并绑定到本次构建 session，compiler/surefire 都会用它，
+              不必改动全局 JAVA_HOME（其他项目不受影响）。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-toolchains-plugin</artifactId>
+                <version>3.3.0</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>toolchain</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <toolchains>
+                        <jdk>
+                            <version>17</version>
+                        </jdk>
+                    </toolchains>
+                </configuration>
+            </plugin>
+
+            <!--
               Maven 3.6.3 默认的 compiler 是 3.1（2013 年），它对 JDK 17 的支持很差：
               不支持 release 参数、增量编译判断也不可靠。明确升到 3.13.0。
             -->
@@ -116,6 +142,15 @@
                 <version>3.13.0</version>
                 <configuration>
                     <release>${maven.compiler.release}</release>
+                    <!--
+                      把方法参数名写进字节码，Spring 才能反射到 @PathVariable / @RequestParam 的名字。
+                      本项目不是 spring-boot-starter-parent 的子工程，拿不到它默认带的这个开关，
+                      所以省略名字的写法（@PathVariable Long id）运行时直接 500
+                      「Name for argument of type [java.lang.Long] not specified」。
+                      Spring 6.1 又删掉了 LocalVariableTable 的兜底（-g 调试信息不再能救），
+                      于是这个坑从「偶尔出问题」变成「必炸」。
+                    -->
+                    <parameters>true</parameters>
                 </configuration>
             </plugin>
 

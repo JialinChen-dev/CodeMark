@@ -8,43 +8,46 @@
    ============================================================ */
 
 :root {
-  /* ---------- 主色：青绿 ---------- */
-  --el-color-primary: #0d9488;
-  --el-color-primary-light-3: #47b3a9;
-  --el-color-primary-light-5: #79c8c1;
-  --el-color-primary-light-7: #abded9;
-  --el-color-primary-light-8: #c4e8e4;
-  --el-color-primary-light-9: #f0fdfa;
-  --el-color-primary-dark-2: #0a766c;
+  /* ---------- 主色：靛墨 ----------
+     主按钮 = 墨色（开始记录 / 登录这类「主行动」用墨）；
+     荧光黄不进入 Element 主色——它只属于特定的标记场景，
+     由具体组件用 --el-button-* 变量局部覆写（如顶栏发布按钮）。 */
+  --el-color-primary: #1c2340;
+  --el-color-primary-light-3: #4a5170;
+  --el-color-primary-light-5: #7b8199;
+  --el-color-primary-light-7: #adb1c2;
+  --el-color-primary-light-8: #c8cbd6;
+  --el-color-primary-light-9: #f0f1f5;
+  --el-color-primary-dark-2: #0f142e;
 
-  --el-color-success: #059669;
+  --el-color-success: #18b981;
   --el-color-warning: #f59e0b;
   --el-color-danger: #dc2626;
   --el-color-error: #dc2626;
-  --el-color-info: #6b7280;
+  --el-color-info: #6b7292;
 
   /* ---------- 文本 ---------- */
-  --el-text-color-primary: #1c1e21;
-  --el-text-color-regular: #3f444b;
-  --el-text-color-secondary: #6b7280;
-  --el-text-color-placeholder: #9ca3af;
+  --el-text-color-primary: #1c2340;
+  --el-text-color-regular: #454d6e;
+  --el-text-color-secondary: #6b7292;
+  --el-text-color-placeholder: #9ba1b8;
   --el-text-color-disabled: #c0c4cc;
 
   /* ---------- 边框：与设计令牌的细线体系对齐 ---------- */
-  --el-border-color: #e5e7eb;
-  --el-border-color-light: #f0f1ef;
-  --el-border-color-lighter: #f4f5f3;
-  --el-border-color-extra-light: #fafaf8;
-  --el-border-color-hover: #d1d5db;
+  --el-border-color: #e4e7ee;
+  --el-border-color-light: #eceef4;
+  --el-border-color-lighter: #eff1f6;
+  --el-border-color-extra-light: #f6f7f9;
+  --el-border-color-hover: #d2d6e2;
 
   --el-fill-color-blank: #ffffff;
   --el-bg-color: #ffffff;
-  --el-bg-color-page: #fafaf8;
+  --el-bg-color-page: #f6f7f9;
   --el-bg-color-overlay: #ffffff;
 
-  /* ---------- 圆角：贴合「方正、克制」的设计立场 ---------- */
-  --el-border-radius-base: 3px;
-  --el-border-radius-small: 2px;
+  /* ---------- 圆角：与令牌的层级圆角一致 ---------- */
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
   --el-border-radius-round: 999px;
 
   /* ---------- 字体 ---------- */
@@ -53,15 +56,15 @@
   --el-font-size-base: 15px;
 
   /* ---------- 阴影：Element 默认阴影对本设计过重 ---------- */
-  --el-box-shadow-light: 0 2px 8px rgba(28, 30, 33, 0.06);
-  --el-box-shadow: 0 4px 16px rgba(28, 30, 33, 0.1);
-  --el-box-shadow-dark: 0 8px 24px rgba(28, 30, 33, 0.12);
+  --el-box-shadow-light: 0 2px 8px rgba(28, 35, 64, 0.07);
+  --el-box-shadow: 0 4px 16px rgba(28, 35, 64, 0.12);
+  --el-box-shadow-dark: 0 8px 24px rgba(28, 35, 64, 0.14);
 
   /* 主色按钮的文字必须是白色 */
   --el-color-primary-text-color: #ffffff;
 }
 
-/* Element 的输入框在「无边框 + 细线」体系下需要收紧默认高度与内边距，
+/* Element 的输入框在「细线」体系下需要收紧默认高度与内边距，
    避免出现 40px 大圆角输入框这种与全站语汇冲突的元素 */
 .el-input__wrapper,
 .el-textarea__inner {
@@ -83,6 +86,22 @@
 .el-button {
   border-radius: var(--cm-radius);
   font-weight: var(--cm-weight-medium);
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+/* 主按钮（墨色）悬停时轻微抬起 —— 动作感来自位移，不是加浓颜色 */
+.el-button--primary:not(.is-disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(28, 35, 64, 0.22);
+}
+
+.el-button--primary:not(.is-disabled):active {
+  transform: scale(0.98);
 }
 
 /* 表格去掉 Element 默认的斑马纹，改用细线 —— 与全站分隔手段一致 */

@@ -15,6 +15,7 @@ import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.server.ServerWebExchange;
@@ -152,6 +153,99 @@ class AuthGlobalFilterTest {
         filter.filter(exchange, capturingChain()).block();
 
         assertThat(forwarded).hasSize(1);
+    }
+
+    // ==================== 公开路径的「身份可选」（Day14 修复） ====================
+    //
+    // 这一段有独立存在的理由：修复前公开路径直接 chain.filter 放行、一个身份头都不注入，
+    // 于是下游 UserContext 恒为空，requireVisible 里「作者本人 / 管理员」两个分支永远走不到
+    // —— 表现为作者本人看不了自己刚发布的待审核稿。当时 27 个用例全绿，
+    // 因为没有任何一个用例断言过「公开路径转发给下游的请求里有没有身份头」。
+    // 下面 5 个用例就是补上这个盲区。
+
+    @Test
+    @DisplayName("公开路径带有效 token 时必须注入身份：作者才看得了自己的待审核稿")
+    void should_inject_identity_on_public_path_when_token_present() {
+        String token = jwtUtils.generateToken(USER_A, List.of("user"));
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/content/contents/9527", token, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+        ServerHttpRequest forwardedRequest = forwarded.get(0).getRequest();
+        assertThat(forwardedRequest.getHeaders().getFirst(AuthHeaders.X_USER_ID))
+                .isEqualTo(String.valueOf(USER_A));
+        // 公开路径不做查库二次校验，角色只来自 token 声明，必须标 false 供下游判断可信度
+        assertThat(forwardedRequest.getHeaders().getFirst(AuthHeaders.X_ROLES_VERIFIED))
+                .isEqualTo("false");
+        verify(roleVerifier, never()).load(anyLong());
+    }
+
+    @Test
+    @DisplayName("公开路径无 token 时按匿名放行，不给下游任何身份头")
+    void should_not_inject_identity_on_public_path_when_anonymous() {
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/content/contents/9527", null, null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+        assertThat(forwarded.get(0).getRequest().getHeaders().getFirst(AuthHeaders.X_USER_ID)).isNull();
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+    }
+
+    @Test
+    @DisplayName("公开路径匿名请求伪造身份头必须被清掉（放行 ≠ 不设防）")
+    void should_strip_forged_identity_headers_on_anonymous_public_request() {
+        // 大小写变体和 X-Uid 都要列：HttpHeaders 的读是大小写不敏感的，
+        // 但 remove 是精确匹配，只删标准写法会被变体绕过且完全静默
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/content/contents/9527")
+                        .header(AuthHeaders.X_USER_ID, String.valueOf(USER_B))
+                        .header("x-user-id", String.valueOf(USER_B))
+                        .header("X-Uid", String.valueOf(USER_B))
+                        .build());
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+        HttpHeaders headers = forwarded.get(0).getRequest().getHeaders();
+        assertThat(headers.getFirst(AuthHeaders.X_USER_ID)).isNull();
+        assertThat(headers.getFirst("X-Uid")).isNull();
+    }
+
+    @Test
+    @DisplayName("公开路径带损坏 token：按匿名放行，但仍然要清掉伪造头")
+    void should_fall_back_to_anonymous_when_token_invalid_on_public_path() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/content/contents/9527")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-token")
+                        .header(AuthHeaders.X_USER_ID, String.valueOf(USER_B))
+                        .build());
+
+        filter.filter(exchange, capturingChain()).block();
+
+        // 关键：不能因为凭证坏了就拒绝匿名浏览
+        assertThat(forwarded).hasSize(1);
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        // 但也不能因为走了匿名分支就放过伪造头
+        assertThat(forwarded.get(0).getRequest().getHeaders().getFirst(AuthHeaders.X_USER_ID)).isNull();
+    }
+
+    @Test
+    @DisplayName("公开路径带 token 时伪造头被覆写：以 token 解出的身份为准")
+    void should_override_forged_identity_with_token_identity_on_public_path() {
+        String token = jwtUtils.generateToken(USER_A, List.of("user"));
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/content/contents/9527")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(AuthHeaders.X_USER_ID, String.valueOf(USER_B))
+                        .build());
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded).hasSize(1);
+        assertThat(forwarded.get(0).getRequest().getHeaders().getFirst(AuthHeaders.X_USER_ID))
+                .isEqualTo(String.valueOf(USER_A));
     }
 
     // ==================== ② 取：Bearer 剥离 ====================

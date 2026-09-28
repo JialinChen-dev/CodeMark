@@ -179,7 +179,7 @@ watch(
           detail="换个说法试试，或者少写几个字——比如只搜「缓存」而不是整句话。"
         />
 
-        <section v-else class="feed" aria-label="搜索结果">
+        <section v-else class="feed cm-card-grid" aria-label="搜索结果">
           <ContentCard v-for="item in results" :key="item.id" :content="item" />
 
           <div class="feed__more">
@@ -262,7 +262,8 @@ watch(
 }
 
 .feed__more {
-  padding: var(--cm-space-6) 0 var(--cm-space-2);
+  grid-column: 1 / -1;
+  padding: var(--cm-space-5) 0 var(--cm-space-2);
   text-align: center;
 }
 
