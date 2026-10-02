@@ -1,5 +1,9 @@
 server:
   port: 8082
+  tomcat:
+    # 上传被拒后 Tomcat 会尝试把剩余请求体「吞掉」，默认上限 2MB，超限直接掐断连接 ——
+    # 客户端看到的是连接被重置，而不是 2007 的 JSON。放开它，最外层还有 Nginx 挡大小。
+    max-swallow-size: -1
 
 spring:
   application:
@@ -17,6 +21,12 @@ spring:
     nacos:
       discovery:
         server-addr: localhost:8848
+  servlet:
+    # 三层大小防线的中间层（Nginx client_max_body_size ≥ 这里 ≥ 业务上限 5MB）：
+    # 配得比业务上限低，超限请求就进不了 Controller，返回 500 而不是契约规定的 2007。
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
 
 # MyBatis-Plus 配置
 mybatis-plus:
@@ -38,3 +48,11 @@ feign:
       user-service:
         connect-timeout: 1000
         read-timeout: 2000
+
+# 上传文件落盘根目录（不写死在代码里：换机器 / 换环境 / 换挂载盘都不用重新打包）。
+# ⚠️ 必须与 Nginx 的 `location /media/ { alias <这个目录>; }` 是同一个目录（Day17 已配：D:/codemark-media），
+# 否则上传成功但 /media/... 取不到文件 —— 写文件和读文件是两套配置，最容易在这里对不上。
+# 生产按部署改（如 /data/codemark/media），改一处要同时改 Nginx。
+codemark:
+  upload:
+    root: D:/codemark-media
