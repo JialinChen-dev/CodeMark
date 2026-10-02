@@ -8,10 +8,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.stream.Collectors;
@@ -43,6 +45,23 @@ public class GlobalExceptionHandler {
             log.warn("业务异常：code={}, msg={}", code, e.getMessage());
         }
         return ResponseEntity.status(status).body(Result.fail(code, e.getMessage()));
+    }
+
+    /**
+     * 上传体积超过容器的 multipart 上限（{@code spring.servlet.multipart.max-file-size}）。
+     *
+     * <p>契约 api.md 2.9.1 规定超大小返回 {@code 2007}。不认领这个异常，超限请求会掉进
+     * 兜底 handler 变成 500 —— 于是「用户选了张 30 MB 的图」和「磁盘满了」在监控里
+     * 长得一模一样，而前者是调用方的正常输入，根本不该报警。</p>
+     *
+     * <p>业务侧还有一层按 type 分级的校验（cover/avatar 5 MB），那是正常路径；
+     * 这条只是防洪闸，兜住「大到连 Controller 都没进去」的那部分。</p>
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Result<?>> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException e) {
+        log.warn("上传文件超出容器上限：{}", e.getMessage());
+        return ResponseEntity.status(ErrorCode.FILE_TOO_LARGE.getHttpStatus())
+                .body(Result.fail(ErrorCode.FILE_TOO_LARGE.getCode(), ErrorCode.FILE_TOO_LARGE.getMessage()));
     }
 
     /**
@@ -106,13 +125,20 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * {@code @RequestParam} 必填参数缺失。
+     * 必填参数 / 必填表单分段缺失。
+     *
+     * <p>两个异常一起认领：{@code MissingServletRequestParameterException} 是查询参数
+     * （{@code ?type=}），{@code MissingServletRequestPartException} 是 multipart 分段
+     * （上传少传了 {@code file}）。后者不认领时会掉进兜底变 500 ——
+     * 「前端少传一个字段」这种最普通的调用方错误，会和系统故障混在一起。</p>
      */
-    @ExceptionHandler(MissingServletRequestParameterException.class)
-    public ResponseEntity<Result<?>> handleMissingServletRequestParameterException(
-            MissingServletRequestParameterException e) {
+    @ExceptionHandler({MissingServletRequestParameterException.class, MissingServletRequestPartException.class})
+    public ResponseEntity<Result<?>> handleMissingParameter(Exception e) {
+        String name = e instanceof MissingServletRequestParameterException param
+                ? param.getParameterName()
+                : ((MissingServletRequestPartException) e).getRequestPartName();
         // 注意：slf4j 用 {} 占位，直接把变量名当第二个参数传进去会被丢弃
-        String msg = "缺少必要参数：" + e.getParameterName();
+        String msg = "缺少必要参数：" + name;
         log.warn(msg);
         return ResponseEntity.badRequest().body(Result.fail(400, msg));
     }
