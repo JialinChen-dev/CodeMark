@@ -76,7 +76,11 @@
   X-User-Id: <userId>
   ```
   下游服务通过 `ThreadLocal` 用户上下文读取，**不要**读 `Authorization`
-- 白名单（无需 token）：`/api/user/register`、`/api/user/login`、`/api/user/refresh`、`/api/content/contents`(GET)、`/api/content/contents/*`(GET)、`/api/content/tags`(GET)、`/api/interaction/comments`(GET)、`/api/interaction/danmaku`(GET)、`/api/user/users/*`(GET)
+- 白名单（无需 token）：`/api/user/register`、`/api/user/login`、`/api/user/refresh`、`/api/content/contents`(GET)、`/api/content/contents/*`(GET)、`/api/content/tags`(GET)、`/api/interaction/comments`(GET)、`/api/interaction/danmaku`(GET)、`/api/user/users/*`(GET)、`/api/user/contents`(GET)
+
+  > ⚠️ `/api/user/contents` 是**路径公开、登录由业务判定**：契约 1.9 里「看别人」不要求登录，
+  > 「看自己」要求登录 —— 同一路径两种登录要求，网关白名单是路径级的表达不了，
+  > 所以整条路径放行，未登录时由后端抛 `401`。它不是「忘了加鉴权」。
 - token 失效统一返回 `401`，前端拦截器负责跳登录并清除本地凭证
 
 ### 0.5 错误码表
@@ -354,7 +358,7 @@ PUT /api/user/password
 
 ---
 
-### 1.9 我的内容列表 `[待实现] [前端已就绪]`
+### 1.9 我的内容列表 `[已实现] [前端已就绪]`
 
 ```
 GET /api/user/contents?page=1&size=10&status=1&userId=
@@ -391,6 +395,21 @@ GET /api/user/contents?page=1&size=10&status=1&userId=
 > `?userId=别人&status=0` 的断言，返回里不出现 `status=0` 才算通过。
 
 > **跨服务说明**：该接口语义属内容域，但挂在 `/api/user/**` 是为了走 user-service 并携带身份。实现上可由网关改写到 content-service，或 user-service 用 Feign 调 content-service。**建议前者**——避免 user-service 依赖内容库。
+
+> **已按「前者」实现**：网关新增一条优先级更高的路由把 `/api/user/contents` 打到
+> content-service（**用显式 `order: -1`，不靠配置块在文件里的先后顺序**，
+> 否则 `/api/user/**` 兜底路由会先吃掉它，表现为 404 且无任何报错）。
+> 身份仍由网关注入 `X-User-Id`，content-service 走既有的「公开路径身份可选」链路读取，
+> 所以「看自己要登录 / 看别人不要」在内容服务里同样成立。
+
+> **参数错误约定**（契约原本没写，实现时定死，与 0.6 的分页口径不冲突）：
+>
+> | 入参 | 非法时的行为 | 为什么 |
+> | --- | --- | --- |
+> | `userId` 非数字 | **400** | 它是<b>主体参数</b>：当未传会静默变成「看我自己的内容」，匿名时还会变成 401 |
+> | `status` 不在 `0/1/2` | **400** | 它是封闭枚举不是开放字典；且看别人时「忽略」只针对合法值 —— 越界值静默忽略会让它看起来像「筛了但没结果」，实际拿到的是已发布 |
+> | 不传 `userId` 且未登录 | **401** | 没有「我的内容」可言；不返回空列表，避免把「没权限」伪装成「没数据」 |
+> | `page` / `size` 非法 | 当未传 | 沿用 0.6 的既定口径 |
 
 ---
 
