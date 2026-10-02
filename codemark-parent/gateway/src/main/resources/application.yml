@@ -23,6 +23,15 @@ spring:
             allowedHeaders: "*"
             allowCredentials: true
       routes:
+        # 契约 1.9：路径属用户域(/api/user/**)但语义属内容域，由 content-service 承载。
+        # 必须排在 user-service 兜底路由之前，否则 /api/user/** 会先匹配掉它；
+        # 用显式 order 而不是「放在第一行」，避免有人挪动配置块时静默失效
+        # （GatewayRouteOrderTest 钉住这一点）。
+        - id: user-contents
+          uri: lb://content-service
+          predicates:
+            - Path=/api/user/contents
+          order: -1
         - id: user-service
           uri: lb://user-service
           predicates:
