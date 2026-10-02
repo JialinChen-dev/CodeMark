@@ -230,20 +230,27 @@ POST /api/user/login
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `token` | string | JWT，前端放入 `Authorization: Bearer` |
-| `userid` | string | 用户 ID（**字符串**，见 0.7-2）。⚠️ 注意字段名是 `userid` 全小写，非 `userId` |
+| `userId` | string | 用户 ID（**字符串**，见 0.7-2） |
+| `username` | string | 用户名 |
 | `nickname` | string | 昵称，前端可直接用于顶栏展示 |
+| `avatar` | string \| null | 头像 URL |
+| `roles` | string[] | 角色列表（`user` / `admin`），仅作提示值，管理接口由网关查库复核 |
+| `expiresIn` | number | token 有效期（秒） |
 
 ```jsonc
 {
   "code": 200,
   "msg": "success",
-  "data": { "token": "eyJhbGci...", "userid": "1859234567890123456", "nickname": "阿林" }
+  "data": { "token": "eyJhbGci...", "userId": "1859234567890123456", "username": "seed_000001", "nickname": "阿林", "avatar": null, "roles": ["user"], "expiresIn": 7200 }
 }
 ```
 
 **错误**：`1003` 用户名或密码错误 ｜ `1004` 账号已被禁用
 
-> **契约瑕疵（建议二期修正）**：`userid` 与其他接口的 `userId` 命名不一致，且响应缺少 `avatar`/`role`。建议二期改为 `userId` + `avatar` + `role`，届时前端同步调整。MVP 阶段前端以本文档为准，封装层做字段映射，组件层不感知。
+> **已修正（原"契约瑕疵"）**：响应曾是 `userid` 全小写且缺 `avatar`/`role`，与后端 `LoginVO` 漂移 ——
+> 前端按契约读 `raw.userid` 得到 `undefined`，登录后立刻点头像进个人主页会变成
+> `/user/undefined` →「这个用户不存在」；刷新页面后从 `/me` 补齐才恢复（时好时坏的根源）。
+> 现统一为 `userId` 并补齐字段，前端映射层保留但直接透传。
 
 ---
 
@@ -1346,7 +1353,7 @@ export interface SetUserStatusRequest {
 | **P1** | 内容列表 + 标签列表 + 上传 | 2.2、2.8、2.9 | — | 已就绪 |
 | **P1** | 内容详情（**需 Feign 调 interaction 取 `liked`，注意降级**） | 2.3 | — | 已就绪 |
 | **P1** | 发布内容（含事务、标签关联；**上传大小/类型必须双端校验**） | 2.5 | 上传 | 已就绪 |
-| **P1** | 用户公开信息 + 内容列表（**含 `userId` 越权规则**） | 1.6、1.9 | — | 已就绪 |
+| **P1** | 用户公开信息 + 内容列表（**含 `userId` 越权规则**） | 1.6、1.9 | — | 已就绪 ✅ **已完成** |
 | **P1** | 搜索内容（**空 keyword 返回 400**） | 2.10 | — | 已就绪 |
 | **P2** | 点赞（含 Redisson 锁、幂等、`GREATEST(count-1,0)` 防负数） | 3.1、3.2 | — | 已就绪 |
 | **P2** | 评论列表 + 发表 + 删除 | 3.3–3.5 | — | 已就绪 |
@@ -1374,7 +1381,7 @@ export interface SetUserStatusRequest {
 
 | 项 | MVP 决策 | 二期方向 | 影响面 |
 | --- | --- | --- | --- |
-| `LoginResponse.userid` 命名 | 沿用后端现状，前端封装层映射 | 改为 `userId` 并补 `avatar`/`role` | 仅 `src/api/user.ts` + store |
+| `LoginResponse` 命名 | ~~沿用后端 `userid` 现状~~ **已统一为 `userId` 并补 `avatar`/`roles`**（后端 `LoginVO` 实际如此，前端曾按旧契约读到 undefined） | 已提前落地，无需二期 | 仅 `src/api/user.ts` + store |
 | token 存储 | `sessionStorage`（单标签页会话） | access token 内存 + refresh token httpOnly Cookie | store 与拦截器 |
 | `jwt.expire` = 7200 秒 | 建议降到 **900 秒** | 引入 refresh 机制 | 后端配置 |
 | `jwt.secret` 硬编码 | ⚠️ **安全缺陷，建议尽快改环境变量** | — | 后端配置 |
