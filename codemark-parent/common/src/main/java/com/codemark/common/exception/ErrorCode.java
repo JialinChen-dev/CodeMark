@@ -44,6 +44,11 @@ public enum ErrorCode {
     FILE_TYPE_UNSUPPORTED(2006, "文件类型不支持", HttpStatus.BAD_REQUEST),
     FILE_TOO_LARGE(2007, "文件超出大小限制", HttpStatus.BAD_REQUEST),
     TAG_NOT_FOUND(2008, "标签不存在", HttpStatus.NOT_FOUND),
+    // 2.9.2 分片上传。2009 用 404 而非 403：跨用户访问别人的 uploadId 时，
+    // 返回 403 等于告诉对方「这个 uploadId 确实存在」，是信息泄露。
+    UPLOAD_TASK_NOT_FOUND(2009, "上传任务不存在或已过期", HttpStatus.NOT_FOUND),
+    CHUNK_INCOMPLETE(2010, "分片不完整", HttpStatus.BAD_REQUEST),
+    UPLOAD_STATE_NOT_ALLOWED(2011, "上传任务状态不允许该操作", HttpStatus.CONFLICT),
 
     // ---------- 3xxx 互动域 ----------
     LIKE_DUPLICATED(3001, "重复点赞", HttpStatus.CONFLICT),
