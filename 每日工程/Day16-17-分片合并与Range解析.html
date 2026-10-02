@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Day16-17 · 分片合并的顺序与完整性 + Range 请求头解析 · 走读（讲 / 找 / 预测）</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --ink:#1f2328; --ink2:#4a5259; --ink3:#7b848c;
+    --line:#e3e6ea;
+    --blue:#2563eb; --blue-bg:#eff4ff;
+    --red:#c0392b; --red-bg:#fdeded;
+    --amber:#b45309; --amber-bg:#fff6e6;
+    --green:#1a7f45; --green-bg:#e9f7ef;
+    --purple:#6d28d9; --purple-bg:#f3edff;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.75;}
+  .wrap{max-width:1040px;margin:0 auto;padding:28px 20px 90px;}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+  .sub{color:var(--ink3);font-size:13px;margin-bottom:22px}
+  h2{font-size:19px;margin:38px 0 12px;padding-left:11px;border-left:4px solid var(--blue);}
+  h3{font-size:15.5px;margin:22px 0 8px}
+  h4{font-size:14px;margin:16px 0 6px;color:var(--ink2)}
+  p{margin:8px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px;background:var(--card)}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f4f7;font-weight:600;font-size:12.5px;color:var(--ink2)}
+  td code,p code,li code{background:#f0f2f5;padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:12.5px}
+  .danger{background:var(--red-bg)} .warn{background:var(--amber-bg)} .ok{background:var(--green-bg)}
+
+  .cb{background:#1e2430;border-radius:10px;padding:14px 16px;margin:12px 0;overflow-x:auto}
+  .cbhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .cbhead .t{color:#9fb0c4;font-size:12px;font-family:var(--mono)}
+  .btn{background:#2b3545;color:#c7d3e3;border:1px solid #3d4a5e;border-radius:6px;
+    padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit}
+  .btn:hover{background:#364154}
+  .cl{display:flex;font-family:var(--mono);font-size:12.8px;line-height:1.65;color:#d8e0ea;white-space:pre;position:relative}
+  .ln{display:inline-block;width:30px;flex:0 0 30px;color:#5a6b80;user-select:none;text-align:right;padding-right:12px}
+  .src{flex:1}
+  .cl.hot{cursor:pointer;border-radius:4px}
+  .cl.hot:hover{background:#2a3444}
+  .cl.hot::after{content:"?";position:absolute;right:2px;top:0;color:#f0b429;font-size:11px;font-weight:700}
+  .cl.hot.open{background:#333f52}
+  .cl.hot.open::after{content:"✓";color:#5ec98a}
+  .cn{display:none;margin:2px 0 6px 42px;background:#f4f7fb;border-left:3px solid var(--blue);
+    border-radius:0 6px 6px 0;padding:8px 12px;font-size:13px;color:var(--ink);white-space:normal;font-family:inherit}
+  .cn.show{display:block}
+  .cn .k{font-weight:700;color:var(--blue);font-size:12px}
+  .cn .r{font-weight:700;color:var(--red);font-size:12px}
+  .kw{color:#c792ea}.st{color:#c3e88d}.cm{color:#62738c;font-style:italic}.nm{color:#f78c6c}
+
+  details{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin:10px 0}
+  details[open]{border-color:#c9d4e4}
+  summary{cursor:pointer;font-weight:600;font-size:14px}
+  summary:hover{color:var(--blue)}
+  details .body{margin-top:10px;font-size:13.5px;border-top:1px dashed var(--line);padding-top:10px}
+  .q{background:var(--purple-bg);border:1px solid #ddd0f7;border-radius:9px;padding:12px 15px;margin:12px 0}
+  .q .qt{font-weight:700;color:var(--purple);font-size:14px;margin-bottom:4px}
+  .flow{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px 16px;
+    font-family:var(--mono);font-size:12.5px;line-height:2;color:var(--ink2);overflow-x:auto}
+  .pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:600;margin-right:5px}
+  .p-red{background:var(--red-bg);color:var(--red)}
+  .p-blue{background:var(--blue-bg);color:var(--blue)}
+  .p-amber{background:var(--amber-bg);color:var(--amber)}
+  .p-green{background:var(--green-bg);color:var(--green)}
+  .tip{background:var(--amber-bg);border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  .crit{background:var(--red-bg);border-left:3px solid var(--red);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  ul,ol{margin:8px 0;padding-left:22px} li{margin:4px 0}
+  .toc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:13px}
+  .toc a{color:var(--blue);text-decoration:none;margin-right:14px;display:inline-block;line-height:2}
+  .toc a:hover{text-decoration:underline}
+  .mini{font-size:12.5px;color:var(--ink3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Day16-17 · 分片合并的顺序与完整性 ＋ Range 请求头解析</h1>
+<div class="sub">码刻 CodeMark ｜ 教学方式：<b>讲 → 找 → 预测</b>（＋变异题）｜ 2026-09-28 ｜ 今天两个 L1</div>
+
+<div class="toc">
+  <a href="#s0">0 进度对账</a><a href="#s1">1 业务场景定位</a><a href="#s2">2 数据流</a>
+  <a href="#s3">3 讲</a><a href="#s4">4 找</a><a href="#s5">5 预测</a>
+  <a href="#s6">6 变异题</a><a href="#s7">7 异常与兜底</a><a href="#s8">8 话术/考点</a><a href="#s9">9 完成度</a>
+</div>
+
+<!-- 0 · 进度对账 -->
+<h2 id="s0">0 · 进度对账 & 今日三层</h2>
+<div class="card">
+<table>
+<tr><th>前置依赖</th><th>状态</th><th>风险</th></tr>
+<tr><td>Day15 上传校验链（大小/魔数/UUID/路径）</td><td class="ok">✅ 已完成</td><td>今天的 <code>safeId()</code> 是那条防线的延续</td></tr>
+<tr><td><code>api.md</code> 2.9 上传契约</td><td class="ok">✅ <b>已按分片重写（本次改动）</b></td><td>新增 <b>2.9.2 分片上传</b> + ADR-016 + 错误码 2009/2010/2011；<b>2.9.1 单片仅保留 cover/avatar</b></td></tr>
+<tr><td>Nginx 静态代理（Day17 动手项）</td><td class="ok">✅ <b>已装好并实测</b></td><td><b>旁路接入</b>：只代理 <code>/media/</code>（监听 8088），<b>不反代 /api、不抢 80、前端默认不指向它</b> → <b>配错也不影响阶段验收</b>；实测 200×1 / 206×3 / 416×3，<b>唯一对不上的是 start&gt;end（我 200 / Nginx 416）</b>（见块 5）</td></tr>
+<tr><td><code>video_meta</code> 表 / VideoMeta 实体</td><td class="ok">✅ 已存在</td><td>合并成功后要落库，事务边界见第 2 节</td></tr>
+</table>
+</div>
+
+<div class="crit">
+<b>✅ 决策已拍板（用户裁定，本次生效）：视频上传改为分片上传，<code>api.md</code> 以本页契约为准。</b><br><br>
+原来《每日计划》Day16 的 L1 是「分片合并」，而 <code>api.md</code> 2.9 定的是单片上传 —— 这个冲突<b>已经消除</b>：<br>
+<b>2.9 已重写为两节</b> —— <code>2.9.1 单片</code>（仅 <code>cover</code>/<code>avatar</code>，5MB）＋ <code>2.9.2 分片</code>（<code>video</code>，三端点 init/chunk/merge），
+并写入 <b>ADR-016</b> 说明为什么图片不分片。<br><br>
+<b>因此今天的定位变了：分片不再是"独立分支里的练习"，它就是主链路要落地的实现。</b><br>
+下面代码标「<span class="pill p-amber">参考实现</span>」是因为<b>后端代码还没写</b>（L2 待动手），但<b>契约已经定了</b>——
+写完必须逐条对齐第 2.5 节的契约对照表，尤其是<b>错误码</b>和<b>响应字段</b>。
+</div>
+
+<div class="card">
+<h4>今日三层</h4>
+<table>
+<tr><th>层</th><th>内容</th><th>它在防什么</th></tr>
+<tr><td><b>L1-①</b></td><td>分片合并的<b>顺序</b>与<b>完整性</b>（Day16）</td><td>静默生成坏视频 —— 接口返回 200，用户点开发现播一半就黑屏</td></tr>
+<tr><td><b>L1-②</b></td><td><code>Range</code> 请求头解析（Day17）</td><td>拖动进度条全靠它，解析错一格就是视频播一半卡死</td></tr>
+<tr><td>L2</td><td><b>照 2.9.2 契约</b>实现 init/chunk/merge 三接口、video_meta 落库、大小限制配置</td><td>（AI 写，你按红灯 review）<b>尚未动手</b>；契约约束见第 2.5 节</td></tr>
+<tr><td>L3</td><td>前端切片上传组件、Video.js 播放器、Nginx 配置</td><td>AI 全包，不进叙事；<b>但前端 mock 必须同步，否则 e2e 发布流程会红</b>（见文末红灯）</td></tr>
+</table>
+</div>
+
+<div class="tip">
+  <b>玩法：</b><b>讲</b> → 先自己说「这行在防什么 / 去掉会出什么事」，再点开对答案；说不下去的那行就是缺口。<br>
+  <b>找</b> → 第 4 节是<b>被我改动过</b>的代码，先自己找雷。<b>预测</b> → 第 5 节<b>先说答案</b>再点开。<br>
+  <span class="pill p-red">注意</span>凡标「错误示范 ↓」的都是<b>错的世界</b>，别把它记成正解。
+</div>
+
+<!-- 1 · 业务场景定位 -->
+<h2 id="s1">1 · 业务场景定位</h2>
+
+<h3>1.1 它在整个系统里处于哪一段？</h3>
+<div class="flow">创作者投稿 → [上传文件] → 拿到 URL → 发布内容(type=2 视频) → 列表/详情 → <b>用户播放 → [下载/拖动] ← Range</b>
+                                                                                          ↑
+                                                                        今天学的是这两段：左＝上传，右＝播放</div>
+<p><b>上游</b>：创作者浏览器（<code>File.slice()</code> 切片）｜ <b>下游</b>：<code>video_meta</code> 表 + 内容发布接口 + Nginx 静态目录。</p>
+<p><b>不做会怎样？</b></p>
+<ul>
+<li><b>不做分片</b>：100MB 视频在弱网下传到 99% 断流 → <b>从头重传</b>；且一个 100MB 请求长时间占着 Tomcat 线程，并发 10 个就把线程池打满（Day15 学过的崩溃项）。</li>
+<li><b>不做 Range</b>：用户每次拖动进度条都要<b>重新下载整个文件</b>；更糟的是某些 mp4（<code>moov</code> atom 在文件尾）播放器<b>根本起不来</b>。</li>
+</ul>
+
+<h3>1.2 大文件上传：主流方案对比</h3>
+<table>
+<tr><th>方案</th><th>怎么做</th><th>优点</th><th>缺点</th><th>适用</th></tr>
+<tr><td><b>A. 单片上传</b><br><span class="pill p-blue">cover/avatar 仍在用</span></td><td>一次 POST 整个文件</td><td>代码最少、无状态、无临时文件</td><td>失败即全量重传；占用连接时间长；有硬大小上限</td><td>小文件（≤5MB）。<b>5MB 的图片分片是纯负担</b></td></tr>
+<tr><td><b>B. 分片 + 合并</b><br><span class="pill p-green">video 已拍板采用</span></td><td>前端切片并发传，服务端存临时目录，到齐后按顺序合并</td><td>断点续传（只重传失败那片）、并发提速、可做大文件</td><td>服务端有状态、临时目录要清理、合并有磁盘与 CPU 开销、<b>完整性校验写错 = 静默坏数据</b></td><td>100MB–2GB、自建存储</td></tr>
+<tr><td><b>C. 分片 + 秒传</b></td><td>B 的基础上，先发整体 MD5 查重，命中直接返回已有 URL</td><td>重复文件零流量秒传</td><td>前端算 MD5 本身耗时；MD5 碰撞（理论）；需要一张 file 指纹表</td><td>UGC 平台（网盘、B 站）</td></tr>
+<tr><td><b>D. 直传对象存储</b><br><span class="pill p-amber">演进方向</span></td><td>后端发一次性签名，前端直传 OSS/COS，后端只落 URL</td><td><b>文件不经过应用服务器</b>——不占带宽、不占线程、不占磁盘；OSS 原生支持分片</td><td>依赖云厂商、签名 URL 要防泄露、回调要幂等</td><td>上云后的正解</td></tr>
+</table>
+<div class="tip"><b>已经切换到 B，但 A 并没有被淘汰 —— 这是本决策最关键的一点：</b><br>
+<b>分片不是"更好的上传方式"，是"大文件才需要的上传方式"。</b>5MB 的图片走分片，要多两次 RTT、
+多一套临时目录、多一次合并 IO，换来的是零收益。所以契约里 <code>cover</code>/<code>avatar</code> 仍走 2.9.1 单片，
+<b>只有 <code>video</code> 走分片</b>。<br>
+<b>面试最怕的回答：</b>"我们上传做了分片" → 追问"图片也分片吗？" → 答"是"就露馅了。
+正确说法：<b>按类型分路由，超过某个量级才分片，阈值是明确写出来的</b>。<br>
+<b>再往后：</b>上云后直接从 A/B 跳 D（直传对象存储），后端不落盘、不占线程 —— <b>分片其实是过渡态</b>，
+但它把「完整性校验」这块肌肉练出来了（Day21 点赞幂等、Day23 通知幂等、Day32 消费幂等全是同一块肌肉）。</div>
+
+<h3>1.3 HTTP Range：主流方案对比</h3>
+<table>
+<tr><th>方案</th><th>怎么做</th><th>优点</th><th>缺点</th></tr>
+<tr><td><b>A. Nginx 原生</b><br><span class="pill p-blue">本项目落地方案（今天装）</span></td><td><code>location /media/</code> 直接代理静态目录，Nginx 自动处理 Range</td><td>零代码；<code>sendfile</code> 零拷贝（内核直发，不进用户态）；不占 Tomcat 线程</td><td>只能代理本地文件；想做鉴权/防盗链要上 <code>secure_link</code> 或 <code>auth_request</code></td></tr>
+<tr><td><b>B. 后端自己解析</b><br><span class="pill p-green">今天的 L1（练）</span></td><td>Controller 读 <code>Range</code> 头，<code>FileChannel.transferTo(pos, count, ch)</code></td><td>能做鉴权、能接 CDN 回源、能统计</td><td>走 JVM 堆外 + 用户态拷贝，并发高时内存/CPU 都吃紧；<b>边界一堆，写错就是播放器卡死</b></td></tr>
+<tr><td>C. 签名 URL + CDN</td><td>临时签名 URL，边缘节点回源</td><td>防盗链 + 就近加速</td><td>签名过期与播放器重试打架</td></tr>
+</table>
+<div class="tip"><b>为什么落地选 A、今天却要练 B：</b>生产上不该自己写（重复造轮子 + Nginx 有 sendfile 零拷贝，你手写的 JVM 版本永远打不过）。
+但 B 必须会 —— ① 面试手撕高频 ② <b>边界全在 B 里</b>（闭区间导致长度是 <code>e-s+1</code> 而不是 <code>e-s</code>；suffix 形态；416 的响应头），不懂就没法判断 Nginx 返回得对不对。<b>同 Day13 游标：练归练，落地归落地。</b></div>
+
+<!-- 2 · 数据流 -->
+<h2 id="s2">2 · 数据流 / 控制流</h2>
+<div class="flow">浏览器 File.slice()
+  │
+  ├─① POST /api/content/upload/chunk/init  {fileName, totalChunks, totalSize}
+  │      └─> 网关 JWT → Controller → 校验数量/总大小 → 生成 <b>uploadId(UUID)</b> → mkdir /chunks/{uploadId}
+  │          返回 uploadId          <span class="mini">（fileName 只用于展示，绝不拼进路径）</span>
+  │
+  ├─② POST /api/content/upload/chunk  （循环 N 次，可并发 3~5）
+  │      {uploadId, chunkIndex, file}
+  │      └─> safeId(uploadId) 校验 → 目录存在? → 序号合法? → 写 /chunks/{uploadId}/{index}.part
+  │
+  ├─③ POST /api/content/upload/chunk/merge  {uploadId, totalChunks, totalSize}
+  │      └─> 列目录 → <b>文件名解析成 int</b> → 排序
+  │          → 数量校验 → <b>序号连续校验 {0..n-1}</b>
+  │          → 流式合并 + 累计字节 → 大小校验
+  │          → 不符：删半成品 + 抛错   │   符合：删分片目录(quietly)
+  │          → 落 video_meta → 返回相对 URL
+  │
+  └─④ 前端拿 url 填 content.videoUrl → POST /api/content/contents 发布（type=2）
+
+─────────────── 播放侧（Day17）───────────────
+浏览器 &lt;video&gt; → GET /media/video/2026/09/xxx.mp4
+  第一次：无 Range → Nginx 200 + <b>Accept-Ranges: bytes</b> + sendfile 全量
+  拖动/续传：Range: bytes=s-e → Nginx 206 + <b>Content-Range: bytes s-e/total</b> + Content-Length</div>
+
+<table>
+<tr><th>#</th><th>步骤</th><th>输入</th><th>处理</th><th>输出 / 失败路径</th></tr>
+<tr><td>1</td><td>init</td><td>totalChunks、totalSize</td><td>上限校验 + 生成 UUID + 建目录</td><td>uploadId ／ 失败：400 / 2007（<b>无副作用</b>）</td></tr>
+<tr><td>2</td><td>uploadChunk ×N</td><td>uploadId、chunkIndex、二进制</td><td>safeId → 目录存在 → 序号合法 → 写 <code>{index}.part</code></td><td>200 ／ 失败：<code>2009</code>（任务不存在/过期/非本人）/ <code>400</code>（序号非法）/ <code>2011</code>（已合并后仍传片）；<b>单片失败只重传该片</b></td></tr>
+<tr><td>3</td><td>merge</td><td><b>只传 uploadId</b>（totalChunks / fileSize 由服务端从任务记录读，不信客户端）</td><td>加载任务 → 幂等判断 → 解析序号 → 排序 → 双校验 → 流式合并 → 校验总字节 → 落状态</td><td><code>{url, fileName, size}</code> ／ 失败：<code>2010</code> + <b>删半成品回滚</b>；<b>重复 merge 返回首次结果</b></td></tr>
+<tr><td>4</td><td>落 video_meta</td><td>url、duration、fileSize</td><td>INSERT（与 content 同事务）</td><td>库失败 → <b>已落盘的文件要补偿删除</b>（磁盘写不可回滚）</td></tr>
+<tr><td>5</td><td>播放 / 拖动</td><td>GET + 可选 Range</td><td>Nginx 解析 Range（或后端 parse）</td><td>200 / 206 / <b>416</b></td></tr>
+</table>
+<div class="crit"><b>关键决策点（背下来）：</b>
+<b>在哪判断</b> → init 判数量与总大小（最早、最便宜）；merge 判序号集合与总字节（最后一道，唯一可信）。<br>
+<b>在哪放行</b> → 只校验数量就放行 = 放行了一半的坏数据（见预测 2）。<br>
+<b>在哪拒绝</b> → <code>safeId()</code> 拒绝一切非 UUID 的 uploadId；<code>s >= fileSize</code> 拒绝成 416。<br>
+<b>在哪回滚</b> → 大小不符时 <code>deleteIfExists(target)</code>；<b>删分片目录失败不回滚</b>（那是可容忍失败）。<br>
+<b>事务边界</b> → 磁盘写不在事务里。先落盘成功 → 再落库 → 库失败要补偿删文件（同 Day12 的取舍：外部副作用无法回滚，只能补偿）。
+</div>
+
+<h3>2.5 契约对照表（<code>api.md</code> 2.9.2 —— 实现必须逐条对齐）</h3>
+<table>
+<tr><th>契约条款</th><th>实现要点</th><th>不对齐的后果</th></tr>
+<tr><td>三端点 <code>/upload/chunk/init</code> · <code>/chunk</code> · <code>/chunk/merge</code></td><td>类级不要挂短前缀；网关 <code>Path=/api/content/**</code> 能路由但服务内无映射 = 404（Day11 踩过）</td><td>前端拿不到 uploadId，整条链路起不来</td></tr>
+<tr><td><code>uploadId</code> 必须 32 位小写 hex</td><td>正则白名单 <code>^[0-9a-f]{32}$</code>，<b>不查库直接拒</b></td><td>路径穿越；且<b>测试不会变红</b></td></tr>
+<tr><td>任务归属当前登录用户，跨用户 → <code>2009</code></td><td>用 <code>UserContextHolder</code> 的 userId 绑定任务</td><td>用 403 会泄露"该 uploadId 存在"</td></tr>
+<tr><td>init 响应 <code>needUpload</code> / <code>uploadedIndexes</code> / <code>url</code> / <code>expireAt</code></td><td>二期才用得上 md5，但<b>字段现在就要返回</b>（可给空数组/true）</td><td>将来接秒传要改契约，前端跟着改</td></tr>
+<tr><td>chunk 响应 <code>received</code></td><td>返回服务端已收到片数</td><td>前端进度条只能本地算，断点续传后进度错乱</td></tr>
+<tr><td><b>merge 幂等</b></td><td>重复 merge 返回首次结果，不报错不重生成</td><td>用户狂点提交 → 磁盘上一堆重复文件</td></tr>
+<tr><td>错误码 <code>2009</code>(404) / <code>2010</code>(400) / <code>2011</code>(409)</td><td><b>注意 2008 已被"标签不存在"占用</b>，不要蹭</td><td>前端按码分支处理，串码会出现"标签不存在"提示</td></tr>
+<tr><td>总大小 ≤2GB、单片 ≤10MB、片数 ≤2000</td><td>配置项化，三处都要校验（init 查总量、chunk 查单片）</td><td>只查单片 → 声明 10 万片 ×10MB = 1TB 打满磁盘</td></tr>
+<tr><td>三层配置对齐：Nginx ≥ Spring ≥ 单片 10MB</td><td><code>client_max_body_size</code> / <code>max-file-size</code> / 应用常量</td><td>Spring 先拒 → 返回 500 而不是 2007（Day15 踩过）</td></tr>
+<tr><td>任务 24h 过期</td><td>定时清理 + 过期后返回 2009</td><td>磁盘缓慢泄漏</td></tr>
+</table>
+
+<div class="crit">
+<b>⚠️ 前端 / e2e 同步红灯（契约改了，这几处不同步就会红）：</b>
+<ol>
+<li><code>frontend/src/mocks/publish-handlers.ts</code> 的 <code>uploadHandler</code> 仍在模拟<b>单片</b> <code>POST /api/content/upload</code> —— 视频必须改为 init/chunk/merge 三个 handler，否则<b>发布页提交视频的 e2e 必红</b></li>
+<li><code>UPLOAD_LIMITS.video.maxSize</code> 现在是 100MB，与契约的「总大小 2GB + 单片 10MB」不符（要拆成两个字段）</li>
+<li><code>frontend/src/api/types.ts</code> 需新增 <code>ChunkInitRequest/Response</code>、<code>ChunkUploadResponse</code>（契约 2.9.2 已给定义）</li>
+<li>真实上传组件（目前还没写）必须：<code>File.slice()</code> 切片 → init → 并发 3~5 传片（跳过 <code>uploadedIndexes</code>）→ merge → 拿 url 填 <code>videoUrl</code></li>
+<li><code>scripts/e2e-check.mjs</code> 的「发布页 → 提交发布」段落依赖上传成功，改完后要重跑一遍</li>
+</ol>
+</div>
+
+<!-- 3 · 讲 -->
+<h2 id="s3">3 · 讲：逐行走读</h2>
+<p class="mini">先自己说，再点带 <span style="color:#f0b429;font-weight:700">?</span> 的行看答案。每块 ≤40 行，一次只讲一个业务动作。</p>
+
+<h3>块 1 · 初始化：uploadId 是整套机制的安全地基（Day16）</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">ChunkUploadService.java · init()</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="kw">public</span> String init(String originalName, <span class="kw">int</span> totalChunks, <span class="kw">long</span> totalSize) {</span></div>
+  <div class="cn"><span class="k">在防：</span>——（<code>originalName</code> 只用于回显给用户看）<br><span class="r">去掉会：</span>——。注意这个参数是<b>故意不参与任何路径拼接</b>的：一旦它进了 <code>resolve()</code>，中文名、<code>../</code>、超长名三种麻烦一起来。</div>
+  <div class="cl hot"><span class="ln"> 2</span><span class="src">    <span class="kw">if</span> (totalChunks &lt;= <span class="nm">0</span> || totalChunks &gt; MAX_CHUNKS) {</span></div>
+  <div class="cn"><span class="k">在防：</span>客户端伪造 <code>totalChunks = Integer.MAX_VALUE</code>（后面按它建集合、按它循环）或 <code>0</code>。<br><span class="r">去掉会：</span><code>totalChunks=0</code> 时「0 片 == 声明的 0 片」完整性校验<b>永远通过</b>，合并出一个 0 字节的"成功"视频；<code>MAX_VALUE</code> 时目录会被塞进百万个占位文件。</div>
+  <div class="cl"><span class="ln"> 3</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">400</span>, <span class="st">"分片数量非法"</span>);</span></div>
+  <div class="cl"><span class="ln"> 4</span><span class="src">    }</span></div>
+  <div class="cl hot"><span class="ln"> 5</span><span class="src">    <span class="kw">if</span> (totalSize &lt;= <span class="nm">0</span> || totalSize &gt; MAX_VIDEO_SIZE) {</span></div>
+  <div class="cn"><span class="k">在防：</span><b>只判单片大小、不判总大小</b>的经典漏洞 —— 攻击者声明 <code>totalChunks=100000</code>、每片 1MB，<b>每片都不超限，总量 100GB</b>，把磁盘写满。<br><span class="r">去掉会：</span><b>这是今天唯一一条能打挂全站的资源类风险</b>：磁盘满 → 所有上传失败 → MySQL binlog/临时文件也写不下 → 整个库一起挂。不是"这个功能坏了"，是"整站 500"。</div>
+  <div class="cl"><span class="ln"> 6</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">2007</span>, <span class="st">"文件超大小"</span>);</span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">    }</span></div>
+  <div class="cl hot"><span class="ln"> 8</span><span class="src">    String uploadId = UUID.randomUUID().toString().replace(<span class="st">"-"</span>, <span class="st">""</span>);</span></div>
+  <div class="cn"><span class="k">在防：</span>① 用原文件名当目录名 → 两个用户同时传 <code>a.mp4</code>，分片互相覆盖，合并出<b>前半段是你的、后半段是别人的</b>的视频（静默损坏，最难查）② 文件名含 <code>../</code> → 路径穿越。<br><span class="r">去掉会：</span>UUID 的字符集只有 <code>0-9a-f</code>，<b>物理上不可能含 <code>..</code> 或 <code>/</code></b> —— 穿越在源头就被消灭了。这就是 Day15 说的「<b>关③ 重命名才是主防线，关④ 路径校验只是纵深防御</b>」。</div>
+  <div class="cl hot"><span class="ln"> 9</span><span class="src">    Path dir = chunkRoot.resolve(uploadId);</span></div>
+  <div class="cn"><span class="k">在防：</span>把客户端可控字符串直接拼进文件系统路径。<br><span class="r">去掉会：</span>这里安全的前提<b>只有一条</b>——<code>uploadId</code> 是第 8 行自己生成的 UUID。但 merge/chunk 接口收到的是<b>客户端回传的</b> uploadId，那些地方必须重新校验（见块 2）。<b>安全不能靠"上游保证"，每个入口都要自己验。</b></div>
+  <div class="cl"><span class="ln">10</span><span class="src">    Files.createDirectories(dir);</span></div>
+  <div class="cl"><span class="ln">11</span><span class="src">    <span class="kw">return</span> uploadId;</span></div>
+  <div class="cl"><span class="ln">12</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<h3>块 2 · 写分片：把「排序问题」在源头消灭（Day16）</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">ChunkUploadService.java · uploadChunk()</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="kw">public void</span> uploadChunk(String uploadId, <span class="kw">int</span> chunkIndex, MultipartFile file) {</span></div>
+  <div class="cl hot"><span class="ln"> 2</span><span class="src">    Path dir = chunkRoot.resolve(<span class="nm">safeId</span>(uploadId));</span></div>
+  <div class="cn"><span class="k">在防：</span>客户端回传的 <code>uploadId = "../../home/app/conf"</code> —— 不校验就 resolve，分片目录被指到任意位置；若传绝对路径，<code>resolve</code> 会<b>直接返回那个绝对路径</b>（JDK 语义），等于任意写。<br><span class="r">去掉会：</span><span class="pill p-red">安全</span><b>没有任何功能测试会变红</b> —— 正常流程（真 UUID）一切正常，测试全绿，只有攻击者会触发。这就是安全缺陷最危险的地方。<br><b>正确做法：</b><code>safeId()</code> 用正则 <code>^[0-9a-f]{32}$</code> 白名单校验，不合就 400。</div>
+  <div class="cl hot"><span class="ln"> 3</span><span class="src">    <span class="kw">if</span> (!Files.isDirectory(dir)) {</span></div>
+  <div class="cn"><span class="k">在防：</span>① uploadId 是瞎编的 → <b>不校验就会为每个伪造 id 建目录</b>，攻击者<b>不用真的传文件</b>就能把 inode 刷爆 ② 任务已完成/已过期 → 往正在合并的目录里塞新片，合并结果错乱。<br><span class="r">去掉会：</span>一个空循环打几万次 chunk 接口 = 几万个空目录 = 磁盘管理结构被打满，且日志里全是"正常请求"。</div>
+  <div class="cl"><span class="ln"> 4</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">2009</span>, <span class="st">"上传任务不存在或已过期"</span>);</span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src">    }</span></div>
+  <div class="cl hot"><span class="ln"> 6</span><span class="src">    <span class="kw">if</span> (chunkIndex &lt; <span class="nm">0</span> || chunkIndex &gt;= MAX_CHUNKS) {</span></div>
+  <div class="cn"><span class="k">在防：</span><code>chunkIndex = -1</code> 会生成 <code>-1.part</code>，按数字排序时它<b>排在最前</b>，合并出来顺序直接错一位；超大序号无意义但占位。<br><span class="r">去掉会：</span>合并结果错位，且是<b>每次必现</b>（不是偶发）—— 反而好查，但用户看到的就是坏视频。</div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">400</span>, <span class="st">"分片序号非法"</span>);</span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src">    }</span></div>
+  <div class="cl hot"><span class="ln"> 9</span><span class="src">    Path part = dir.resolve(chunkIndex + <span class="st">".part"</span>);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>这一行是块 2 的灵魂</b> —— 用<b>数字</b>当文件名（<code>7.part</code>），而不是用客户端给的<b>文件名</b>（<code>chunk_7.dat</code>）。<br><span class="r">去掉会：</span>如果存成 <code>chunk_7.dat</code>，merge 时就必须<b>解析字符串</b>才能得到序号 —— 而「解析字符串再排序」正是自然序错乱（<code>10</code> 排在 <code>2</code> 前）的根源。<b>存成数字，排序问题在源头消失</b>：merge 只要 <code>Integer.parseInt(文件名)</code> 再排 int 就行。<br>这叫「用数据结构消灭 bug」，比"排序时小心一点"可靠得多。</div>
+  <div class="cl"><span class="ln">10</span><span class="src">    <span class="kw">try</span> (InputStream in = file.getInputStream()) {</span></div>
+  <div class="cl hot"><span class="ln">11</span><span class="src">        Files.copy(in, part, StandardCopyOption.REPLACE_EXISTING);</span></div>
+  <div class="cn"><span class="k">在防：</span>断点续传时<b>同一片重传</b>（上次传一半断了），不加这个选项会抛 <code>FileAlreadyExistsException</code>。<br><span class="r">去掉会：</span><b>重试机制直接失效</b> —— 弱网下永远传不完，分片上传最大的卖点没了。<br><b>代价（要认）：</b>覆盖写 = 「最后写入者胜」，两个并发请求写同一序号会静默丢一份。可容忍，因为重传的内容本该一样。<br><span class="k">附带：</span><code>try-with-resources</code> 在防 fd 泄漏（Day15 三条崩溃项之一，<code>Too many open files</code>）。</div>
+  <div class="cl"><span class="ln">12</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">13</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<h3>块 3 · 合并：顺序 + 完整性，今天的心脏（Day16）</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">ChunkUploadService.java · mergeChunks()</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="kw">public</span> String mergeChunks(String uploadId) {</span></div>
+  <div class="cl hot"><span class="ln"> 2</span><span class="src">    ChunkTask task = taskStore.get(<span class="nm">safeId</span>(uploadId));</span></div>
+  <div class="cn"><span class="k">在防：</span><b>服务端自己记账</b> —— <code>totalChunks</code> 和 <code>fileSize</code> 来自 init 时存下来的任务记录，<b>不信客户端 merge 时传的任何值</b>。<br><span class="r">去掉会：</span>若改成由客户端传 <code>totalChunks</code>，攻击者可以传 <code>1</code> 让"完整性校验"只校验 1 片就放行，或传一个很小的 <code>fileSize</code> 让大小校验<b>必然通过</b> —— 整条防线被客户端一句话绕过。<br><b>这就是契约里 merge 只传 <code>uploadId</code> 的原因</b>：让服务端这份账成为唯一真相来源。</div>
+  <div class="cl"><span class="ln"> 3</span><span class="src">    <span class="kw">if</span> (task == <span class="kw">null</span>) <span class="kw">throw new</span> BusinessException(<span class="nm">2009</span>, <span class="st">"上传任务不存在或已过期"</span>);</span></div>
+  <div class="cl hot"><span class="ln"> 4</span><span class="src">    <span class="kw">if</span> (task.status == MERGED) <span class="kw">return</span> task.url;   <span class="cm">// 幂等：重复 merge 返回首次结果</span></span></div>
+  <div class="cn"><span class="k">在防：</span><b>契约明确要求的幂等</b>：重复 merge 同一 uploadId 返回<b>首次的结果</b>，不报错、不重新合并。<br><span class="r">去掉会：</span>用户狂点提交、前端超时重试 → ① 重复写两份 100MB ② <b>两个 OutputStream 并发写同一文件 = 字节交错损坏</b>。<br><b>注意顺序：</b>幂等判断必须在<b>任何写操作之前</b>，晚一步就已经产生副作用了。<br><span class="pill p-red">局限</span><b>这一行拦不住真正的并发</b> —— 它只是"读"判断，两个请求可以同时读到"还没 MERGED"，然后一起往下走。真正拦住并发的是<b>第 5 行的 CAS</b>。</div>
+  <div class="cl hot"><span class="ln"> 5</span><span class="src">    <span class="kw">if</span> (!taskStore.<span class="nm">tryMarkMerging</span>(task.uploadId)) <span class="kw">throw new</span> BusinessException(<span class="nm">2011</span>, <span class="st">"合并进行中"</span>);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>并发 merge 的互斥</b>。底层是一条 <code>UPDATE chunk_task SET status='MERGING' WHERE upload_id=? AND status='UPLOADING'</code>，<b>影响行数 == 1 才算抢到</b>。<br><span class="r">去掉会：</span>第 4 行是 check、合并是 act，两者之间有<b>竞态窗口</b>（check-then-act）。两个请求都读到"未 MERGED"→ 都开始写 → 两个 OutputStream 交错写同一个文件 → <b>字节交错，视频彻底损坏且接口返回 200</b>。<br><b>为什么是 CAS 而不是 <code>synchronized</code>：</b><code>synchronized</code> 只锁<b>当前 JVM</b>，起了第二个实例立刻失效 —— 而这正是将来一定会发生的事。<br><b>为什么不用 Redis 分布式锁：</b>见本块末尾的取舍盒 —— 任务状态本来就要落库，一条 UPDATE 就够，不需要额外组件。</div>
+  <div class="cl"><span class="ln"> 6</span><span class="src">    Path dir = chunkRoot.resolve(task.uploadId);</span></div>
+  <div class="cl hot"><span class="ln"> 7</span><span class="src">    <span class="kw">int</span>[] indexes = <span class="nm">listChunkIndexes</span>(dir);   <span class="cm">// 文件名 -> int，再排序</span></span></div>
+  <div class="cn"><span class="k">在防：</span><span class="pill p-red">这就是 Day16 的头号坑</span> 如果这里写成 <code>Files.list(dir).sorted()</code> —— 按<b>文件名自然序</b>排，<code>10.part</code> 会排在 <code>2.part</code> 前面（字符串逐个比较：<code>'1' &lt; '2'</code>）。<br><span class="r">去掉会：</span>合并出的视频<b>段落顺序错乱</b>（能播，但内容是乱的）。最阴的是：<b>分片数 ≤ 10 时自然序恰好完全正确</b> —— 你本地拿小文件测一百次都是绿的，只有真实视频（&gt;10 片）才炸。<br><b>正确做法：</b>解析成 <code>int</code> 再排序；或在块 2 就直接用数字命名，让这个问题根本不发生。</div>
+  <div class="cl"><span class="ln"> 8</span><span class="src">    <span class="kw">int</span> totalChunks = task.totalChunks;</span></div>
+  <div class="cl"><span class="ln"> 9</span><span class="src">    <span class="kw">if</span> (indexes.length != totalChunks) <span class="kw">throw new</span> BusinessException(<span class="nm">2010</span>, <span class="st">"分片数量不符"</span>);</span></div>
+  <div class="cn"><span class="k">在防：</span>明显缺片（只传了 2 片就调 merge）时快速失败，省掉一次无意义的合并。<br><span class="r">去掉会：</span>能被第 26 行的大小校验兜住，<b>但错误码变成"大小不符"而不是"缺片"</b>，排查时误导方向。所以这一行是<b>快速失败 + 给出准确语义</b>，不是正确性防线。<span class="pill p-amber">陷阱</span><b>它拦不住"数量对但序号错"</b>（见第 11 行）。</div>
+  <div class="cl"><span class="ln">10</span><span class="src">    <span class="kw">for</span> (<span class="kw">int</span> i = <span class="nm">0</span>; i &lt; totalChunks; i++) {</span></div>
+  <div class="cl hot"><span class="ln">11</span><span class="src">        <span class="kw">if</span> (indexes[i] != i) <span class="kw">throw new</span> BusinessException(<span class="nm">2010</span>, <span class="st">"缺少第 "</span> + i + <span class="st">" 片"</span>);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>序号集合必须是连续的 {0,1,...,n-1}</b>。真实场景：弱网下第 3 片超时重试，客户端把序号写成 1 → 磁盘上是 <code>0,1,1</code>。<b>数量 = 3 = totalChunks，第 9 行放行</b>。<br><span class="r">去掉会：</span>合并出 <code>chunk0 + chunk1 + chunk1</code> —— 缺了最后 1/3、中间内容重复，接口<b>返回 200 成功</b>（按契约本该是 <code>2010</code>）。用户点开发现播到一半就黑屏。<br><b>为什么难查：</b>① 接口成功、日志无异常 ② 合并后分片目录已删除，<b>现场没了无法复现</b> ③ 只在弱网重试时出现，测试环境永远复现不了。</div>
+  <div class="cl"><span class="ln">12</span><span class="src">    }</span></div>
+  <div class="cl hot"><span class="ln">13</span><span class="src">    Path tmp = videoRoot.resolve(task.uploadId + <span class="st">".mp4.tmp"</span>);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>合并过程对外不可见</b>。如果直接往最终文件名写，那么在合并的那几秒里，磁盘上存在一个<b>不完整的 .mp4</b> —— 而它的 URL 可能已经被前端拿到了。<br><span class="r">去掉会：</span>① 并发读请求拿到半个文件 → 播放器解析失败 ② 进程崩溃留下<b>永久脏文件</b>，且数据库里已有一条指向它的记录。<br><b>关键认知：</b>「避免磁盘脏文件」靠的是<b>文件系统的 rename 原子性</b>（第 31 行），<b>不是</b>靠任何锁 —— Redis 锁管不了你的磁盘。</div>
+  <div class="cl"><span class="ln">14</span><span class="src">    <span class="kw">long</span> written = <span class="nm">0</span>;</span></div>
+  <div class="cl hot"><span class="ln">15</span><span class="src">    <span class="kw">try</span> (OutputStream out = <span class="kw">new</span> BufferedOutputStream(Files.newOutputStream(tmp))) {</span></div>
+  <div class="cn"><span class="k">在防：</span>三件事一次解决 —— ① <b>Buffered</b>：不加缓冲就是每次 <code>write</code> 一次系统调用，100MB 能打出上亿次，合并从毫秒级变成十秒级，<b>Tomcat 线程被长时间占用</b>（Day15 的线程池崩溃项）② <b>newOutputStream 流式</b>而不是 <code>readAllBytes</code> 一次性读进内存 → OOM ③ <b>try-with-resources</b> 保证 close → 不泄漏 fd。<br><span class="r">去掉会：</span>分别对应「慢到不可用 + 线程池打满」「OOM 全站崩」「<code>Too many open files</code>」—— <b>三条都会打挂服务</b>，必须背下来。</div>
+  <div class="cl"><span class="ln">16</span><span class="src">        <span class="kw">byte</span>[] buf = <span class="kw">new byte</span>[<span class="nm">8192</span>];</span></div>
+  <div class="cl"><span class="ln">17</span><span class="src">        <span class="kw">for</span> (<span class="kw">int</span> i = <span class="nm">0</span>; i &lt; totalChunks; i++) {</span></div>
+  <div class="cl hot"><span class="ln">18</span><span class="src">            <span class="kw">try</span> (InputStream in = Files.newInputStream(dir.resolve(i + <span class="st">".part"</span>))) {</span></div>
+  <div class="cn"><span class="k">在防：</span>按<b>排好序的 int 序号</b>逐一打开，而不是遍历文件名列表 —— 从结果上保证物理顺序正确。<br><span class="r">去掉会：</span>退回遍历文件名 = 回到第 7 行的自然序陷阱。<br><b>附带：</b>每个分片一个 TWR，N 个分片不会同时占着 N 个 fd。</div>
+  <div class="cl"><span class="ln">19</span><span class="src">                <span class="kw">int</span> n;</span></div>
+  <div class="cl"><span class="ln">20</span><span class="src">                <span class="kw">while</span> ((n = in.read(buf)) != -<span class="nm">1</span>) {</span></div>
+  <div class="cl"><span class="ln">21</span><span class="src">                    out.write(buf, <span class="nm">0</span>, n);</span></div>
+  <div class="cl hot"><span class="ln">22</span><span class="src">                    written += n;</span></div>
+  <div class="cn"><span class="k">在防：</span><b>边拷边累计实际字节数</b>。真正的价值在于 —— 若某片在合并过程中被外部删除/截断，<code>read</code> 只会提前返回 -1（<b>不报错</b>），只有累计值能发现「少拷了」。<br><span class="r">去掉会：</span>截断的分片被静默吞掉，合并出一个"能播但结尾损坏"的文件。</div>
+  <div class="cl"><span class="ln">23</span><span class="src">                }</span></div>
+  <div class="cl"><span class="ln">24</span><span class="src">            }</span></div>
+  <div class="cl"><span class="ln">25</span><span class="src">        }</span></div>
+  <div class="cl"><span class="ln">26</span><span class="src">    }</span></div>
+  <div class="cl hot"><span class="ln">27</span><span class="src">    <span class="kw">if</span> (written != task.fileSize) {</span></div>
+  <div class="cn"><span class="k">在防：</span><b>最后一道、也是唯一可信的完整性校验</b> —— 用「实际写入字节」对「init 时记下的 fileSize」。它能抓住前面所有校验漏掉的情况：分片被截断、缺片但数量凑巧对、客户端声明与真实文件不符。<br><span class="r">去掉会：</span>生成一个<b>能播但结尾损坏</b>的视频 —— 比完全不能播更难查，因为播放器往往能正常放前面 90%，用户看了一半才发现问题。<br><b>追问：</b>为什么不用 MD5 校验整体？→ 更严格，但要<b>再读一遍整个文件</b>（100MB 多一次 IO）；「大小 + 分片数 + 序号连续」已经能挡住绝大多数；MD5 留给秒传（契约 2.9.2 的 <code>fileMd5</code>，二期）。</div>
+  <div class="cl hot"><span class="ln">28</span><span class="src">        Files.deleteIfExists(tmp);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>回滚</b> —— 不留半成品。校验失败时磁盘上已经有一个损坏的 <code>.mp4.tmp</code> 了。<br><span class="r">去掉会：</span>① 磁盘上永久累积损坏文件 ② 如果将来有「扫描存储目录入库」的批处理，<b>会把坏视频当成正常数据导入</b>。<br><b>注意这里删的是 tmp</b> —— 因为还没改名，最终文件名<b>从未出现过</b>，这正是 tmp 方案的价值：失败时外部世界什么都没发生过。</div>
+  <div class="cl"><span class="ln">29</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">2010</span>, <span class="st">"文件大小不符，已回滚"</span>);</span></div>
+  <div class="cl"><span class="ln">30</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">31</span><span class="src">    Path target = videoRoot.resolve(task.uploadId + <span class="st">".mp4"</span>);</span></div>
+  <div class="cl hot"><span class="ln">32</span><span class="src">    Files.<span class="nm">move</span>(tmp, target, StandardCopyOption.<span class="nm">ATOMIC_MOVE</span>);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>让"文件出现"这件事本身变成原子的</b>。同一文件系统内 <code>rename</code> 是原子操作：任一时刻，最终路径要么<b>不存在</b>、要么<b>是完整文件</b>，<b>不存在中间态</b>。<br><span class="r">去掉会：</span>如果这里写成普通 <code>copy</code> 或不带 <code>ATOMIC_MOVE</code> 的 <code>move</code>，就仍然存在"目标文件部分存在"的窗口 —— 前面 tmp 那一步白做了。<br><span class="pill p-red">Windows/跨盘坑</span><b>跨文件系统时 <code>ATOMIC_MOVE</code> 会直接抛 <code>AtomicMoveNotSupportedException</code></b>（此时它退化成 copy+delete，不再是原子的）。所以 <b>tmp 必须与 target 在同一个目录</b> —— 本行两个路径都从 <code>videoRoot</code> 解析，正是为了守住这一点。<br><b>这一行是"避免磁盘脏文件"的真正答案，跟 Redis 没有任何关系。</b></div>
+  <div class="cl hot"><span class="ln">33</span><span class="src">    <span class="nm">deleteChunkDirQuietly</span>(dir);</span></div>
+  <div class="cn"><span class="k">在防：</span>两件事 —— ① 分片目录不删 = <b>磁盘缓慢泄漏</b>（每传一个 100MB 视频就永久多占 100MB）② <b>Quietly</b>：删除失败（Windows 文件被占用、权限）时<b>只记 WARN 日志，不影响本次成功</b>。<br><span class="r">去掉会：</span>不删 → 磁盘泄漏；不 quietly（让异常抛出）→ <b>把"可容忍的清理失败"升级成"用户可见的上传失败"</b>：用户传了 100MB 明明成功了，却因为一个无关的文件锁拿到失败 → 重传 → 磁盘再翻一倍。<br><b>通用规则：</b>清理动作永远不该影响主流程结果，它的失败交给<b>定时清理任务</b>兜底（扫 24h 前的目录）。<br><b>注意位置：</b>在 move <b>之后</b> —— 先删分片再改名，中途崩溃就既没分片也没成品，无法重试。</div>
+  <div class="cl hot"><span class="ln">34</span><span class="src">    <span class="kw">return</span> taskStore.markMerged(task, <span class="nm">toUrl</span>(target));</span></div>
+  <div class="cn"><span class="k">在防：</span><b>落状态</b>：把 url 与 MERGED 写回任务记录 —— 这是第 4 行幂等判断和定时清理任务<b>共同依赖的数据</b>。<br><span class="r">去掉会：</span>① 第二次 merge 无法判断是否已合并 → 幂等失效 ② 定时清理任务<b>不敢删任何目录</b>（分不清哪些是进行中的、哪些是垃圾）→ 磁盘泄漏无人敢治。<br><b>这条容易被当成"只是记个日志"而漏掉，其实它是状态机的一部分。</b></div>
+  <div class="cl"><span class="ln">35</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<div class="crit" style="border-color:#c0392b">
+<b>取舍盒：并发 merge 要不要上 Redis 分布式锁 / <code>SADD</code>？—— 不上，理由三条</b>
+<table>
+<tr><th>想防的事</th><th>正解</th><th>Redis 有用吗</th></tr>
+<tr><td>半个文件对外可见（磁盘脏文件）</td><td>写 <code>.tmp</code> + <code>ATOMIC_MOVE</code>（第 13/32 行）</td><td><b>❌ 完全无关</b> —— 这是文件系统的事，Redis 在另一台机器的内存里</td></tr>
+<tr><td>两个并发 merge 同时写同一文件</td><td>DB CAS（第 5 行，一条 <code>UPDATE ... WHERE status=</code>）</td><td>🟡 能做，但任务状态本来就要落库，<b>多余</b></td></tr>
+<tr><td>同一分片被重复计数</td><td>分片表 <code>(upload_id, chunk_index)</code> 唯一索引</td><td>🟡 <code>SADD</code> 能做，但它只记"声明"不记"落盘"</td></tr>
+</table>
+<b>① <code>SADD</code> 记的是"我声明收到了"，不是"落盘成功了"。</b>
+SADD 成功但写盘失败 → 计数对了、文件是坏的 —— 正是本节头号陷阱「<b>计数 ≠ 内容正确性</b>」的翻版
+（<code>0,1,1</code> 那个场景）。而唯一索引 + 落盘在同一个本地事务里，天然一致。<br>
+<b>② 违反本项目已确立的原则。</b>Day11 标签去重、Day13 计数自增的结论都是
+「<b>正确性在数据库层兜底，应用层不做并发正确性的担保人</b>」。上 Redis 锁等于把担保人换成 Redis，是倒退。<br>
+<b>③ 对吞吐的优化量是 0。</b>merge 是低频写（日活 1 万 ≈ <b>0.01 QPS</b>），高吞吐的瓶颈在<b>读</b>（列表/详情几百~几千 QPS）。
+给非瓶颈加分布式锁，只增加网络往返、锁超时/续期复杂度，和一个新的单点。<br>
+<b>演进：</b>等为了多实例换成对象存储后，<code>CompleteMultipartUpload</code> 本身就是原子的 ——
+那时候连 DB CAS 都能简化。<b>Redis 锁在这个问题上是"过渡态的过渡态"，别为它付成本。</b>
+</div>
+
+<h3>块 4 · Range 解析：三种形态 + 两个陷阱（Day17）</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">RangeParser.java · parse()</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="kw">public static</span> Range parse(String header, <span class="kw">long</span> fileSize) {</span></div>
+  <div class="cl hot"><span class="ln"> 2</span><span class="src">    <span class="kw">if</span> (header == <span class="kw">null</span> || !header.startsWith(<span class="st">"bytes="</span>)) {</span></div>
+  <div class="cn"><span class="k">在防：</span>① <b>没有 Range 头</b>（首次请求）→ 走 200 全量 ② <b>非 <code>bytes</code> 单位</b>（历史上有 <code>items</code>，将来可能有别的）→ 我们不认识。<br><span class="r">去掉会：</span>不认识的头硬解析 → 抛 <code>NumberFormatException</code> → 500。<br><b>为什么是「返回 null 忽略」而不是「报错」：</b>RFC 7233 明确规定服务端<b>可以忽略</b> Range 返回 200 全量 —— 对视频播放来说"多传一点"远好过"直接失败"。<span class="pill p-red">这条是安全与健壮性的分水岭：畸形请求头不该变成 500。</span></div>
+  <div class="cl"><span class="ln"> 3</span><span class="src">        <span class="kw">return null</span>;                      <span class="cm">// 200 全量</span></span></div>
+  <div class="cl"><span class="ln"> 4</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src">    String spec = header.substring(<span class="st">"bytes="</span>.length()).trim();</span></div>
+  <div class="cl"><span class="ln"> 6</span><span class="src">    <span class="kw">int</span> dash = spec.indexOf(<span class="st">'-'</span>);</span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">    <span class="kw">if</span> (dash &lt; <span class="nm">0</span>) { <span class="kw">return null</span>; }          <span class="cm">// "bytes=100" 非法</span></span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src">    <span class="kw">long</span> s, e;</span></div>
+  <div class="cl hot"><span class="ln"> 9</span><span class="src">    <span class="kw">if</span> (dash == <span class="nm">0</span>) {                       <span class="cm">// "-200"：取最后 200 字节</span></span></div>
+  <div class="cn"><span class="k">在防：</span><b>suffix-range（后缀区间）</b>。它是三种形态里最容易漏的一种，但<b>恰恰是真实场景最常用的</b>：mp4 的 <code>moov</code> atom（索引信息）在文件尾部时，播放器<b>第一次请求就会发 <code>bytes=-N</code> 去抓尾部</b>。<br><span class="r">去掉会：</span>这类 mp4 <b>根本播不起来</b> —— 而且不是"拖不动"，是"完全打不开"。如果你的自测只发过 <code>bytes=100-200</code>，这个 bug 永远测不出来。</div>
+  <div class="cl"><span class="ln">10</span><span class="src">        <span class="kw">long</span> n = Long.parseLong(spec.substring(<span class="nm">1</span>));</span></div>
+  <div class="cl"><span class="ln">11</span><span class="src">        <span class="kw">if</span> (n &lt;= <span class="nm">0</span>) { <span class="kw">return null</span>; }</span></div>
+  <div class="cl hot"><span class="ln">12</span><span class="src">        s = Math.max(<span class="nm">0</span>, fileSize - n);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>suffix 长度超过文件长度</b>时（文件 150 字节却要最后 200 字节），<code>fileSize - n = -50</code> —— 负数起始下标。<br><span class="r">去掉会：</span>若下游有 <code>s &lt; 0</code> 判 416，就会把「我要整个小文件」误判成「请求越界」→ <b>小视频直接 416 播不了</b>。<br><b>规范规定：</b>suffix 超过文件长度 = <b>返回整个文件</b>（206，不是 416，也不是报错）。这是本题最大的陷阱，预测 5 会考。</div>
+  <div class="cl"><span class="ln">13</span><span class="src">        e = fileSize - <span class="nm">1</span>;</span></div>
+  <div class="cl hot"><span class="ln">14</span><span class="src">    } <span class="kw">else if</span> (dash == spec.length() - <span class="nm">1</span>) {  <span class="cm">// "100-"：到末尾</span></span></div>
+  <div class="cn"><span class="k">在防：</span><b>开放式区间</b> <code>bytes=100-</code>，表示"从 100 到文件结束" —— 这是<b>拖动进度条最常见的形态</b>（用户往后拖，只要后面所有字节）。<br><span class="r">去掉会：</span>无法表达"到末尾"，拖动到后半段就废了。<br><b>注意闭区间语义：</b>文件 1000 字节时 <code>bytes=100-</code> 的 end 是 <b>999</b> 不是 1000，长度 = 999-100+1 = <b>900</b>。</div>
+  <div class="cl"><span class="ln">15</span><span class="src">        s = Long.parseLong(spec.substring(<span class="nm">0</span>, dash));</span></div>
+  <div class="cl"><span class="ln">16</span><span class="src">        e = fileSize - <span class="nm">1</span>;</span></div>
+  <div class="cl"><span class="ln">17</span><span class="src">    } <span class="kw">else</span> {                                 <span class="cm">// "100-200"：闭区间</span></span></div>
+  <div class="cl"><span class="ln">18</span><span class="src">        s = Long.parseLong(spec.substring(<span class="nm">0</span>, dash));</span></div>
+  <div class="cl"><span class="ln">19</span><span class="src">        e = Long.parseLong(spec.substring(dash + <span class="nm">1</span>));</span></div>
+  <div class="cl hot"><span class="ln">20</span><span class="src">        <span class="kw">if</span> (s &gt; e) { <span class="kw">return null</span>; }         <span class="cm">// "200-100" 非法</span></span></div>
+  <div class="cn"><span class="k">在防：</span>客户端写反了（<code>bytes=200-100</code>）。<br><span class="r">去掉会：</span>得到一个 <code>start &gt; end</code> 的区间，下游 <code>Content-Length = e - s + 1</code> 会算出<b>负数</b> → 响应头非法，容器/浏览器行为未定义。<br><b>取舍（要能讲）：</b>这里选「忽略 → 200 全量」，也可以选「416」。RFC 两种都允许，<b>但一个项目里必须写死一种并写进文档</b>，不能一个接口这样另一个那样。</div>
+  <div class="cl hot"><span class="ln">21</span><span class="src">        e = Math.min(e, fileSize - <span class="nm">1</span>);        <span class="cm">// end 越界裁剪</span></span></div>
+  <div class="cn"><span class="k">在防：</span>客户端要的 end 超过文件末尾（<code>bytes=100-99999</code> 于 1000 字节文件）。<b>end 越界是合法的，要裁剪而不是拒绝。</b><br><span class="r">去掉会：</span>下游按 end=99999 去读，实际读到 EOF 就停 → <b>实际字节数 &lt; 声明的 Content-Length</b> → 客户端等不到完整 body，<b>连接挂起直到超时</b>。表现为"偶发加载转圈"，且只在拖到接近结尾时发生。</div>
+  <div class="cl"><span class="ln">22</span><span class="src">    }</span></div>
+  <div class="cl hot"><span class="ln">23</span><span class="src">    <span class="kw">if</span> (s &gt;= fileSize || s &lt; <span class="nm">0</span>) {</span></div>
+  <div class="cn"><span class="k">在防：</span><b>起点越界</b>才是真正的 416 场景（end 越界只是裁剪）。这是 start 与 end 的<b>不对称性</b> —— 很多人把两者一样处理，就错了。<br><span class="r">去掉会：</span>读出来 0 字节，却返回 <code>206 + Content-Length: 0</code>。播放器收到一个"成功但空"的响应 → 黑屏 / 报"视频加载失败"，而<b>服务端日志一切正常（206 是成功）</b>，极难定位。</div>
+  <div class="cl"><span class="ln">24</span><span class="src">        <span class="kw">throw new</span> RangeNotSatisfiableException(fileSize);</span></div>
+  <div class="cl"><span class="ln">25</span><span class="src">    }</span></div>
+  <div class="cl hot"><span class="ln">26</span><span class="src">    <span class="kw">return new</span> Range(s, e);   <span class="cm">// 闭区间！长度 = e - s + 1</span></span></div>
+  <div class="cn"><span class="k">在防：</span><b>闭区间</b>导致长度是 <code>e - s + 1</code> 而不是 <code>e - s</code> —— 这是 Range 最经典的面试陷阱，<code>bytes=100-200</code> 是 <b>101</b> 字节。<br><span class="r">去掉会：</span>（这不是一行代码，是一个语义约定）算错 1 个字节 → 客户端收到的 body 比 Content-Length 少 1 → 这一次请求<b>永远等不完</b>。<br><b>响应侧三件套（必须配套）：</b><code>206</code> + <code>Content-Range: bytes s-e/total</code> + <code>Content-Length: e-s+1</code>；首次无 Range 时返回 <code>200</code> + <code>Accept-Ranges: bytes</code>（<b>不声明这个，播放器就不知道你能拖</b>）。</div>
+  <div class="cl"><span class="ln">27</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<h3>块 5 · Nginx 搭建与 Range 实测（Day17 动手项 —— 把上面 30 行和真实服务器对上）</h3>
+<p class="mini">这一块是今天新增的：写完 Range 解析器不算完，<b>拿真实 Nginx 的响应对一遍才算完</b>。猜的和验的，面试讲出来不是一个分量。</p>
+
+<h4>5.1 装 Nginx（Windows 绿色版，不动注册表、不影响现有服务）</h4>
+<div class="cb">
+  <div class="cbhead"><span class="t">安装步骤 · nginx/Windows</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="cm"># ① 下载 nginx/Windows 的 zip（约 1.6MB），注意别下成 Linux 的 .tar.gz</span></span></div>
+  <div class="cl"><span class="ln"> 2</span><span class="src"><span class="cm">#    https://nginx.org/en/download.html  →  Stable version → nginx/Windows-x.x.x</span></span></div>
+  <div class="cl hot"><span class="ln"> 3</span><span class="src"><span class="cm"># ② 解压到「不含中文、不含空格」的路径 —— 本次实际：D:/nginx-1.30.5/（Stable 版）</span></span></div>
+  <div class="cn"><span class="k">在防：</span>Windows 版 nginx 对路径里的中文和空格处理有问题 —— 现象是 <code>start nginx</code> 后<b>进程一闪而过、日志里什么都不写</b>。<br><span class="r">去掉会：</span>你会得到一个"启动失败但没有任何报错"的黑盒，排查成本极高（因为 error.log 是空的）。</div>
+  <div class="cl"><span class="ln"> 4</span><span class="src"><span class="cm"># ③ 只需要认识四个东西：</span></span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src"><span class="cm">#    conf/nginx.conf   唯一要改的文件</span></span></div>
+  <div class="cl"><span class="ln"> 6</span><span class="src"><span class="cm">#    logs/error.log    启动失败先看这里（排障唯一入口）</span></span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src"><span class="cm">#    logs/access.log   请求日志，实测 Range 时可以核对状态码</span></span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src"><span class="cm">#    nginx.exe</span></span></div>
+  <div class="cl hot"><span class="ln"> 9</span><span class="src">nginx -t              <span class="cm"># 每次改完配置必做：先验语法再 reload</span></span></div>
+  <div class="cn"><span class="k">在防：</span>配置写错就直接 reload → nginx 会用<b>旧配置继续跑</b>（reload 失败不影响运行中的进程），你以为改了其实没改，然后对着现象百思不得其解。<br><span class="r">去掉会：</span>"我明明配了 sendfile 怎么没生效" —— 这类问题 90% 是因为 reload 根本没成功。</div>
+  <div class="cl"><span class="ln">10</span><span class="src">start nginx           <span class="cm"># 启动（成功时没有任何输出）</span></span></div>
+  <div class="cl hot"><span class="ln">11</span><span class="src">nginx -s reload       <span class="cm"># 重新加载配置（不停机）</span></span></div>
+  <div class="cn"><span class="k">在防：</span>不停机换配置，不中断正在传输的视频。<br><span class="r">去掉会：</span>用 <code>stop</code> + <code>start</code> 代替 → 有短暂窗口所有请求失败。<span class="pill p-amber">Windows 坑</span><code>nginx -s stop</code> 有时留残进程，下次启动报端口占用；兜底用 <code>taskkill /f /im nginx.exe</code>。</div>
+  <div class="cl"><span class="ln">12</span><span class="src">nginx -s stop         <span class="cm"># 停止</span></span></div>
+  </div>
+</div>
+
+<div class="tip">
+<b>✅ 本次已落地的真实路径（照着这个找，别再猜）</b><br>
+<table>
+<tr><th>作用</th><th>路径</th></tr>
+<tr><td>Nginx 安装目录</td><td><code>D:/nginx-1.30.5/</code>（<code>conf</code> <code>logs</code> <code>html</code> <code>nginx.exe</code> <code>temp</code>）</td></tr>
+<tr><td>媒体根目录</td><td><code>D:/codemark-media/</code>（本次建了 <code>video/test.mp4</code>，1000 字节，第 i 字节 = <code>'A'+i%26</code>，便于肉眼校验 Range 起点）</td></tr>
+<tr><td>一键启动</td><td><code>D:/nginx-1.30.5/启动媒体服务.cmd</code>（先 <code>nginx -t</code>，通过才 start）</td></tr>
+<tr><td>一键停止</td><td><code>D:/nginx-1.30.5/停止媒体服务.cmd</code>（<code>nginx -s quit</code> 优雅停）</td></tr>
+<tr><td>实测脚本</td><td><code>D:/Program/CodeMark/.workbuddy/nginx-probe.sh</code>（7 条 Range 一次打完，含 <code>--noproxy</code>）</td></tr>
+</table>
+<b>验证过的启动状态：</b><code>tasklist</code> 里出现<b>两个</b> nginx.exe（master + worker），
+<code>netstat</code> 里 <code>0.0.0.0:8088 LISTENING</code>。只出现一个 = 没起来。<br>
+<b>⚠️ 注意：</b>在 AI 的命令行里启动的 nginx 会随命令结束被回收，
+<b>自己长期用请双击 <code>启动媒体服务.cmd</code></b>（那是独立窗口，不会跟着消失）。
+</div>
+
+<h4>5.2 配置：只代理 <code>/media/</code>，API 一概不碰</h4>
+<div class="cb">
+  <div class="cbhead"><span class="t">conf/nginx.conf · server 块</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src">http {</span></div>
+  <div class="cl hot"><span class="ln"> 2</span><span class="src">    include       mime.types;   <span class="cm"># 默认配置自带，别删</span></span></div>
+  <div class="cn"><span class="k">在防：</span>没有它，mp4 会被当成 <code>application/octet-stream</code> —— 浏览器收到后<b>直接下载而不是播放</b>。<br><span class="r">去掉会：</span>视频功能"看起来上线了"（URL 能访问、200、字节数对），但用户点开全是下载弹窗。<b>这种"功能没坏但完全不能用"的问题，接口测试一条都测不出来。</b><br><b>附带：</b><code>video/mp4 mp4;</code> 这一行 mime.types 里默认就有，不要手贱重复加。</div>
+  <div class="cl"><span class="ln"> 3</span><span class="src">    default_type  application/octet-stream;</span></div>
+  <div class="cl"><span class="ln"> 4</span><span class="src"></span></div>
+  <div class="cl hot"><span class="ln"> 5</span><span class="src">    server {</span></div>
+  <div class="cn"><span class="k">在防（这一整块的设计意图）：</span><b>旁路接入，不改道</b> —— Nginx 今天只做一件事：把 <code>/media/</code> 的静态文件发出去。<code>/api/</code> 不反代，前端不强制指向它。这样<b>它挂了、配错了，现有「发布图文 → 列表 → 详情」验收路径一行都不受影响</b>。<br><span class="r">如果改成统一入口：</span>所有请求都要过 Nginx，它一挂全站 404 —— 这在一个还没上线的项目里是没必要的风险。</div>
+  <div class="cl hot"><span class="ln"> 6</span><span class="src">        listen       8088;    <span class="cm"># 不抢 80</span></span></div>
+  <div class="cn"><span class="k">在防：</span>80 端口在 Windows 上常被系统进程（IIS / SQL Reporting / WinNAT）占用，且监听 1024 以下端口需要管理员权限。<br><span class="r">去掉会：</span><code>bind() to 0.0.0.0:80 failed (10013)</code> —— 权限/占用错误，启动失败。<b>8088 是刻意的临时选择，Day36-38 部署时再统一到 80/443。</b></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">        server_name  localhost;</span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src"></span></div>
+  <div class="cl"><span class="ln"> 9</span><span class="src">        location /media/ {</span></div>
+  <div class="cl hot"><span class="ln">10</span><span class="src">            alias  D:/codemark-media/;   <span class="cm"># 结尾的 / 必须写</span></span></div>
+  <div class="cn"><span class="k">在防：</span><code>root</code> 与 <code>alias</code> 的差异是面试常问，也是配错的高频点：<br>
+    <code>root&nbsp;&nbsp;D:/codemark-media/</code> → <code>/media/a.jpg</code> 找 <code>D:/codemark-media/<b>media</b>/a.jpg</code>（<b>把 location 前缀也拼进去</b>）<br>
+    <code>alias D:/codemark-media/</code> → <code>/media/a.jpg</code> 找 <code>D:/codemark-media/a.jpg</code>（<b>丢掉 location 前缀</b>）<br>
+    我们磁盘上的真实路径是 <code>D:/codemark-media/video/2026/09/xxx.mp4</code>，<b>没有 media 这一层</b> → 必须用 alias。<br><span class="r">去掉会：</span>用 root 会得到一个 404，而且 error.log 里写的路径看起来"很像对的"，极难发现。</div>
+  <div class="cl"><span class="ln">11</span><span class="src"></span></div>
+  <div class="cl hot"><span class="ln">12</span><span class="src">            sendfile  on;              <span class="cm"># 零拷贝</span></span></div>
+  <div class="cn"><span class="k">在防：</span>普通读文件是「磁盘 → 内核缓冲区 → 用户态 → 内核 socket 缓冲区 → 网卡」四次拷贝；<code>sendfile</code> 让内核<b>直接把文件发给 socket</b>，数据<b>不进用户态</b>。<br><span class="r">去掉会：</span>传输大文件时 CPU 和内存带宽白白翻倍 —— 这就是「<b>为什么静态资源必须交给 Nginx 而不是后端返回</b>」的技术答案：Tomcat 版不仅占线程，还要多两次内存拷贝。</div>
+  <div class="cl"><span class="ln">13</span><span class="src">            sendfile_max_chunk  1m;    <span class="cm"># 防止单个连接独占 worker</span></span></div>
+  <div class="cl"><span class="ln">14</span><span class="src">            tcp_nopush  on;            <span class="cm"># 攒满一个包再发，配合 sendfile</span></span></div>
+  <div class="cl"><span class="ln">15</span><span class="src"></span></div>
+  <div class="cl hot"><span class="ln">16</span><span class="src">            expires     7d;            <span class="cm"># 缓存头</span></span></div>
+  <div class="cn"><span class="k">在防：</span>媒体文件几乎不变，让浏览器/CDN 缓存 7 天，重复观看不回源。<br><span class="r">去掉会：</span>每次拖动、每次重播都重新下载。<span class="pill p-amber">注意</span>这招只对<b>内容不可变</b>的 URL 成立 —— 我们文件名是 UUID，<b>改了内容就是新 URL</b>，所以可以放心缓存；如果 URL 不变而内容会变，缓存 7 天就是灾难。</div>
+  <div class="cl"><span class="ln">17</span><span class="src">            add_header  Cache-Control <span class="st">"public"</span>;</span></div>
+  <div class="cl"><span class="ln">18</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">19</span><span class="src">            <span class="cm"># Range 支持：Nginx 原生就有，不需要任何额外指令</span></span></div>
+  <div class="cl"><span class="ln">20</span><span class="src">            <span class="cm"># 它自动处理 bytes=s-e / bytes=s- / bytes=-n，</span></span></div>
+  <div class="cl"><span class="ln">21</span><span class="src">            <span class="cm"># 并自动带上 Accept-Ranges: bytes 与 Content-Range</span></span></div>
+  <div class="cl"><span class="ln">22</span><span class="src">        }</span></div>
+  <div class="cl"><span class="ln">23</span><span class="src"></span></div>
+  <div class="cl hot"><span class="ln">24</span><span class="src">        location / { <span class="kw">return</span> <span class="nm">404</span>; }   <span class="cm"># 兜底：不做反向代理</span></span></div>
+  <div class="cn"><span class="k">在防：</span>明确声明"这个 server 只服务 <code>/media/</code>"。万一哪天有人误把前端指向 8088，所有 API 会立刻 404 —— <b>响亮地失败，而不是悄悄地把 API 也代理了</b>。<br><span class="r">去掉会：</span>变成一台开放的代理服务器；而且<b>如果将来误配成反代 8080，就等于绕过网关鉴权</b>（网关的 JWT 过滤在 8080 上，从 Nginx 直连业务服务就绕过去了）。这是安全边界，不是洁癖。</div>
+  <div class="cl"><span class="ln">25</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">26</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<h4>5.3 curl 实测：把块 4 的手写逻辑和真实响应对一遍</h4>
+<p>放一个测试文件到 <code>D:/codemark-media/video/test.mp4</code>，然后逐条打（<b>先自己预测，再看输出</b>）：</p>
+<div class="cb">
+  <div class="cbhead"><span class="t">实测命令（Git Bash）</span></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="cm"># ① 无 Range → 期望 200 全量 + Accept-Ranges 声明</span></span></div>
+  <div class="cl"><span class="ln"> 2</span><span class="src">curl -I http://127.0.0.1:8088/media/video/test.mp4</span></div>
+  <div class="cl"><span class="ln"> 3</span><span class="src"><span class="cm">#    HTTP/1.1 200 OK</span></span></div>
+  <div class="cl"><span class="ln"> 4</span><span class="src"><span class="cm">#    Accept-Ranges: bytes     ← 就是这一行告诉播放器"我能拖"</span></span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src"><span class="cm">#    Content-Type: video/mp4  ← mime.types 生效的证据（不是 octet-stream）</span></span></div>
+  <div class="cl"><span class="ln"> 6</span><span class="src"><span class="cm">#    Content-Length: &lt;总长&gt;</span></span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src"></span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src"><span class="cm"># ② 闭区间 → 期望 206 + Content-Range</span></span></div>
+  <div class="cl"><span class="ln"> 9</span><span class="src">curl -r 100-200 -I http://127.0.0.1:8088/media/video/test.mp4</span></div>
+  <div class="cl"><span class="ln">10</span><span class="src"><span class="cm">#    206 Partial Content</span></span></div>
+  <div class="cl"><span class="ln">11</span><span class="src"><span class="cm">#    Content-Range: bytes 100-200/&lt;总长&gt;</span></span></div>
+  <div class="cl"><span class="ln">12</span><span class="src"><span class="cm">#    Content-Length: 101      ← 闭区间！不是 100（对上块 4 的 e-s+1）</span></span></div>
+  <div class="cl"><span class="ln">13</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">14</span><span class="src"><span class="cm"># ③ suffix：要最后 200 字节（对应 moov 在尾部的 mp4 场景）</span></span></div>
+  <div class="cl"><span class="ln">15</span><span class="src">curl -r -200 -I http://127.0.0.1:8088/media/video/test.mp4</span></div>
+  <div class="cl"><span class="ln">16</span><span class="src"><span class="cm">#    → 206，Content-Range: bytes &lt;总长-200&gt;-&lt;总长-1&gt;/&lt;总长&gt;</span></span></div>
+  <div class="cl"><span class="ln">17</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">18</span><span class="src"><span class="cm"># ④ 起点越界 → 期望 416 + Content-Range: bytes */&lt;总长&gt;</span></span></div>
+  <div class="cl"><span class="ln">19</span><span class="src">curl -r 99999999- -I http://127.0.0.1:8088/media/video/test.mp4</span></div>
+  <div class="cl"><span class="ln">20</span><span class="src"><span class="cm">#    416 Requested Range Not Satisfiable</span></span></div>
+  <div class="cl"><span class="ln">21</span><span class="src"><span class="cm">#    Content-Range: bytes */&lt;总长&gt;   ← 必须带总长，否则客户端不知道该请求多少</span></span></div>
+  <div class="cl"><span class="ln">22</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">23</span><span class="src"><span class="cm"># ⑤ 留给你实测（答案写在预测 7）：start &gt; end 时 Nginx 选了哪种？</span></span></div>
+  <div class="cl"><span class="ln">24</span><span class="src">curl -r 200-100 -I http://127.0.0.1:8088/media/video/test.mp4</span></div>
+  </div>
+</div>
+
+<div class="crit">
+<b>实测对照表（✅ 已在本机跑完，nginx-1.30.5 + 1000 字节 test.mp4）：</b>
+<table>
+<tr><th>请求</th><th>我在块 4 写的逻辑</th><th>Nginx 实测</th><th>一致?</th></tr>
+<tr><td>无 Range</td><td><code>return null</code> → 200 全量</td><td><b>200</b> + <code>Accept-Ranges: bytes</code><br><code>Content-Type: video/mp4</code> + <code>Cache-Control: max-age=604800</code></td><td>✅</td></tr>
+<tr><td><code>bytes=200-300</code></td><td>200-300，长度 <b>101</b></td><td><b>206</b> + <code>Content-Range: bytes 200-300/1000</code><br><code>Content-Length: 101</code>，前 5 字节 <code>STUVW</code></td><td>✅</td></tr>
+<tr><td><code>bytes=-200</code></td><td><code>max(0, size-200)</code> 取尾部</td><td><b>206</b> + <code>bytes 800-999/1000</code>，长度 200</td><td>✅</td></tr>
+<tr><td><code>bytes=2000-</code></td><td>416 + <code>*/size</code></td><td><b>416</b> + <code>Content-Range: bytes */1000</code></td><td>✅</td></tr>
+<tr><td><code>bytes=1000-</code><br>（起点<b>等于</b>文件大小）</td><td>416（不是"空 206"）</td><td><b>416</b> + <code>bytes */1000</code></td><td>✅</td></tr>
+<tr><td><code>bytes=900-2000</code><br>（end 越过尾部但 start 合法）</td><td>end 截断到 <code>size-1</code> → 206</td><td><b>206</b> + <code>bytes 900-999/1000</code>，长度 100</td><td>✅</td></tr>
+<tr class="warn"><td><code>bytes=200-100</code><br>（start &gt; end，RFC 留口子处）</td><td><b>我选了「忽略 → 200 全量」</b></td><td><b>❗ 416</b> + <code>bytes */1000</code></td><td><b>❌ 不一致</b></td></tr>
+</table>
+<b>最后一行是全表最有价值的一格</b>：六条里唯一对不上的，恰恰是我自己拍板的那条。
+RFC 允许「忽略」和「416」两种，<b>Nginx 选了 416</b>，我选了「忽略」。
+</div>
+
+<div class="crit" style="border-color:#c0392b">
+<b>❌ 不一致怎么办？—— 这一格逼出来的真实决策（要能讲）</b><br>
+两条路：<br>
+① <b>改我的实现对齐 Nginx</b>：把「忽略 → 200」改成「416」。<br>
+② <b>保持不一样</b>，理由是"我的解析器只在直连时用"。<br><br>
+<b>选 ①，理由是架构演进方向：</b>视频今天由 Nginx 直出（无需鉴权），
+但一旦要做<b>鉴权播放</b>（付费课程 / 未登录不可看），请求就会从 Nginx 回到应用层，
+那时客户端收到的就是<b>我的解析器</b>的返回值。
+<b>如果那时它是 200 而 Nginx 时代是 416，就是最经典的"本地好的线上不一样"</b> ——
+而这种 bug 的排查成本，远高于现在改一行的成本。<br>
+<b>一句话记忆：</b>RFC 留口子的地方，<b>以中间件实测值为准写死自己的实现</b>，而不是以我的喜好为准。
+</div>
+
+<div class="crit">
+<b>⚠️ 第二个真坑：装完发现 <code>0.0.0.0:80</code> 被 nginx 占了</b><br>
+默认 <code>nginx.conf</code> 里有一个 <code>listen 80</code> 的欢迎页 server 块。你只改自己那段、不动它，
+<b>nginx 起来就会顺手把 80 也占了</b>（实测 netstat 里 80 和 8088 是同一个 worker PID）。<br>
+虽然不影响 8080/5173，但它<b>违反了"不抢 80"的隔离原则</b>，而且将来真要用 80 时一定会冲突。<br>
+<b>解法：</b>把默认那个 <code>server { listen 80; ... }</code> 块整段删掉（已在本次配置里删了，并留了注释说明）。<br>
+<b>这个坑的价值：</b>说明<b>"只加不动"是有盲区的</b> —— 你以为你只加了 8088，
+实际上默认配置里还藏着一个会抢 80 的 server。<b>改完配置必须 <code>netstat</code> 看一遍端口，不能只看自己的那段。</b>
+</div>
+
+<div class="crit">
+<b>⚠️ 本机实测踩到的真坑（第一个 502 不是 Nginx 返回的）</b><br>
+第一次打 <code>curl</code> 拿到 <code>502 Bad Gateway</code>，body 是 <code>upstream con...</code>。
+<b>Nginx 根本没收到这个请求</b> —— 这台机器有全局代理：
+<pre style="margin:6px 0">http_proxy=http://127.0.0.1:59481   （env | grep proxy 可见）</pre>
+Git Bash 的 curl 默认读这个变量，于是请求被送到代理，代理再试图连 8088，连不上就把自己的 502 返回给你。<br>
+<b>解法：<code>curl --noproxy '*'</code></b>（或 <code>--noproxy 127.0.0.1</code>）。<br>
+<b>这个坑的价值：</b>它和 Day14 那个「同源 POST 也带 Origin 头」是同一类 ——
+<b>报错信息指向的地方，不是问题发生的地方</b>。
+判断口诀：<b>先确认请求到底有没有打到目标进程</b>（<code>curl -v</code> 看 <code>Trying 127.0.0.1:8088...</code> 之后是 connected 还是 refused）。
+</div>
+
+<div class="cb">
+  <div class="cbhead"><span class="t">实测原始输出（本机 2026-09-29 实跑，可复现）</span></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="cm">$ curl -s --noproxy '*' -D - -o /dev/null $U</span></span></div>
+  <div class="cl"><span class="ln"> 2</span><span class="src">HTTP/1.1 200 OK</span></div>
+  <div class="cl"><span class="ln"> 3</span><span class="src">Content-Type: video/mp4          <span class="cm">← mime.types 生效</span></span></div>
+  <div class="cl"><span class="ln"> 4</span><span class="src">Content-Length: 1000</span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src">Expires: Tue, 06 Oct 2026 ...     <span class="cm">← expires 7d</span></span></div>
+  <div class="cl"><span class="ln"> 6</span><span class="src">Cache-Control: max-age=604800    <span class="cm">← 604800 = 7*24*3600</span></span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">Accept-Ranges: bytes             <span class="cm">← 播放器靠这行判断"能拖"</span></span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src"></span></div>
+  <div class="cl"><span class="ln"> 9</span><span class="src"><span class="cm">$ curl -s --noproxy '*' -D - -H "Range: bytes=200-300" -o r1.bin $U</span></span></div>
+  <div class="cl"><span class="ln">10</span><span class="src">HTTP/1.1 206 Partial Content</span></div>
+  <div class="cl"><span class="ln">11</span><span class="src">Content-Length: 101              <span class="cm">← 闭区间：300-200+1</span></span></div>
+  <div class="cl"><span class="ln">12</span><span class="src">Content-Range: bytes 200-300/1000</span></div>
+  <div class="cl"><span class="ln">13</span><span class="src">body[0:5] = STUVW                <span class="cm">← Python 算的 data[200:205] 也是 STUVW ✅</span></span></div>
+  <div class="cl"><span class="ln">14</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">15</span><span class="src"><span class="cm">$ ... -H "Range: bytes=-200"</span></span></div>
+  <div class="cl"><span class="ln">16</span><span class="src">HTTP/1.1 206 Partial Content</span></div>
+  <div class="cl"><span class="ln">17</span><span class="src">Content-Range: bytes 800-999/1000  <span class="cm">← 起点 = 1000-200 = 800</span></span></div>
+  <div class="cl"><span class="ln">18</span><span class="src"></span></div>
+  <div class="cl"><span class="ln">19</span><span class="src"><span class="cm">$ ... -H "Range: bytes=200-100"    ← start &gt; end【预测 7】</span></span></div>
+  <div class="cl"><span class="ln">20</span><span class="src">HTTP/1.1 416 Requested Range Not Satisfiable</span></div>
+  <div class="cl"><span class="ln">21</span><span class="src">Content-Range: bytes */1000      <span class="cm">← Nginx 选了「拒」，没选「忽略」</span></span></div>
+  </div>
+</div>
+
+<!-- 4 · 找 -->
+<h2 id="s4">4 · 找：下面两段代码被我改动过，找出动了哪里</h2>
+<p class="mini">4.1 埋 <b>5</b> 处雷、4.2 埋 4 处。<b>先自己找</b>（提示：注意带 <span style="color:#c0392b">←</span> 的行，但雷不一定只在标了的地方），找完再点开对答案。</p>
+
+<h3>4.1 ChunkUploadService.mergeChunks()「被改动版」</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">mergeChunks.java · 有雷版（看起来能跑，review 容易放过）</span></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="kw">public</span> String mergeChunks(String uploadId) {</span></div>
+  <div class="cl"><span class="ln"> 2</span><span class="src">    Path dir = chunkRoot.resolve(uploadId);                       <span class="cm">// ← 雷1</span></span></div>
+  <div class="cl"><span class="ln"> 3</span><span class="src">    List&lt;Path&gt; parts;</span></div>
+  <div class="cl"><span class="ln"> 4</span><span class="src">    <span class="kw">try</span> (Stream&lt;Path&gt; st = Files.list(dir)) {</span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src">        parts = st.sorted().collect(Collectors.toList());          <span class="cm">// ← 雷2</span></span></div>
+  <div class="cl"><span class="ln"> 6</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">    ChunkTask task = taskStore.get(uploadId);                      <span class="cm">// ← 雷5</span></span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src">    <span class="kw">if</span> (parts.size() != task.totalChunks) {                        <span class="cm">// ← 雷3</span></span></div>
+  <div class="cl"><span class="ln"> 9</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">2010</span>, <span class="st">"分片数量不符"</span>);</span></div>
+  <div class="cl"><span class="ln">10</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">11</span><span class="src">    Path target = videoRoot.resolve(uploadId + <span class="st">".mp4"</span>);</span></div>
+  <div class="cl"><span class="ln">12</span><span class="src">    <span class="kw">long</span> written = <span class="nm">0</span>;</span></div>
+  <div class="cl"><span class="ln">13</span><span class="src">    <span class="kw">try</span> (OutputStream out = Files.newOutputStream(target)) {       <span class="cm">// ← 雷4</span></span></div>
+  <div class="cl"><span class="ln">14</span><span class="src">        <span class="kw">for</span> (Path part : parts) {</span></div>
+  <div class="cl"><span class="ln">15</span><span class="src">            written += Files.copy(part, out);</span></div>
+  <div class="cl"><span class="ln">16</span><span class="src">        }</span></div>
+  <div class="cl"><span class="ln">17</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">18</span><span class="src">    <span class="kw">if</span> (written != task.fileSize) {                                 <span class="cm">// ← 雷4</span></span></div>
+  <div class="cl"><span class="ln">19</span><span class="src">        <span class="kw">throw new</span> BusinessException(<span class="nm">2010</span>, <span class="st">"文件大小不符"</span>);</span></div>
+  <div class="cl"><span class="ln">20</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">21</span><span class="src">    Files.deleteIfExists(dir);                                      <span class="cm">// ← 雷4</span></span></div>
+  <div class="cl"><span class="ln">22</span><span class="src">    <span class="kw">return</span> <span class="nm">toUrl</span>(target);</span></div>
+  <div class="cl"><span class="ln">23</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<details>
+<summary>🔍 雷 1（第 2 行）· 安全 · 🔴</summary>
+<div class="body">
+  <b>我动了什么：</b>把 <code>chunkRoot.resolve(safeId(uploadId))</code> 改成 <code>chunkRoot.resolve(uploadId)</code> —— 去掉了 UUID 白名单校验。<br>
+  <b>后果：</b>uploadId 来自客户端。<code>uploadId = "../../../home/app/conf"</code> → 分片目录被指到任意位置；若传 <b>绝对路径</b>，JDK 的 <code>resolve</code> 会直接返回该绝对路径（不拼接），等于<b>任意路径可写</b>。攻击者可以覆盖配置文件、写定时任务目录。<br>
+  <b>怎么发现 / 为什么难发现：</b><span class="pill p-red">没有任何功能测试会变红</span>—— 正常流程传真 UUID，行为完全一致；单测、联调、e2e 全绿。只有攻击者（或安全 review）才会触发。这正是安全缺陷最危险的地方，必须靠"每个入口重新校验"这条纪律来防，不能靠测试。<br>
+  <b>正确做法：</b><code>safeId()</code> 用 <code>^[0-9a-f]{32}$</code> 白名单校验，不合法直接 400。<b>别用黑名单</b>（过滤 <code>..</code>）—— 黑名单永远漏。
+</div>
+</details>
+
+<details>
+<summary>🔍 雷 2（第 5 行）· 隐蔽正确性 · 🟠</summary>
+<div class="body">
+  <b>我动了什么：</b>把「解析成 int 再排序」换成 <code>st.sorted()</code> —— <b>按 Path 自然序</b>排。<br>
+  <b>后果：</b><code>10.part</code>、<code>11.part</code> 会排在 <code>2.part</code> 前面（字符串逐字符比较，<code>'1' &lt; '2'</code>）。12 个分片时合并顺序是 <code>0,1,10,11,2,3,...,9</code> —— <b>12 个位置里 10 个是错的</b>。<br>
+  <b>怎么发现 / 为什么难发现：</b>这是<b>概率性 + 只影响部分输入</b>的典范 —— <b>分片数 ≤ 10 时自然序恰好完全正确</b>。你本地拿 5MB 小视频测（5 片）永远绿；只有真实用户传 &gt;10 片的大文件才炸，而且炸出来的现象是"视频内容错乱"而不是"报错"，用户投诉到你看到时，分片目录早删了，无法复现。<br>
+  <b>正确做法：</b>文件名只存数字（块 2 第 9 行），merge 时 <code>Integer.parseInt</code> 后按 int 排序；或至少用 <code>comparingInt(this::indexOf)</code> 自定义比较器。
+</div>
+</details>
+
+<details>
+<summary>🔍 雷 3（第 7-8 行）· 正确性 · 🔴</summary>
+<div class="body">
+  <b>我动了什么：</b>删掉了「序号集合必须连续 {0..n-1}」的循环校验，<b>只保留数量校验</b>。<br>
+  <b>后果：</b>磁盘上是 <code>0.part, 1.part, 1.part</code>（弱网重试时客户端把第 3 片的序号写成了 1）→ <code>size()==3==totalChunks</code> 通过 → 合并出「缺最后 1/3 + 中间重复」的坏视频，<b>接口返回 200 成功</b>。<br>
+  <b>怎么发现 / 为什么难发现：</b>① 接口成功、日志无任何异常 ② 合并后分片目录已被删除，<b>现场销毁</b> ③ 只在弱网重试时触发，测试环境几乎不可复现。用户反馈是"播到一半就没了"，而你查到的却是一条 success 日志。<br>
+  <b>正确做法：</b>数量校验之后必须再校验 <code>indexes[i] == i</code>（或用 <code>BitSet</code> 检查覆盖）。<b>记住：数量对 ≠ 内容对。</b>
+</div>
+</details>
+
+<details>
+<summary>🔍 雷 4（第 12 / 17-20 行）· 资源与副作用 · 🟠</summary>
+<div class="body">
+  <b>我动了什么：</b>三处 —— ① 第 12 行去掉 <code>BufferedOutputStream</code>；② 第 17-19 行大小不符时<b>只抛异常、不删半成品</b>；③ 第 20 行用 <code>Files.deleteIfExists(dir)</code> 删<b>非空</b>目录。<br>
+  <b>后果：</b><br>
+  ① 无缓冲：每次 <code>write</code> 一次系统调用，100MB 打出上亿次，合并耗时从毫秒级涨到十秒级，<b>Tomcat 线程被长时间占用</b>，并发几个上传就把线程池打满 → 全站变慢。<br>
+  ② 不删半成品：磁盘上永久累积损坏的 .mp4；将来若有"扫目录入库"的批处理，<b>会把坏视频当正常数据导入</b>。<br>
+  ③ <code>deleteIfExists</code> 对非空目录<b>必然抛 <code>DirectoryNotEmptyException</code></b> —— 前面 100MB 全部成功，最后一步把成功变成失败。用户看到失败 → 重传 → <b>磁盘再翻一倍</b>。<br>
+  <b>怎么发现：</b>③ 不难发现（每次必现）；② 要等磁盘告警；① 要等压测。<br>
+  <b>正确做法：</b>Buffered 包一层；失败时 <code>deleteIfExists(<b>tmp</b>)</code> 回滚；删目录必须<b>递归删</b>（<code>Files.walk</code> 逆序删）且<b>包在 try-catch 里吞掉异常</b>（quietly）+ 定时清理任务兜底。<br>
+  <b>④（补充，最容易被漏）</b>：直接往 <code>target</code> 写 —— 没有 <code>.tmp</code> + <code>ATOMIC_MOVE</code>。
+  合并期间磁盘上存在不完整的 <code>.mp4</code>，而 URL 可能已被前端拿到；崩溃则留下永久脏文件。
+  <b>正解：写 <code>target.tmp</code> → 校验 → <code>Files.move(tmp, target, ATOMIC_MOVE)</code></b>。
+</div>
+</details>
+
+<details>
+<summary>🔍 雷 5（第 7 行）· 并发 · 🔴</summary>
+<div class="body">
+  <b>我动了什么：</b>删掉了正确版里的两行 —— <code>if (task.status == MERGED) return task.url;</code>（幂等）
+  和 <code>tryMarkMerging(...)</code>（CAS 抢占）。<b>读完任务就直接往下合并。</b><br>
+  <b>后果：</b>用户狂点提交 / 前端超时重试 → 两个请求同时进入合并 →
+  <b>两个 <code>OutputStream</code> 并发写同一个 target = 字节交错</b>，文件彻底损坏，而<b>接口返回 200</b>。<br>
+  <b>怎么发现 / 为什么难发现：</b><span class="pill p-red">本地几乎测不出来</span> —— 需要两个请求在同一毫秒窗口内进入。
+  但生产上「前端超时重试」是常态：用户看到转圈就点第二次，<b>第一次其实还在跑</b>。
+  现象是"偶尔有个用户说视频播不了"，日志里两条都是 success。<br>
+  <b>正确做法：</b>① 先做<b>幂等读</b>（已 MERGED 直接返回首次 url）② 再做 <b>CAS 抢占</b>
+  （<code>UPDATE ... SET status='MERGING' WHERE upload_id=? AND status='UPLOADING'</code>，影响行数 == 1 才继续）。
+  <b>只做 ① 不够</b> —— 它是 check、合并是 act，中间有竞态窗口。<br>
+  <b>别用 <code>synchronized</code></b>：只锁当前 JVM，第二个实例立刻失效。<br>
+  <b>也别用 Redis 锁</b>：任务状态本来就要落库，一条 UPDATE 就是 CAS；
+  而且 Redis 管不了"磁盘上有没有半个文件"——那是 <code>ATOMIC_MOVE</code> 的活。
+</div>
+</details>
+
+<h3>4.2 RangeParser.parse()「被改动版」</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">RangeParser.java · 有雷版</span></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="kw">public static</span> Range parse(String header, <span class="kw">long</span> fileSize) {</span></div>
+  <div class="cl"><span class="ln"> 2</span><span class="src">    <span class="kw">if</span> (header == <span class="kw">null</span>) { <span class="kw">return null</span>; }                          <span class="cm">// ← ?</span></span></div>
+  <div class="cl"><span class="ln"> 3</span><span class="src">    String spec = header.substring(<span class="nm">6</span>);                            <span class="cm">// ← ?</span></span></div>
+  <div class="cl"><span class="ln"> 4</span><span class="src">    <span class="kw">int</span> dash = spec.indexOf(<span class="st">'-'</span>);</span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src">    <span class="kw">if</span> (dash &lt; <span class="nm">0</span>) { <span class="kw">return null</span>; }</span></div>
+  <div class="cl"><span class="ln"> 6</span><span class="src">    <span class="kw">long</span> s = Long.parseLong(spec.substring(<span class="nm">0</span>, dash));          <span class="cm">// ← ?</span></span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">    <span class="kw">long</span> e = (dash == spec.length() - <span class="nm">1</span>)</span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src">            ? fileSize - <span class="nm">1</span></span></div>
+  <div class="cl"><span class="ln"> 9</span><span class="src">            : Long.parseLong(spec.substring(dash + <span class="nm">1</span>));</span></div>
+  <div class="cl"><span class="ln">10</span><span class="src">    <span class="kw">if</span> (s &gt; e) { <span class="kw">return null</span>; }</span></div>
+  <div class="cl"><span class="ln">11</span><span class="src">    e = Math.min(e, fileSize - <span class="nm">1</span>);</span></div>
+  <div class="cl"><span class="ln">12</span><span class="src">    <span class="kw">return new</span> Range(s, e);                                    <span class="cm">// ← ?</span></span></div>
+  <div class="cl"><span class="ln">13</span><span class="src">}</span></div>
+  <div class="cl"><span class="ln">14</span><span class="src"><span class="cm">// 响应侧：return ResponseEntity.status(s==0 &amp;&amp; e==fileSize-1 ? 200 : 206) ...</span></span></div>
+  <div class="cl"><span class="ln">15</span><span class="src"><span class="cm">//          .header("Accept-Ranges", ...)  ← 从未设置</span></span></div>
+  </div>
+</div>
+
+<details>
+<summary>🔍 雷 1（第 2-3 行）· 健壮性/安全 · 🔴</summary>
+<div class="body">
+  <b>我动了什么：</b>只判 <code>null</code>，<b>不校验 <code>bytes=</code> 前缀</b>，还硬编码 <code>substring(6)</code>。<br>
+  <b>后果：</b>客户端发 <code>Range: items=0-5</code>、<code>Range: abc</code>、甚至 <code>Range: x</code> → <code>substring(6)</code> 抛 <code>StringIndexOutOfBoundsException</code>（或 <code>NumberFormatException</code>）→ <b>500</b>。一个畸形请求头 = 一个 500；脚本循环发 = 满屏 500 告警 + 日志洪水。<br>
+  <b>怎么发现 / 为什么难发现：</b>正常浏览器只发合法 <code>bytes=</code>，手工测试测不到；但它是<b>外部可控输入</b>，属于任何人都能打的入口。叠加本项目已知设计债（异常被吞成 HTTP 200 + code 500），前端还分不清是真异常还是路径问题。<br>
+  <b>正确做法：</b>先 <code>startsWith("bytes=")</code>，不认识的单位一律 <code>return null</code>（忽略 → 200 全量）。RFC 明确允许忽略 Range。
+</div>
+</details>
+
+<details>
+<summary>🔍 雷 2（第 6 行）· 正确性 · 🔴</summary>
+<div class="body">
+  <b>我动了什么：</b>删掉了 <code>dash == 0</code>（suffix-range）这个分支。<br>
+  <b>后果：</b>收到 <code>bytes=-200</code> 时 <code>spec.substring(0, 0)</code> 得到空串 → <code>Long.parseLong("")</code> 抛 <code>NumberFormatException</code> → <b>500</b>。<br>
+  <b>触发场景（真实且高频）：</b>mp4 的 <code>moov</code> atom 在文件尾部时，播放器<b>第一次请求就发 <code>bytes=-N</code></b> 去抓尾部索引 → 直接 500 → <b>视频根本打不开</b>（不是"拖不动"，是完全不可播）。<br>
+  <b>怎么发现 / 为什么难发现：</b>如果你自测只发过 <code>bytes=100-200</code>，这个分支永远不会被触发，测试全绿。而且 ffmpeg 生成的 mp4 默认把 moov 放尾部（需要 <code>-movflags +faststart</code> 才移到头部），<b>所以"有些视频能播有些不能播"</b>，现象看起来像玄学。<br>
+  <b>正确做法：</b>三个分支必须齐全：闭区间 / 开放式 / <b>suffix</b>。
+</div>
+</details>
+
+<details>
+<summary>🔍 雷 3（第 12 行）· 边界 · 🟠</summary>
+<div class="body">
+  <b>我动了什么：</b>删掉了 <code>if (s &gt;= fileSize) throw 416</code>。<br>
+  <b>后果：</b><code>bytes=1500-2000</code> 于 1000 字节文件 → s=1500，e 先判 <code>s&gt;e</code>？1500&lt;2000 通过 → e 裁剪成 999 → 返回 <code>Range(1500, 999)</code>，<b>start &gt; end</b> → 下游算 <code>Content-Length = 999-1500+1 = -500</code>，<b>负数响应头</b>；即使算成 0，也是"206 + 空 body"。<br>
+  <b>怎么发现 / 为什么难发现：</b>播放器收到空响应会黑屏或报"加载失败"，而<b>服务端日志是 206（成功）</b>，监控系统不会报警。你会误判成"前端问题"或"网络问题"。<br>
+  <b>正确做法：</b>起点越界 → <b>416</b> + <code>Content-Range: bytes */1000</code>（这个头必须带总长度，否则客户端不知道该请求多少）。<b>记住 start 与 end 的不对称：end 越界要裁剪，start 越界要拒绝。</b>
+</div>
+</details>
+
+<details>
+<summary>🔍 雷 4（第 14-15 行）· 契约 · 🟡</summary>
+<div class="body">
+  <b>我动了什么：</b>响应侧<b>从不返回 <code>Accept-Ranges: bytes</code></b>。<br>
+  <b>后果：</b>客户端不知道服务端支持 Range → 播放器的进度条<b>拖不动</b>（每次拖动都从头重新下载整个文件），或者干脆不给你显示拖动条。功能没坏、接口全绿、日志正常，<b>只有真人去拖一下才会发现</b>。<br>
+  <b>怎么发现 / 为什么难发现：</b>接口测试只看状态码和字节数，<code>Accept-Ranges</code> 缺失不会让任何断言变红；而"能不能拖动"是<b>体验问题</b>，不在自动化测试覆盖范围内。<br>
+  <b>正确做法：</b>所有可 Range 的响应（包括首次 200）都带 <code>Accept-Ranges: bytes</code>；206 带 <code>Content-Range</code> + 正确的 <code>Content-Length</code>。<b>用 Nginx 的话这些它全帮你做了 —— 这就是"落地选 Nginx"的理由。</b>
+</div>
+</details>
+
+<!-- 5 · 预测 -->
+<h2 id="s5">5 · 预测：先说会返回什么，再对答案</h2>
+<p class="mini">规则：<b>先说出答案，再点开</b>。答错的题记进坑位本 —— 那才是真缺口。第 1、2、4、5 题是陷阱题（直觉答案是错的）；<b>第 7 题是实测题，必须真的跑命令</b>。</p>
+
+<div class="q">
+<div class="qt">预测 1 · 分片文件叫 <code>chunk_0.part</code> … <code>chunk_11.part</code>，用 <code>Files.list(dir).sorted()</code> 自然序合并</div>
+问：最终合并进视频的 12 个块的顺序是什么？<b>有几个位置是错的？</b>
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b>顺序是 <code>0, 1, 10, 11, 2, 3, 4, 5, 6, 7, 8, 9</code> —— <b>12 个位置里 10 个是错的</b>，只有第 0、1 位碰巧对了。<br>
+<b>为什么：</b>文件名是字符串，比较逐字符进行。<code>"10"</code> 与 <code>"2"</code> 比，第一个字符 <code>'1' &lt; '2'</code> → <code>10</code> 在前。<br>
+<b>陷阱（这才是本题的重点）：</b>如果这个视频<b>只有 9 个分片</b>（<code>chunk_0</code>…<code>chunk_8</code>），自然序<b>恰好完全正确</b>。所以本地拿小文件测 100 次都是绿的。<br>
+<b>追问自己：</b>"我手头能复现这个 bug 的最小样本是什么？" → 11 个分片、每片内容可辨识（比如每片写入自己的序号），合并后读文件看顺序。<b>写不出复现样本 = 没真懂。</b>
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 2 · <code>totalChunks=3</code>，磁盘上实际是 <code>0.part</code>、<code>1.part</code>、<code>1.part</code></div>
+问：「文件数量 == totalChunks」这个校验能拦住吗？拦不住的话，合并出来的是什么？接口返回什么？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b>拦不住。数量 = 3 = totalChunks → 通过。合并出 <code>chunk0 + chunk1 + chunk1</code>：<b>缺最后 1/3、中间内容重复</b>。接口<b>返回 200 成功</b>。<br>
+<b>为什么：</b>"有几个文件"和"是哪几个文件"是两件事。数量校验只回答了前者。<br>
+<b>陷阱：</b>直觉会觉得"数量对就应该没问题"。真实触发路径是<b>弱网重试</b>：第 3 片上传超时，客户端重试时序号算错写成了 1，把 <code>1.part</code> 覆盖了一遍（块 2 第 11 行的 <code>REPLACE_EXISTING</code> 让它静默成功）。<br>
+<b>追问自己：</b>除了循环校验 <code>indexes[i]==i</code>，还能怎么防？（答：用 <code>BitSet</code> 标记已收到的序号，最后检查 <code>cardinality()==totalChunks</code> —— 且这个状态记在<b>服务端</b>，不信客户端传的 totalChunks。）
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 3 · 合并成功，但删分片目录失败（Windows 上文件被杀毒软件占用）</div>
+问：这次 upload/merge 该返回成功还是失败？为什么？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b><b>返回成功</b>（200 + URL），删除失败只记 <b>WARN 日志</b>，交给定时清理任务兜底。<br>
+<b>为什么：</b>分片目录此刻已经是<b>垃圾</b>了 —— 清不掉只是占点磁盘，不影响用户拿到的视频。而如果返回失败，用户看到"上传失败"就会<b>重传 100MB</b>，磁盘占用翻倍，体验还极差。<br>
+<b>陷阱：</b>很多人会答"失败，因为要保证数据一致"。<b>分清「业务结果」和「清理动作」</b>：清理永远不该影响业务结果，这是通用规则（同样适用于发 Kafka 后的本地清理、关闭连接失败等）。<br>
+<b>追问自己：</b>如果磁盘上堆积了 10 万个删不掉的分片目录，你怎么发现？→ 定时清理任务 + 磁盘水位告警 + 目录数量监控。<b>"我能发现它"比"它能自愈"更重要。</b>
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 4 · 文件总长 <b>1000</b> 字节，请求 <code>Range: bytes=100-200</code></div>
+问：起始 / 结束 / 状态码 / <code>Content-Length</code> 分别是多少？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b>start=100，end=200，<b>206</b>，<code>Content-Range: bytes 100-200/1000</code>，<b><code>Content-Length: 101</code></b>。<br>
+<b>为什么：</b>Range 是<b>闭区间</b>（两端都包含），长度 = <code>e - s + 1 = 200 - 100 + 1 = 101</code>。<br>
+<b>陷阱：</b>绝大多数人脱口而出 <code>100</code>（用 <code>200-100</code> 算）。差 1 个字节的后果：客户端按 100 去收，实际收到 101 字节的 body → 或按 101 声明却只写 100 → <b>这一次请求永远等不完</b>，表现为"加载到 99% 卡住"。<br>
+<b>追问自己：</b><code>bytes=0-999</code> 于 1000 字节文件（要了整个文件）—— 返回 200 还是 206？<br>
+答：<b>206</b>。只要客户端带了合法 Range 且服务端选择满足它，就是 206；"要不要返回 200"取决于<b>有没有 Range 头</b>，而不是"要的是不是全部"。Nginx 也是这么做的。
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 5 · 文件总长 <b>150</b> 字节，请求 <code>Range: bytes=-200</code>（要最后 200 字节，但文件没那么长）</div>
+问：返回什么？是 416 吗？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b><b>不是 416</b>。start = <code>max(0, 150-200) = 0</code>，end = 149 → <b>返回整个文件</b>，206，<code>Content-Range: bytes 0-149/150</code>，Content-Length 150。<br>
+<b>为什么：</b>RFC 7233 规定 suffix-range 的长度超过资源长度时，<b>取整个资源</b>。这是 suffix 与闭区间的关键差异：闭区间的 start 越界要 416，suffix 超长要"给全部"。<br>
+<b>陷阱：</b>两个直觉错误答案 —— ① 答成 <code>0-200</code>（把 <code>-200</code> 当成 <code>0-200</code>，完全理解反了）② 答成 416（把 suffix 当成闭区间处理）。<br>
+<b>追问自己：</b>如果去掉 <code>Math.max(0, ...)</code>，这里会算出 start = -50，然后呢？→ 若下游有 <code>s &lt; 0 → 416</code> 判定，<b>所有小视频（&lt;200 字节的封面、短片段）全部 416 播不了</b>。而你的测试样本通常都是大文件，所以永远测不到。
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 6 · 浏览器<b>第一次</b>打开视频页加载视频时，到底发不发 <code>Range</code>？</div>
+问：发的什么？服务端靠什么告诉客户端"我支持拖动"？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b><b>第一次不发 Range</b> —— 就是一个普通的 <code>GET</code>，服务端返回 <b>200 + 完整文件</b>，并带上 <code><b>Accept-Ranges: bytes</b></code> 声明"我支持"。客户端<b>看到这个头之后</b>，后续的拖动/断点续传才会发 <code>Range</code>，那时才返回 206。<br>
+<b>为什么：</b>客户端在拿到响应之前<b>不知道</b>服务端支不支持 Range，所以第一次只能老老实实全量请求。<code>Accept-Ranges</code> 就是那句"我支持，下次你可以只问一部分"。<br>
+<b>陷阱：</b>很多人以为"视频请求天生就是 206"。实际上你抓包会看到：<b>第一个请求是 200，拖动之后才是 206</b>。<br>
+<b>追问自己（本题真正的价值）：</b>既然 Nginx 已经帮我们把这些都做了（200/206/416/<code>Accept-Ranges</code>/sendfile 零拷贝），<b>我们后端还要不要自己写这个解析器？</b><br>
+答：<b>生产上不要</b>（重复造轮子，且 JVM 版本打不过内核 sendfile）；<b>但必须会写</b> —— 面试手撕高频，且不懂边界就无法判断 Nginx 返回得对不对、无法接 CDN 回源、无法做鉴权播放。<b>同 Day13 游标：练归练，落地归落地。</b>
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 7 · <b>Nginx 实测题</b>：<code>curl -r 200-100</code>（start &gt; end）于 1000 字节文件，返回什么？</div>
+问：是 <b>206</b>、<b>416</b>，还是 <b>200 全量</b>？—— 注意这题<b>必须先跑命令再说</b>，不许猜完就算过。
+<details><summary>对答案（先跑命令，再点开）</summary><div class="body">
+<b>命令：</b><code>curl -r 200-100 -I http://127.0.0.1:8088/media/video/test.mp4</code><br>
+<b>为什么这题是全页最值钱的一题：</b>RFC 7233 对 <code>last-byte-pos &lt; first-byte-pos</code> 的原文是
+"<b>MAY</b> ignore or <b>MAY</b> reject" —— <b>两种都符合规范</b>。我在块 4 选了「忽略 → 200 全量」，
+但 <b>Nginx 选了哪一种，不实测永远不知道</b>。<br>
+<b>所以这题没有"标准答案"，它考的是下面这句认识：</b>
+<blockquote><b>"start &gt; end 是规范留口子的地方，因此我方代码必须写死一种行为并写进契约，不能依赖中间件的行为。"</b></blockquote>
+这正是块 4 第 20 行那条注解想说的：<b>一个项目里必须写死一种，不能一个接口这样另一个那样。</b><br>
+<b>✅ 本机实测值：<code>416 Requested Range Not Satisfiable</code> + <code>Content-Range: bytes */1000</code></b><br>
+<b>与我的实现一致吗：</b>❌ <b>不一致</b> —— 我在块 4 选的是「忽略 → 200 全量」，Nginx 选的是「416」。<br>
+<b>所以这题的答案不是"我猜对了"，而是"我猜错了，并且必须改自己"</b> —— 这比猜对有价值得多：<br>
+<ul>
+<li>RFC 7233 原文是 <b>MAY ignore or MAY reject</b> → 两种都合规，<b>谁都背不出标准答案</b>；</li>
+<li>但一旦你的链路前面挡着 Nginx，<b>客户端收到的永远是 Nginx 的选择</b>；</li>
+<li>你的解析器只在「绕过 Nginx 直连应用」时才生效（例如将来做鉴权播放、签名 URL）；</li>
+<li>那时它是 200、Nginx 时代是 416 → <b>"本地好的线上不一样"</b>。</li>
+</ul>
+<b>结论（记进决策本）：</b>把块 4 第 20 行改成<b>「start &gt; end → 416」</b>，并把这条写进 api.md 契约。
+<b>通用规则：RFC 留口子的边界，以你链路上真实中间件的实测值为准，不以个人喜好为准。</b>
+</div></details>
+</div>
+
+<!-- 6 · 变异题 -->
+<h2 id="s6">6 · 变异题（改一行让它出错，说出后果 + 触发场景 + 为什么难查）</h2>
+<p class="mini">先自己答，再点开。答不出「为什么难查」= 没真懂。</p>
+
+<details>
+<summary>🧬 变异 1 · 把 <code>Math.max(0, fileSize - n)</code> 改成 <code>fileSize - n</code></summary>
+<div class="body">
+  <b>后果：</b>suffix-range 且 n &gt; fileSize 时 start 为负数 → 被下游的 <code>s &lt; 0</code> 判定成 416 → <b>所有小于 n 的文件全部不可播</b>。<br>
+  <b>触发场景：</b>短音频、封面视频、小片段（&lt; 请求长度）。<br>
+  <b>现象（最阴的部分）：</b>接口返回 <b>416（看起来是"正常拒绝"）</b>，日志无异常，监控不报警，只有用户看到"打不开"。<br>
+  <b>为什么难查：</b>① 416 是合法状态码，不像 500 会被盯上 ② 测试用的样本视频通常都很大，永远触发不到 ③ 现象是"部分文件打不开"，第一反应会去查文件本身坏了没。<br>
+  <b>通用规则：</b><b>suffix 超长 → 给全部；闭区间起点越界 → 416。两个方向的处理是不对称的。</b>
+</div>
+</details>
+
+<details>
+<summary>🧬 变异 2 · 删掉 <code>e = Math.min(e, fileSize - 1)</code></summary>
+<div class="body">
+  <b>后果：</b>end 越界不裁剪 → 下游按 end 去读，实际读到 EOF 就停 → <b>实际字节数 &lt; 声明的 Content-Length</b> → 客户端等不到完整 body，<b>连接挂起直到超时</b>。<br>
+  <b>触发场景：</b>客户端请求的 end 超过文件长度（非常常见 —— 播放器往往按预估大小请求，或文件在两次请求之间被截断了）。<br>
+  <b>现象：</b>"偶发加载转圈，转一会儿报网络错误"。<br>
+  <b>为什么难查：</b>只在拖到接近结尾时发生；重试又能成功（因为第二次请求的范围不同）；服务端日志是 206 成功。<b>典型的三无 bug：无异常、无告警、无稳定复现路径。</b><br>
+  <b>通用规则：</b><b>凡是"声明的长度"和"实际写入的长度"可能不一致的地方，必须以实际值为准回写响应头</b>，不要相信预估。
+</div>
+</details>
+
+<details>
+<summary>🧬 变异 3 · 把 <code>deleteChunkDirQuietly(dir)</code> 改成 <code>Files.delete(dir)</code></summary>
+<div class="body">
+  <b>后果：</b><code>Files.delete</code> 对<b>非空目录必然抛 <code>DirectoryNotEmptyException</code></b> → 已经成功合并的上传，在最后一步变成失败。<br>
+  <b>触发场景：</b><b>每一次</b>（不是偶发）—— 这是唯一"好消息"，它不会潜伏。<br>
+  <b>现象：</b>用户传完 100MB 看到"上传失败" → 重传 → 磁盘占用翻倍 → 再失败 → 投诉。<br>
+  <b>为什么难查：</b>不难查。它真正要教的是另一件事：<b>把"可容忍的失败"升级成了"用户可见的失败"</b>。<br>
+  <b>通用规则：</b>所有清理/收尾动作（删临时文件、关连接、发通知）都要包 try-catch 并记录，<b>不能让它的失败改变主流程结果</b>。这条规则会一直用到 Day32（消费端提交）、Day33（定时同步）。
+</div>
+</details>
+
+<details>
+<summary>🧬 变异 4 · 删掉「序号连续」的 for 循环，只留数量校验</summary>
+<div class="body">
+  <b>后果：</b><code>0,1,1</code> 场景放行 → 合并出缺尾部的坏视频，<b>接口返回 200</b>。<br>
+  <b>触发场景：</b>弱网重试 + 客户端序号计算错误（或恶意客户端故意乱传）。<br>
+  <b>现象：</b>用户投诉"视频播一半就没了"。你去查，看到的却是一条 success 日志。<br>
+  <b>为什么难查：</b><span class="pill p-red">三条全占</span>① 接口成功无异常 ② 分片目录已删，<b>现场销毁，无法复现</b> ③ 只在弱网下偶发。<br>
+  <b>通用规则（今天最值钱的一句）：</b><b>凡是"校验失败会毁掉证据"的地方，都要在毁掉证据之前先把校验做完、把关键事实记进日志</b>（比如合并前把 <code>indexes</code> 数组打进日志）。
+</div>
+</details>
+
+<details>
+<summary>🧬 变异 5（无标准答案，考权衡）· <code>MAX_VIDEO_SIZE</code> 用 <code>map.getOrDefault(type, 默认100MB)</code>，还是用枚举 + switch 的 <code>default: throw</code>？</summary>
+<div class="body">
+  <b>两种写法：</b><br>
+  A. <code>long max = LIMITS.getOrDefault(type, 100L * 1024 * 1024);</code><br>
+  B. <code>switch (type) { case COVER: 5MB; case VIDEO: 100MB; default: throw new IllegalStateException("未配置的类型"); }</code><br>
+  <b>权衡点：</b>将来新增一种 <code>type=attachment</code> 但忘了配限额 —— A 会<b>默默用 100MB</b>（<b>fail-open</b>：头像也能传 100MB，安全限额形同虚设，且没人发现）；B 会<b>启动或首次调用就炸</b>（<b>fail-close</b>：<b>编译期/启动期就暴露</b>）。<br>
+  <b>我的倾向：</b><b>选 B（fail-close）</b>。限额是安全边界，安全边界的默认值必须是"拒绝"而不是"放行"。<br>
+  <b>但也要会说反面：</b>B 的代价是"加一个类型必须改一处代码 + 重新发版"，对运营频繁加类型的场景不友好 —— 那就折中：配置化 + <b>启动时校验所有枚举值都配了</b>（缺一个就启动失败）。<b>面试要能说出这两句才算答完。</b>
+</div>
+</details>
+
+<!-- 7 · 异常与兜底 -->
+<h2 id="s7">7 · 异常与兜底</h2>
+<table>
+<tr><th>类型</th><th>异常</th><th>触发条件</th><th>现象</th><th>影响范围</th><th>崩溃?</th><th>处理 / 兜底</th></tr>
+<tr><td>参数</td><td>totalChunks≤0 / chunkIndex 越界 / uploadId 非 UUID</td><td>客户端传错或恶意构造</td><td>400</td><td>单请求</td><td>否</td><td>入参校验 + 白名单正则；错误码 400</td></tr>
+<tr><td>业务</td><td>分片数量不符 / 序号不连续 / 大小不符</td><td>弱网丢片、重试序号错、声明与真实不符</td><td><code>2010</code>（400）</td><td>单用户</td><td>否</td><td>快速失败 + <b>删半成品回滚</b>；前端只重传缺失片</td></tr>
+<tr><td>业务</td><td>上传任务不存在 / 已过期 / 非本人</td><td>伪造 uploadId、任务已合并、跨用户访问</td><td><code>2009</code>（404）</td><td>单请求</td><td>否</td><td><b>必须先校验再写</b>，否则被刷空目录；跨用户用 404 语义不用 403</td></tr>
+<tr><td>业务</td><td>任务状态不允许</td><td>已合并后仍传分片、重复 init</td><td><code>2011</code>（409）</td><td>单请求</td><td>否</td><td>任务状态机 INIT→UPLOADING→MERGING→MERGED</td></tr>
+<tr class="danger"><td>资源</td><td><b>磁盘被写满</b></td><td>只判单片大小不判总大小；或分片目录从不清理</td><td>所有写操作失败</td><td><b>全站</b></td><td><b>是</b></td><td>init 时校验 totalSize 上限 + 磁盘水位检查；定时清理 24h 前目录；磁盘告警</td></tr>
+<tr class="danger"><td>资源</td><td><b>OOM</b></td><td>合并时用 <code>readAllBytes</code> / <code>ByteArrayOutputStream</code></td><td>Full GC 后 OOM</td><td><b>全站</b></td><td><b>是</b></td><td>一律流式 + 固定 8KB 缓冲；<b>合并文件不进堆</b></td></tr>
+<tr class="danger"><td>资源</td><td><b>Tomcat 线程池打满</b></td><td>无缓冲合并耗时十秒级；或单片 100MB 长时间占用</td><td>全站变慢直至拒绝连接</td><td><b>全站</b></td><td><b>是</b></td><td>BufferedOutputStream；大合并放独立线程池；<b>根本解：静态文件交给 Nginx（Day15 结论）</b></td></tr>
+<tr class="danger"><td>资源</td><td><b>fd 泄漏 → Too many open files</b></td><td>不用 try-with-resources</td><td>后续所有文件/网络操作失败</td><td><b>全站</b></td><td><b>是</b></td><td>所有流必须 TWR；每个分片一个 TWR（不并发持有 N 个 fd）</td></tr>
+<tr><td>并发</td><td><b>同一 uploadId 并发 merge</b></td><td>前端重复点击 / 重试</td><td>两个 OutputStream 写同一文件 → <b>字节交错损坏</b></td><td>单文件</td><td>否</td><td>任务状态机（INIT→UPLOADING→MERGED）+ 幂等标记；重复 merge 直接返回已有 URL</td></tr>
+<tr><td>并发</td><td>合并中又收到新分片</td><td>前端还在重试第 N 片</td><td>合并结果多一段</td><td>单文件</td><td>否</td><td>状态机：进入 MERGING 后拒绝新分片（<code>2011</code>）</td></tr>
+<tr><td>系统</td><td>MySQL 写入失败（video_meta）</td><td>库抖动</td><td>磁盘有文件、库里没记录</td><td>单文件</td><td>否</td><td><b>磁盘写不可回滚</b> → 落库失败要<b>补偿删除文件</b>；同 Day12 事务边界取舍</td></tr>
+<tr><td>系统</td><td>畸形 <code>Range</code> 头</td><td>外部构造</td><td>500 刷屏</td><td>日志/告警</td><td>否</td><td>不认识的单位一律<b>忽略→200 全量</b>（RFC 允许）</td></tr>
+<tr><td>系统</td><td><code>bytes=-N</code> 未处理</td><td>moov 在尾部的 mp4</td><td>500 → 视频打不开</td><td>部分视频</td><td>否</td><td>三个分支齐全；或 <code>-movflags +faststart</code> 把 moov 移到头部</td></tr>
+</table>
+<div class="crit"><b>会导致服务崩溃的四条（背下来，面试直接说）：</b>
+① <b>磁盘写满</b>（只判单片不判总量 / 从不清理）——连带 MySQL 一起挂；
+② <b>OOM</b>（把大文件读进内存）——合并绝不能 <code>readAllBytes</code>；
+③ <b>Tomcat 线程池打满</b>（无缓冲合并耗时十秒级 / 单片大请求长时间占用）；
+④ <b>fd 泄漏</b>（不用 TWR）——<code>Too many open files</code>。<br>
+<b>四条的共同点：都是"资源不在自己掌控内"，所以防法也只有两条 —— 流式 + 上限。</b>
+</div>
+
+<!-- 8 · 话术 / 考点 -->
+<h2 id="s8">8 · 面试话术 / 考点</h2>
+
+<h3>8.1 分片上传（Day16）</h3>
+<div class="card"><h4>1 分钟版</h4>
+<p><b>背景</b>：视频投稿，单文件 100MB～2GB。<b>问题</b>：单片上传在弱网下传到 99% 断流就要全部重传，而且一个 100MB 请求长时间占着 Tomcat 线程，并发一上来线程池就打满。
+<b>方案</b>：前端按固定大小切片并发上传，服务端按 UUID 建临时目录存分片，收齐后<b>按数字序号</b>（不是文件名自然序）排序合并；合并前校验序号集合完整，合并后校验实际写入字节数与声明一致，不符就删掉半成品回滚；分片目录的删除失败不影响本次成功，交给定时清理兜底。
+<b>结果</b>：从"传失败就从头再来"变成"只重传失败那一片"，单请求体积也从 100MB 降到 5MB。</p>
+</div>
+<div class="card"><h4>3 分钟版 · 三个追问</h4>
+<p><b>Q1：为什么不用更简单/更复杂的方案？</b><br>
+→ <b>更简单的单片上传我们没淘汰，只是缩小了它的适用范围</b>：<code>cover</code>/<code>avatar</code> 仍是单片（5MB 分片要多两次 RTT 和一套状态，换不来任何收益），
+<b>只有 <code>video</code> 走分片</b> —— 这是契约里写死的路由规则，不是"先简单后复杂"的妥协。
+更复杂的是直传对象存储（文件不经过应用服务器，不占带宽线程磁盘，是<b>上云后的正解</b>，分片其实是过渡态）。</p>
+<p><b>Q2：失败了怎么办？</b><br>
+→ 分层：分片级只重传那一片（<code>REPLACE_EXISTING</code> 保证重试不报错）；合并级校验失败就删半成品回滚；任务级靠定时清理过期目录；基础设施级靠磁盘水位告警。<b>关键是"清理失败不能影响业务结果"。</b></p>
+<p><b>Q3：并发下会怎样？</b><br>
+→ 同一 uploadId 并发 merge 会导致两个输出流写同一文件、字节交错损坏。解法是<b>任务状态机</b>（INIT→UPLOADING→MERGING→MERGED）+ 幂等（重复 merge 返回已有 URL）。<b>正确性靠状态机 + 数据库标记，不靠应用层单条 if</b>（0.2 第 3 条红线）。</p>
+</div>
+
+<h3>8.2 HTTP Range（Day17）</h3>
+<div class="card"><h4>1 分钟版</h4>
+<p><b>背景</b>：视频播放需要拖动进度条。<b>问题</b>：每次拖动都重新下载整个文件，带宽和等待都不可接受。
+<b>方案</b>：用 HTTP Range —— 客户端发 <code>Range: bytes=s-e</code>，服务端解析出<b>闭区间</b>：三种形态（<code>100-200</code> 闭区间 / <code>100-</code> 到末尾 / <code>-200</code> 取最后 N 字节），end 越界要裁剪、start 越界返回 416 并带 <code>Content-Range: bytes */size</code>；正常返回 <b>206</b> + <code>Content-Range: bytes s-e/total</code> + <code>Content-Length: e-s+1</code>。首次无 Range 的请求返回 200 并带 <code>Accept-Ranges: bytes</code> 声明支持。
+<b>取舍</b>：生产上我们不自己解析——交给 Nginx，它有 sendfile 零拷贝；手写这一版是为了把边界吃透，也是面试手撕题。</p>
+</div>
+<div class="card"><h4>3 分钟版 · 三个追问</h4>
+<p><b>Q1：为什么不让后端自己返回文件？</b> → Nginx 的 <code>sendfile</code> 是内核零拷贝（数据不进用户态），JVM 手写版本必然多一次内存拷贝，且要自己管 buffer、fd、并发；还能省下 Tomcat 线程。代价是做不了细粒度鉴权 —— 那就要 <code>secure_link</code> 或签名 URL。</p>
+<p><b>Q2：闭区间最容易错在哪？</b> → 长度是 <code>e-s+1</code> 不是 <code>e-s</code>；以及 <b>start 与 end 不对称</b>：end 越界裁剪、start 越界 416；suffix 超长取全部而不是 416。</p>
+<p><b>Q3：哪些视频会"完全打不开"而不是"拖不动"？</b> → <code>moov</code> atom 在文件尾部的 mp4，播放器第一次就会发 <code>bytes=-N</code> 抓尾部索引，你的解析器不认 suffix 形态就 500。要么三个分支写全，要么用 <code>-movflags +faststart</code> 把 moov 移到头部。</p>
+</div>
+
+<h3>8.3 跨天连接（今天和前后哪些知识相关）</h3>
+<ul>
+<li><b>Day15 上传校验链</b>：UUID 重命名 → 今天的 <code>uploadId</code> 是同一条防线的延续（UUID 字符集里没有 <code>..</code>，穿越在源头被消灭）。</li>
+<li><b>Day15 三条崩溃项</b>（OOM / fd 泄漏 / Tomcat 线程池）：今天的合并阶段<b>三条全中</b>——流式不能 <code>readAllBytes</code>、必须 TWR、必须 Buffered。</li>
+<li><b>Day13 游标分页</b>：<b>要区分</b>。游标是「练归练、落地归落地」（主链路仍用 offset，游标只在分支里）；
+而<b>分片这次是真的落地了</b>（<code>api.md</code> 2.9.2 就是主链路契约）。同样是"学了更深的方案"，一个进主链路一个不进 ——
+<b>判据是收益是否覆盖成本</b>：offset 在 MVP 量级够用，单片在 100MB 视频上不够用。</li>
+<li><b>Day12 事务</b>：磁盘写不在事务里。落盘成功 → 落库失败 → <b>补偿删文件</b>。同 Day12「@Transactional 失效场景」那条线。</li>
+<li><b>Day21/23/32 幂等</b>：今天的「数量对 ≠ 内容对」和「唯一索引兜底而不是先查再插」是<b>同一块肌肉</b>——点赞幂等、通知幂等、消费幂等全靠它。</li>
+<li><b>Day29/33 异步与对账</b>：今天的"定时清理任务兜底"就是那套思路的雏形：<b>清理动作失败不影响主结果，但必须有兜底 + 必须能被发现</b>。</li>
+<li><b>Day36-38 部署</b>：今天 Nginx 是<b>旁路</b>（只代理 <code>/media/</code>，8088，不反代 <code>/api</code>）；
+到部署日再改成<b>统一入口</b>（80/443 + 反代网关 + 统一域名）。<b>今天实测过的 Range 行为到那时直接复用，不用重学。</b></li>
+</ul>
+
+<!-- 9 · 完成度 -->
+<h2 id="s9">9 · 今日完成度声明（下次复制这段）</h2>
+<div class="cb">
+  <div class="cbhead"><span class="t">复制区</span><button class="btn" onclick="copyDecl()">复制</button></div>
+  <div class="g" id="decl">
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">当前进度：Day1～Day17 已完成（Day15 Nginx 未搭建，不影响后端）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">今天进入：Day18</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">L1-① 分片合并（顺序+完整性）：讲 __ / 4 块（会说/不会说）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">L1-② Range 解析（三形态+416）：讲 __ / 1 块（会说/不会说）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">找：merge 4 处雷找到 __ 处；Range 4 处雷找到 __ 处</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">预测：7 题预测对 __ 题；错的是第 __ 题（记认知缺口）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">变异：5 题答出「为什么难查」的有 __ 题</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">Nginx：✅ 已装（1.30.5） 只代理/media/ 8088 curl 实测 200×1 / 206×3 / 416×3</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">预测7(start&gt;end) Nginx 实测值：416 + bytes */1000 ；与我实现(忽略→200) ❌不一致 → 已决定改为 416</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">坑位本：__ 条</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">一句话话术：__</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">裁定记录：api.md 2.9 已重写 —— 2.9.1 单片(仅 cover/avatar) + 2.9.2 分片(video)，分片=主链路</span></div>
+  </div>
+</div>
+
+<div class="tip">
+<b>给 coding 工具的下一步指令红线（L2，你只 review 不写）—— 前 7 条是通用质量，后 6 条是契约硬约束：</b><br>
+1. 主流程 <code>if</code> 嵌套 ≤1 层，卫语句优先，异常先 <code>throw</code>，不用 <code>else</code><br>
+2. <b>正确性不许靠应用层单条 if</b>：任务状态 + 幂等必须有数据库标记兜底<br>
+3. 合并一律流式 + 8KB 缓冲 + TWR；<b>禁止 <code>readAllBytes</code> / <code>ByteArrayOutputStream</code></b><br>
+4. 禁止 for 循环里查库 / 调 Feign<br>
+5. <code>video_meta</code> 落库与 content 同事务；<b>磁盘写失败要补偿删文件</b><br>
+6. 异常不许吞原因，日志必须打 <code>uploadId</code> / <code>chunkIndex</code> / 期望与实际的字节数<br>
+7. 路径全部走配置（<code>chunkRoot</code> / <code>videoRoot</code>），禁止硬编码<br>
+<b>── 契约硬约束（照抄进指令，一条都不能少）──</b><br>
+8. 端点与路径严格照 <code>api.md</code> 2.9.2：<code>POST /api/content/upload/chunk/init</code> · <code>/chunk</code> · <code>/chunk/merge</code>；
+   <b>类级不要挂 <code>@RequestMapping</code> 短前缀</b>（Day11 踩过的 404）<br>
+9. <code>uploadId</code> 用正则白名单 <code>^[0-9a-f]{32}$</code> 校验，不合 → <code>400</code>，<b>不查库直接拒</b><br>
+10. 错误码只用这三个：<code>2009</code>(404 任务不存在/过期/非本人)、<code>2010</code>(400 分片不完整)、<code>2011</code>(409 状态不允许)。
+    <b>不许复用 2006/2007/2008</b>，也不许新造<br>
+11. 响应字段与契约一字不差：init 返回 <code>uploadId/needUpload/uploadedIndexes/url/expireAt</code>；
+    chunk 返回 <code>uploadId/chunkIndex/received</code>；merge 返回 <code>url/fileName/size</code><br>
+12. <b>merge 必须幂等</b>：已 MERGED 的 uploadId 再 merge 返回首次结果，不报错不重生成文件<br>
+13. 任务归属当前登录用户（<code>UserContextHolder</code>），跨用户返回 <code>2009</code>（404 语义，不用 403）
+</div>
+
+</div>
+<script>
+  document.querySelectorAll('.cl.hot').forEach(function(line){
+    line.addEventListener('click', function(){
+      var note = line.nextElementSibling;
+      if (note && note.classList.contains('cn')) {
+        note.classList.toggle('show'); line.classList.toggle('open');
+      }
+    });
+  });
+  function toggleAll(btn){
+    var block = btn.closest('.cb').querySelector('.g');
+    var notes = block.querySelectorAll('.cn');
+    var allShown = Array.prototype.every.call(notes, function(n){ return n.classList.contains('show'); });
+    notes.forEach(function(n){ n.classList.toggle('show', !allShown); });
+    block.querySelectorAll('.cl.hot').forEach(function(l){ l.classList.toggle('open', !allShown); });
+    btn.textContent = allShown ? '展开本关全部' : '收起本关全部';
+  }
+  function copyDecl(){
+    var lines = [];
+    document.querySelectorAll('#decl .src').forEach(function(s){ lines.push(s.textContent); });
+    var text = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){ alert('已复制'); });
+    } else {
+      var ta = document.createElement('textarea'); ta.value = text;
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta); alert('已复制');
+    }
+  }
+</script>
+</body>
+</html>
