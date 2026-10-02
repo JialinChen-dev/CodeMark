@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>码刻 CodeMark · 项目架构总览</title>
+<style>
+  :root {
+    --ink: #1e293b;
+    --ink-2: #334155;
+    --ink-3: #64748b;
+    --line: #e2e8f0;
+    --line-strong: #94a3b8;
+    --paper: #ffffff;
+    --page: #f5f7fa;
+    --blue: #3b5bdb;   --blue-bg: #eef3fe;  --blue-bd: #b3c4f2;
+    --green: #2f9e57;  --green-bg: #eff8f1; --green-bd: #a8d8b4;
+    --purple: #8b5cf6; --purple-bg: #f5f1fe; --purple-bd: #c9b2f4;
+    --indigo: #4a5ac8; --indigo-bg: #eef0fd; --indigo-bd: #adb5f0;
+    --gold: #c9a227;   --gold-bg: #fdf7e7;  --gold-bd: #e6d194;
+    --red: #d9534f;    --red-bg: #fdf1f0;   --red-bd: #f0b3b0;
+    --rail: #9aa7b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page);
+    color: var(--ink-2);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.85;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sheet {
+    max-width: 1140px;
+    margin: 28px auto 60px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 44px 52px 40px;
+  }
+
+  /* ---------- 头部 ---------- */
+  .masthead {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 20px; flex-wrap: wrap;
+    padding-bottom: 22px; border-bottom: 2px solid var(--ink);
+    margin-bottom: 34px;
+  }
+  .masthead h1 { font-size: 30px; letter-spacing: 1px; color: var(--ink); }
+  .masthead h1 span { font-weight: 400; color: var(--ink-3); font-size: 22px; margin-left: 6px; }
+  .masthead .sub { color: var(--ink-3); font-size: 14px; margin-top: 4px; }
+  .mast-meta { text-align: right; font-size: 13px; color: var(--ink-3); }
+  .mast-meta .slogan {
+    display: inline-block; background: var(--ink); color: #fff;
+    padding: 4px 14px; border-radius: 999px; font-size: 13px; letter-spacing: 2px;
+    margin-bottom: 8px;
+  }
+
+  /* ---------- 章节标题 ---------- */
+  h2 {
+    font-size: 21px; color: var(--ink); letter-spacing: 1px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--line-strong);
+    margin: 46px 0 20px;
+  }
+
+  /* ---------- 文字段落 ---------- */
+  .prose p { margin-bottom: 10px; }
+  .prose ol, .prose ul { padding-left: 0; list-style: none; counter-reset: item; }
+  .prose ol li, .prose ul li {
+    position: relative; padding-left: 30px; margin-bottom: 7px; counter-increment: item;
+  }
+  .prose ol li::before {
+    content: counter(item) "."; position: absolute; left: 4px;
+    font-weight: 700; color: var(--ink);
+  }
+  .prose ul li::before {
+    content: ""; position: absolute; left: 10px; top: 12px;
+    width: 7px; height: 7px; border-radius: 50%; background: var(--ink);
+  }
+  .prose b, .prose strong { color: var(--ink); }
+
+  /* ---------- 功能模块树（按服务组织） ---------- */
+  .tree { padding: 10px 0 4px; overflow-x: auto; }
+  .tree-inner { min-width: 1000px; display: flex; flex-direction: column; align-items: center; }
+  .root-box {
+    background: var(--ink); color: #fff; font-size: 16px; font-weight: 700;
+    letter-spacing: 2px; padding: 9px 34px; border-radius: 8px;
+  }
+  .vstub { width: 2px; height: 22px; background: var(--rail); }
+  .branches { display: flex; width: 100%; position: relative; }
+  .branches::before {
+    content: ""; position: absolute; top: 0; left: 10%; right: 10%;
+    border-top: 2px solid var(--rail);
+  }
+  .branch { flex: 1; display: flex; flex-direction: column; align-items: center; position: relative; padding: 22px 4px 0; }
+  .branch::before {
+    content: ""; position: absolute; top: 0; left: 50%; margin-left: -1px;
+    width: 2px; height: 22px; background: var(--rail);
+  }
+  .module-box {
+    background: #fff; border: 2px solid var(--ink); border-radius: 6px;
+    padding: 6px 16px 5px; text-align: center; white-space: nowrap;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .module-box b { font-size: 14px; color: var(--ink); letter-spacing: 1px; }
+  .module-box i { font-style: normal; font-size: 10.5px; color: var(--ink-3); letter-spacing: 0.3px; margin-top: 1px; }
+  .leaves { display: flex; width: 100%; position: relative; margin-top: 22px; }
+  .leaves::before {
+    content: ""; position: absolute; top: 0; left: var(--inset); right: var(--inset);
+    border-top: 2px solid var(--rail);
+  }
+  .leaf { flex: 1; position: relative; padding-top: 20px; display: flex; justify-content: center; }
+  .leaf::before {
+    content: ""; position: absolute; top: 0; left: 50%; margin-left: -1px;
+    width: 2px; height: 20px; background: var(--rail);
+  }
+  .leaf-box {
+    writing-mode: vertical-rl; text-orientation: upright;
+    background: #fff; border: 1px solid var(--line-strong); border-radius: 4px;
+    color: var(--ink-2); font-size: 12.5px; letter-spacing: 4px;
+    padding: 10px 6px; min-height: 106px;
+    display: flex; align-items: center;
+  }
+  .tree-note { font-size: 13px; color: var(--ink-3); margin-top: 16px; }
+
+  /* ---------- 分层架构（显式网格，每个格子固定行列，不依赖自动流动） ---------- */
+  .arch {
+    display: grid;
+    grid-template-columns: 118px 1fr 56px 56px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
+  }
+  .arch .lbl {
+    grid-column: 1;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700; padding: 10px 4px; letter-spacing: 1px;
+  }
+  .arch .main { grid-column: 2; padding: 14px 16px; display: flex; }
+  .arch .full { grid-column: 2 / 5; }
+  .arch .sep  { border-top: 1px dashed #cbd5e1; }
+  .arch .side {
+    margin: 10px 8px; border-radius: 8px; border: 1px solid;
+    writing-mode: vertical-rl; text-orientation: upright;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; letter-spacing: 6px; color: var(--ink);
+  }
+  .gr1 { grid-row: 1; } .gr2 { grid-row: 2; } .gr3 { grid-row: 3; }
+  .gr4 { grid-row: 4; } .gr5 { grid-row: 5; } .gr6 { grid-row: 6; } .gr7 { grid-row: 7; }
+  .side-auth { grid-column: 4; grid-row: 3 / span 3; background: var(--blue-bg); border-color: var(--blue-bd); }
+  .side-plan {
+    grid-column: 3; grid-row: 3 / span 3;
+    background: #f8fafc; border: 1.5px dashed var(--line-strong); color: var(--ink-3);
+  }
+
+  .panel {
+    flex: 1; border-radius: 8px; border: 1px solid;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 16px;
+  }
+  .pill {
+    color: #fff; border-radius: 6px; padding: 7px 14px;
+    font-size: 13.5px; font-weight: 700; line-height: 1.5;
+  }
+  .pill span {
+    display: block; font-weight: 400; font-size: 11.5px;
+    opacity: .88; letter-spacing: 0.3px;
+  }
+
+  /* 颜色工具类（直接挂在元素上） */
+  .t-blue   { color: var(--blue); }
+  .t-green  { color: var(--green); }
+  .t-purple { color: var(--purple); }
+  .t-indigo { color: var(--indigo); }
+  .t-gold   { color: var(--gold); }
+  .t-red    { color: var(--red); }
+  .p-blue   { background: var(--blue-bg);   border-color: var(--blue-bd); }
+  .p-green  { background: var(--green-bg);  border-color: var(--green-bd); }
+  .p-purple { background: var(--purple-bg); border-color: var(--purple-bd); }
+  .p-indigo { background: var(--indigo-bg); border-color: var(--indigo-bd); }
+  .p-gold   { background: var(--gold-bg);   border-color: var(--gold-bd); }
+  .p-red    { background: var(--red-bg);    border-color: var(--red-bd); }
+  .pb-blue   { background: var(--blue); }
+  .pb-green  { background: var(--green); }
+  .pb-purple { background: var(--purple); }
+  .pb-indigo { background: var(--indigo); }
+  .pb-gold   { background: var(--gold); }
+  .pb-red    { background: var(--red); }
+
+  .arch-note { font-size: 13px; color: var(--ink-3); margin-top: 12px; }
+
+  /* ---------- 技术选型表 ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  thead th {
+    text-align: left; font-size: 15px; color: var(--ink);
+    padding: 12px 16px; border-bottom: 2px solid var(--ink);
+  }
+  tbody td { padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:nth-child(even) { background: #f8fafc; }
+  td.k { font-weight: 700; color: var(--ink); width: 32%; }
+  td.v { color: var(--ink-2); }
+
+  .footnote {
+    margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line);
+    font-size: 12.5px; color: var(--ink-3); line-height: 1.9;
+  }
+
+  @media print {
+    body { background: #fff; }
+    .sheet { border: none; margin: 0; max-width: none; }
+    h2 { page-break-after: avoid; }
+    .tree, .arch, table { page-break-inside: avoid; }
+  }
+  @media (max-width: 760px) {
+    .sheet { padding: 24px 18px; }
+    .arch { grid-template-columns: 88px 1fr; }
+    .arch .full { grid-column: 2; }
+    .arch .side { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header class="masthead">
+    <div>
+      <h1>码刻 <span>CodeMark · 项目架构总览</span></h1>
+      <div class="sub">面向在校学生与入门开发者的轻量化技术短内容成长社区（图文笔记 + 短视频教程 + 实时弹幕）</div>
+    </div>
+    <div class="mast-meta">
+      <div class="slogan">记录技术成长，分享代码瞬间</div>
+      <div>v1.1 · 2026-09 · SpringCloud 微服务 · 4 服务 3 库</div>
+    </div>
+  </header>
+
+  <h2>项目背景</h2>
+  <div class="prose">
+    <p>B 站、小红书等主流平台算法内卷，新手发布的技术内容零流量、无反馈；掘金/CSDN 偏长文深度，不适合碎片化学习。码刻 CodeMark 以「<b>业务天然驱动高并发 + 真微服务架构</b>」为核心目标：</p>
+    <ol>
+      <li>区别于传统 CRUD/博客练手项目，严格按领域驱动拆分 <b>4 个微服务</b>，独立分库、网关治理、服务隔离，是真正的企业级微服务；</li>
+      <li>业务天然驱动高并发：热点内容峰值访问、弹幕秒级并发写入、点赞高频更新，<b>不为堆技术硬塞场景</b>；</li>
+      <li>接口契约先行：<b>api.md 前后端唯一真源</b>，前端按契约 + MSW Mock 先行完成（310 项单测、220 项 e2e 全绿），后端补齐即自动接上，前端零改动；</li>
+      <li>架构预埋 Kafka 事件总线与 AI 能力接口，二期 Agent（创作辅助、智能答疑、学习路径推荐）可无缝融入。</li>
+    </ol>
+  </div>
+
+  <h2>产品亮点</h2>
+  <div class="prose">
+    <ul>
+      <li><b>低门槛创作：</b>只写标题 + 标签即可发布（零草稿焦虑），图文/短视频/弹幕一体，降低新手创作门槛；</li>
+      <li><b>新手正向反馈：</b>垂直技术赛道 + 内容先审后显 + 审核状态可视化，让每一点成长都能被看见、被交流；</li>
+      <li><b>真实工程化：</b>统一响应体、分层错误码、雪花 ID 精度处理、分页契约、幂等语义，按大厂规范落地，而非玩具代码。</li>
+    </ul>
+  </div>
+
+  <h2>技术亮点</h2>
+  <div class="prose">
+    <ol>
+      <li><b>微服务架构设计：</b>SpringCloud Alibaba + Nacos 注册/配置中心，4 服务独立数据库，SpringCloud Gateway 统一入口治理；</li>
+      <li><b>双层鉴权体系：</b>网关 JWT 过滤器（判→取→验→净→转五步骨架）+ 服务内 UserContext 拦截器，伪造请求头统一清洗，管理员路径实时查库防降权；</li>
+      <li><b>高并发弹幕链路：</b>Redis 批量接收 + Kafka 异步落库 + WebSocket（STOMP）实时推送的三层架构设计；</li>
+      <li><b>多级缓存体系：</b>Caffeine 本地缓存 + Redis 远端缓存，覆盖缓存穿透/击穿/数据一致性方案；</li>
+      <li><b>分布式锁应用：</b>Redisson 解决高并发重复点赞，数据库联合唯一索引兜底幂等；</li>
+      <li><b>视频分片上传：</b>init → 并发传片 → merge 三段式，单片 5MB 弱网只重传失败片，预留秒传与断点续传；</li>
+      <li><b>Nginx 媒体直出：</b>Range 断点续传（206/416 语义按 RFC 7233 逐项实测对齐），大文件流量不经过应用层；</li>
+      <li><b>Sentinel 双层限流：</b>网关层 + 接口层限流降级，弹幕/评论频控返回 429；</li>
+      <li><b>消息队列削峰：</b>Kafka 异步处理弹幕落库、系统通知、浏览量计数，主接口响应与副作用解耦。</li>
+    </ol>
+  </div>
+
+  <h2>功能模块图</h2>
+  <div class="tree">
+    <div class="tree-inner">
+      <div class="root-box">码刻 CodeMark</div>
+      <div class="vstub"></div>
+      <div class="branches">
+
+        <div class="branch">
+          <div class="module-box"><b>网关服务</b><i>gateway · :8080</i></div>
+          <div class="leaves" style="--inset: 10%">
+            <div class="leaf"><div class="leaf-box">统一入口</div></div>
+            <div class="leaf"><div class="leaf-box">鉴权白名单</div></div>
+            <div class="leaf"><div class="leaf-box">路由转发</div></div>
+            <div class="leaf"><div class="leaf-box">网关限流</div></div>
+            <div class="leaf"><div class="leaf-box">跨域处理</div></div>
+          </div>
+        </div>
+
+        <div class="branch">
+          <div class="module-box"><b>用户服务</b><i>user-service · :8081</i></div>
+          <div class="leaves" style="--inset: 10%">
+            <div class="leaf"><div class="leaf-box">用户注册</div></div>
+            <div class="leaf"><div class="leaf-box">用户登录</div></div>
+            <div class="leaf"><div class="leaf-box">个人中心</div></div>
+            <div class="leaf"><div class="leaf-box">资料修改</div></div>
+            <div class="leaf"><div class="leaf-box">密码修改</div></div>
+          </div>
+        </div>
+
+        <div class="branch">
+          <div class="module-box"><b>内容服务</b><i>content-service · :8082</i></div>
+          <div class="leaves" style="--inset: 8.3333%">
+            <div class="leaf"><div class="leaf-box">图文发布</div></div>
+            <div class="leaf"><div class="leaf-box">视频投稿</div></div>
+            <div class="leaf"><div class="leaf-box">分片上传</div></div>
+            <div class="leaf"><div class="leaf-box">列表详情</div></div>
+            <div class="leaf"><div class="leaf-box">分类标签</div></div>
+            <div class="leaf"><div class="leaf-box">关键词搜索</div></div>
+          </div>
+        </div>
+
+        <div class="branch">
+          <div class="module-box"><b>互动服务</b><i>interaction-service · :8083</i></div>
+          <div class="leaves" style="--inset: 8.3333%">
+            <div class="leaf"><div class="leaf-box">内容点赞</div></div>
+            <div class="leaf"><div class="leaf-box">两级评论</div></div>
+            <div class="leaf"><div class="leaf-box">实时弹幕</div></div>
+            <div class="leaf"><div class="leaf-box">弹幕频控</div></div>
+            <div class="leaf"><div class="leaf-box">系统通知</div></div>
+            <div class="leaf"><div class="leaf-box">未读红点</div></div>
+          </div>
+        </div>
+
+        <div class="branch">
+          <div class="module-box"><b>管理后台</b><i>admin · /api/admin/**</i></div>
+          <div class="leaves" style="--inset: 16.6667%">
+            <div class="leaf"><div class="leaf-box">内容审核</div></div>
+            <div class="leaf"><div class="leaf-box">驳回通知</div></div>
+            <div class="leaf"><div class="leaf-box">用户管理</div></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+  <div class="tree-note">按微服务归属组织：弹幕、点赞、评论、通知属<b>互动服务</b>，搜索、上传、标签属<b>内容服务</b>；管理后台接口统一挂在 <b>/api/admin/**</b>，由网关做第二道管理员鉴权。</div>
+
+  <h2>分层架构图</h2>
+  <div class="arch">
+
+    <div class="lbl t-blue gr1">客户端层</div>
+    <div class="main full gr1"><div class="panel p-blue">
+      <div class="pill pb-blue">客户端网站<span>Vue3 + Vite + Element Plus + Pinia</span></div>
+    </div></div>
+
+    <div class="lbl t-green gr2 sep">接入层</div>
+    <div class="main full gr2 sep"><div class="panel p-green">
+      <div class="pill pb-green">Nginx 1.30.5<span>媒体直出 · Range 断点续传</span></div>
+      <div class="pill pb-green">SpringCloud Gateway :8080<span>JWT 鉴权 · 白名单 · 路由分配 · Sentinel 限流 · 跨域</span></div>
+    </div></div>
+
+    <div class="lbl t-purple gr3 sep">业务服务层</div>
+    <div class="main gr3 sep"><div class="panel p-purple">
+      <div class="pill pb-purple">用户服务 :8081<span>user_db ｜ 注册登录 · 个人中心</span></div>
+      <div class="pill pb-purple">内容服务 :8082<span>content_db ｜ 发布 · 搜索 · 上传 · 标签</span></div>
+      <div class="pill pb-purple">互动服务 :8083<span>interaction_db ｜ 点赞 · 评论 · 弹幕 · 通知</span></div>
+    </div></div>
+
+    <div class="lbl t-indigo gr4 sep">中间件层</div>
+    <div class="main gr4 sep"><div class="panel p-indigo">
+      <div class="pill pb-indigo">Nacos<span>注册中心 · 配置中心</span></div>
+      <div class="pill pb-indigo">Kafka<span>弹幕 · 通知异步削峰</span></div>
+      <div class="pill pb-indigo">Sentinel<span>限流降级</span></div>
+    </div></div>
+
+    <div class="lbl t-gold gr5 sep">工具库层</div>
+    <div class="main gr5 sep"><div class="panel p-gold">
+      <div class="pill pb-gold">MyBatis-Plus<span>ORM</span></div>
+      <div class="pill pb-gold">Redisson<span>分布式锁</span></div>
+      <div class="pill pb-gold">Caffeine<span>本地缓存</span></div>
+      <div class="pill pb-gold">codemark-common<span>统一响应 · 全局异常 · JWT 工具</span></div>
+    </div></div>
+
+    <div class="lbl t-red gr6 sep">数据存储层</div>
+    <div class="main full gr6 sep"><div class="panel p-red">
+      <div class="pill pb-red">Redis</div>
+      <div class="pill pb-red">MySQL<span>user_db / content_db / interaction_db 三库独立</span></div>
+      <div class="pill pb-red">媒体文件存储<span>Nginx 托管</span></div>
+    </div></div>
+
+    <div class="lbl t-blue gr7 sep">基础设施层</div>
+    <div class="main full gr7 sep"><div class="panel p-blue">
+      <div class="pill pb-blue">Docker</div>
+      <div class="pill pb-blue">Docker Compose</div>
+      <div class="pill pb-blue">Linux 服务器</div>
+      <div class="pill pb-blue">网络</div>
+    </div></div>
+
+    <div class="side side-auth">权限控制</div>
+    <div class="side side-plan">日志规划</div>
+
+  </div>
+  <div class="arch-note">右侧竖列为横切能力：<b>权限控制</b>（已实现：网关 JWT 校验与请求分配 + 服务内 UserContext 拦截器 + RBAC 查库，双层鉴权）｜ <b>日志规划</b>（MDC 链路追踪，第 7 周接入；当前仅有 @Slf4j 基础日志与 logging.level 配置）。前端仅与网关 8080 通信，媒体文件由 Nginx 直出、不经过应用层。</div>
+
+  <h2>技术选型</h2>
+  <table>
+    <thead><tr><th>技术栈</th><th>版本号 / 说明</th></tr></thead>
+    <tbody>
+      <tr><td class="k">SpringBoot</td><td class="v">3.2.5</td></tr>
+      <tr><td class="k">SpringCloud</td><td class="v">2023.0.1</td></tr>
+      <tr><td class="k">SpringCloud Alibaba</td><td class="v">2023.0.1.0（Nacos 注册中心 + 配置中心）</td></tr>
+      <tr><td class="k">JDK</td><td class="v">17</td></tr>
+      <tr><td class="k">Maven</td><td class="v">3.6.3（多模块工程）</td></tr>
+      <tr><td class="k">MyBatis-Plus</td><td class="v">3.5.5</td></tr>
+      <tr><td class="k">SpringDoc OpenAPI</td><td class="v">2.6.0（接口文档）</td></tr>
+      <tr><td class="k">MySQL</td><td class="v">8.0（user_db / content_db / interaction_db 三库独立）</td></tr>
+      <tr><td class="k">Redis + Redisson + Caffeine</td><td class="v">多级缓存 / 分布式锁（第 6 周接入）</td></tr>
+      <tr><td class="k">Kafka</td><td class="v">消息队列：弹幕 / 通知异步削峰（第 6 周接入）</td></tr>
+      <tr><td class="k">Sentinel</td><td class="v">限流降级（第 7 周接入）</td></tr>
+      <tr><td class="k">Nginx</td><td class="v">1.30.5（静态媒体直出 · Range 断点续传）</td></tr>
+      <tr><td class="k">WebSocket</td><td class="v">STOMP over SockJS（弹幕实时推送）</td></tr>
+      <tr><td class="k">Vue</td><td class="v">3.5</td></tr>
+      <tr><td class="k">Vite</td><td class="v">6.0</td></tr>
+      <tr><td class="k">Element Plus</td><td class="v">2.9</td></tr>
+      <tr><td class="k">TypeScript</td><td class="v">5.7</td></tr>
+      <tr><td class="k">Node.js</td><td class="v">≥ 20.19（Vitest 2.x 单测 + MSW 2.x Mock + 220 项 e2e）</td></tr>
+      <tr><td class="k">部署</td><td class="v">Docker + Docker Compose 一键编排</td></tr>
+    </tbody>
+  </table>
+
+  <div class="footnote">
+    数据来源：《码刻 CodeMark 项目前期调研与总览》、frontend/docs/api.md（接口唯一真源）、codemark-parent/pom.xml、frontend/package.json ｜ 生成于 2026-09-29。<br>
+    Redis / Kafka / Sentinel / WebSocket 为 8 周计划第 6–7 周规划接入项，架构图按目标架构绘制；网关、用户服务、内容服务及前端全链路已实现并联调。日志仅有基础 @Slf4j 与 logging.level 配置，MDC 链路追踪为第 7 周规划。
+  </div>
+
+</div>
+</body>
+</html>
