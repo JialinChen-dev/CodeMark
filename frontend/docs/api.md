@@ -530,6 +530,53 @@ GET /api/content/contents/{contentId}/video-url
 
 **错误**：`2001` ｜ `2002`
 
+#### 2.4.1 静态媒体服务的 Range 行为契约 `[Day17 实测 · 实现/联调必须对齐]`
+
+媒体文件由 **Nginx 直出**（`GET http://<媒体域名>/media/**`），**不经过网关、不经过应用**。
+下列行为已在本机 `nginx-1.30.5` 上 curl 实测，**任何一侧实现与本表不一致即为 bug**。
+
+| 请求 | 状态码 | 关键响应头 |
+|---|---|---|
+| 无 `Range` | `200` | `Accept-Ranges: bytes`、`Content-Type: video/mp4`、`Content-Length: <size>` |
+| `bytes=200-300` | `206` | `Content-Range: bytes 200-300/1000`、`Content-Length: 101`（**闭区间，e-s+1**） |
+| `bytes=100-` | `206` | `Content-Range: bytes 100-<size-1>/<size>` |
+| `bytes=-200` | `206` | `Content-Range: bytes <size-200>-<size-1>/<size>`（suffix 超长时退化为整个文件） |
+| `bytes=900-2000`（end 越界但 start 合法） | `206` | end **截断**到 `size-1`，`Content-Length: 100` |
+| `bytes=<size>-`（start 等于文件大小） | `416` | `Content-Range: bytes */<size>`（**不是"空 206"**） |
+| `bytes=2000-`（start 越界） | `416` | `Content-Range: bytes */<size>` |
+| `bytes=200-100`（**start > end**） | `416` | `Content-Range: bytes */<size>` |
+
+**必须遵守的 3 条硬约束**：
+
+1. **`416` 必须带 `Content-Range: bytes */<size>`**（`*` 表示"无法满足"，`<size>` 告诉客户端文件真实长度，否则播放器不知道该请求多少）。
+2. **`start > end` 一律 `416`**。RFC 7233 原文是 "MAY ignore or MAY reject"，两种都合规 ——
+   **本项目写死 `416`**，理由是已实测 Nginx 1.30.5 就是这个行为；将来做**鉴权播放**（请求回到应用层、
+   由我方代码自己解析 Range）时，必须与 Nginx 时代一致，否则就是"本地好的线上不一样"。
+3. `Accept-Ranges: bytes` 必须出现。缺了它，浏览器/播放器会认为**不支持拖动**，
+   即使服务端 Range 逻辑全对也不会发 `Range` 请求。
+
+> **部署注意**：Nginx 放在最前面时，三层大小配置必须同向 ——
+> `client_max_body_size`（Nginx）≥ `spring.servlet.multipart.max-file-size` ≥ **10MB**（单片上限，见 2.9.2）。
+> 今天上传不走 Nginx（旁路接入），**等统一入口那天必须补**。
+
+> ⚠️ **本节（Range）与 2.9.2（分片上传）是两件相反方向的事，不要试图把它们接起来**
+>
+> | | **Range（本节）** | **分片上传（2.9.2）** |
+> |---|---|---|
+> | 方向 | 服务器 → 客户端（**下载**） | 客户端 → 服务器（**上传**） |
+> | 前提 | 文件**已在服务器**上 | 服务器上**还没有**这个文件 |
+> | 协议 | `GET` + `Range` 头 → `206` | `POST multipart` → `200` |
+> | 谁处理 | **Nginx 直出**，应用不参与 | **应用 Java**，落本地磁盘 |
+> | "断点续传"靠 | 服务端支持 Range 即可 | init 返回 `uploadedIndexes`，前端跳过已传的片 |
+>
+> **`Range` 返回的字节落在浏览器播放器缓冲区，播完即丢 —— 后端拿不到，前端 JS 也拿不到**
+> （`<video src>` 的 Range 请求由浏览器内部发起，响应体不暴露给 JS）。
+> 它**不能**作为分片上传的输入：数据源不同（一个是服务器上已有的文件，一个是用户本地文件），
+> 而且 `uploadId` 由 init 生成，与 `Range` 没有任何对应关系。
+>
+> 两者的唯一交集是**秒传**：服务端已有相同 `fileMd5` 的文件 → init 返回 `needUpload=false`，
+> 直接复用已有 URL —— **是跳过上传，不是"取下来再传上去"**。
+
 ---
 
 ### 2.5 发布内容 `[已实现 Day12]`
