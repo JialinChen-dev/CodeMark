@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.codemark.content.mapper.ChunkTaskMapper">
+
+    <!-- 过期任务当作不存在：expire_at 落在 WHERE 里而不是查出来再比 -->
+    <select id="selectByUploadId" resultType="com.codemark.content.entity.ChunkTask">
+        SELECT id,
+               upload_id    AS uploadId,
+               user_id      AS userId,
+               file_name    AS fileName,
+               file_size    AS fileSize,
+               chunk_size   AS chunkSize,
+               total_chunks AS totalChunks,
+               status,
+               url,
+               expire_at    AS expireAt,
+               created_at   AS createdAt,
+               updated_at   AS updatedAt
+        FROM chunk_task
+        WHERE upload_id = #{uploadId}
+          AND expire_at > NOW()
+    </select>
+
+    <!-- CAS：影响行数是唯一的裁决依据。status 写死字面量而不是参数，
+         是为了让「MERGING 只能由 UPLOADING 变来」这件事在 SQL 里就能读出来 -->
+    <update id="markMerging">
+        UPDATE chunk_task
+        SET status     = 1,
+            updated_at = NOW()
+        WHERE upload_id = #{uploadId}
+          AND status = 0
+    </update>
+
+    <update id="markMerged">
+        UPDATE chunk_task
+        SET status     = 2,
+            url        = #{url},
+            updated_at = NOW()
+        WHERE upload_id = #{uploadId}
+          AND status = 1
+    </update>
+
+    <!-- 完整性校验没过：放回 UPLOADING 让用户补片重试。
+         只从 MERGING 放，不动 MERGED（已合并的任务不允许再回到收片状态）。 -->
+    <update id="markReopen">
+        UPDATE chunk_task
+        SET status     = 0,
+            updated_at = NOW()
+        WHERE upload_id = #{uploadId}
+          AND status = 1
+    </update>
+
+</mapper>

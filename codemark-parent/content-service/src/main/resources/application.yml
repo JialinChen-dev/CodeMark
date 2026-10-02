@@ -56,3 +56,7 @@ feign:
 codemark:
   upload:
     root: D:/codemark-media
+    # 分片临时目录与合并后视频目录。都不设默认值 —— 缺配置启动即失败，
+    # 好过悄悄写到当前工作目录（那种问题要等到磁盘满了才发现）。
+    chunk-root: D:/codemark-media/chunk
+    video-root: D:/codemark-media/video
