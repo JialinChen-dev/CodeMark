@@ -41,6 +41,10 @@ public final class PublicPaths {
             new Rule(null, "/api/user/refresh"),
             // 内部接口：给网关（或内部服务）用，调用方没有用户上下文
             new Rule(null, "/internal/**"),
+            // 契约 1.9：个人主页内容列表。整条路径公开是因为「看别人」不要求登录，
+            // 而「看自己」要求登录 —— 同一路径两种登录要求，网关白名单是路径级的、
+            // 表达不了，所以整体放行、把登录判定下沉到业务（身份可选，见本类 Javadoc）
+            new Rule("GET", "/api/user/contents"),
             // 只读公开：按 api.md 0.4 限定 GET
             new Rule("GET", "/api/user/users/*"),
             new Rule("GET", "/api/content/contents"),

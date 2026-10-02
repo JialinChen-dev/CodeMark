@@ -5,6 +5,7 @@ import com.codemark.common.result.PageVO;
 import com.codemark.common.utils.UserContext;
 import com.codemark.content.dto.ContentCreateDTO;
 import com.codemark.content.dto.ContentListQuery;
+import com.codemark.content.dto.MineContentsQuery;
 import com.codemark.content.dto.PageParams;
 import com.codemark.content.entity.Content;
 import com.codemark.content.vo.ContentBriefVO;
@@ -57,4 +58,13 @@ public interface ContentService extends IService<Content> {
      * @param userIds 用户ID列表，null 或空返回空列表
      */
     List<ContentStatsVO> statsByUserIds(List<Long> userIds);
+
+    /**
+     * 个人主页内容列表（契约 1.9）。
+     *
+     * <p>入参是<b>已判定过</b>的 {@link MineContentsQuery}：谁是作者、能看哪些状态，
+     * 在判定层就已尘埃落定，这里只负责取数。这样「越权拦截在 SQL 层」不需要本方法
+     * 再来一遍 —— 它拿到的 status 就是那个要进 WHERE 的值。</p>
+     */
+    PageVO<ContentBriefVO> pageMineContents(PageParams params, MineContentsQuery query);
 }

@@ -16,17 +16,13 @@
       却走主键索引、免 filesort，还顺手拿到稳定的翻页 tie-breaker；
       hot 是加权计算列，走不了索引会 filesort，MVP 数据量可接受（Day13 决策 3）。
     -->
+    <sql id="briefColumns">
+        c.id, c.user_id, c.title, c.type, c.cover_url, c.status,
+        c.view_count, c.like_count, c.comment_count, c.created_at
+    </sql>
+
     <select id="selectBriefPage" resultType="com.codemark.content.vo.ContentBriefRow">
-        SELECT c.id,
-               c.user_id,
-               c.title,
-               c.type,
-               c.cover_url,
-               c.status,
-               c.view_count,
-               c.like_count,
-               c.comment_count,
-               c.created_at
+        SELECT <include refid="briefColumns"/>
         FROM content c
         WHERE c.status = 1
         <if test="type != null">
@@ -46,6 +42,18 @@
                 ORDER BY c.id DESC
             </otherwise>
         </choose>
+    </select>
+
+    <!-- 契约 1.9 的个人主页列表。status 是参数而非常量：看自己要能翻出待审核/已下架，
+         看别人只给已发布由调用方传 1 进来（越权拦截钉在 SQL 参数上，不在结果上）。 -->
+    <select id="selectBriefPageByAuthor" resultType="com.codemark.content.vo.ContentBriefRow">
+        SELECT <include refid="briefColumns"/>
+        FROM content c
+        WHERE c.user_id = #{authorId}
+        <if test="status != null">
+            AND c.status = #{status}
+        </if>
+        ORDER BY c.id DESC
     </select>
 
     <!-- 契约 1.6 的统计：只聚合 status=1。COALESCE 兜住 SUM 的 NULL（用户有内容但赞全为 0） -->

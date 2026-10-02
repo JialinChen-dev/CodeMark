@@ -14,6 +14,7 @@ import com.codemark.common.result.PageVO;
 import com.codemark.common.utils.UserContext;
 import com.codemark.content.dto.ContentCreateDTO;
 import com.codemark.content.dto.ContentListQuery;
+import com.codemark.content.dto.MineContentsQuery;
 import com.codemark.content.dto.PageParams;
 import com.codemark.content.entity.Content;
 import com.codemark.content.entity.Tag;
@@ -116,6 +117,20 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     public PageVO<ContentBriefVO> listBriefs(PageParams params, ContentListQuery query) {
         IPage<ContentBriefRow> page = baseMapper.selectBriefPage(
                 Page.of(params.page(), params.size()), query.type(), query.tagId(), query.sort().name());
+        return PageVO.of(page, assembleBriefs(page.getRecords()));
+    }
+
+    /**
+     * 个人主页内容列表（契约 1.9）。查询次数与页大小无关，同 {@link #listBriefs}。
+     *
+     * <p>作者只有一个人，但 {@code ContentBrief} 契约仍要求卡片带 author 字段
+     * （前端按契约渲染，不因「整页都是同一作者」而特殊处理），所以照走一次批量补全 ——
+     * 是 1 次，不是 N 次。</p>
+     */
+    @Override
+    public PageVO<ContentBriefVO> pageMineContents(PageParams params, MineContentsQuery query) {
+        IPage<ContentBriefRow> page = baseMapper.selectBriefPageByAuthor(
+                Page.of(params.page(), params.size()), query.authorId(), query.status());
         return PageVO.of(page, assembleBriefs(page.getRecords()));
     }
 

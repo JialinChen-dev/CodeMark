@@ -36,6 +36,21 @@ public interface ContentMapper extends BaseMapper<Content> {
                                            @Param("sort") String sort);
 
     /**
+     * 个人主页内容列表分页查询（契约 api.md 1.9），SQL 在同包 XML 里。
+     *
+     * <p>不复用 {@link #selectBriefPage}：那条硬编码 {@code status = 1}，
+     * 而 1.9 看自己的时候要能翻出待审核与已下架 —— 状态是<b>参数</b>不是常量。
+     * 「看别人只给已发布」靠调用方传 1 进来，不是这里再判一次。</p>
+     *
+     * @param page     分页参数（MyBatis-Plus 约定的首参）
+     * @param authorId 作者ID，必填（判定层保证非空）
+     * @param status   状态筛选，null = 全部（0/1/2 都要）
+     */
+    IPage<ContentBriefRow> selectBriefPageByAuthor(IPage<ContentBriefRow> page,
+                                                   @Param("authorId") Long authorId,
+                                                   @Param("status") Integer status);
+
+    /**
      * 按用户批量聚合「已发布内容数 / 获赞总数」（契约 1.6 的统计数据源）。
      *
      * <p>一次 GROUP BY 回全部，调用方拿到的行数 = 有已发布内容的用户数；

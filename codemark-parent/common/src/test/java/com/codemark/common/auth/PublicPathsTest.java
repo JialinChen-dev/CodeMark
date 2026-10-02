@@ -48,6 +48,13 @@ class PublicPathsTest {
     }
 
     @Test
+    @DisplayName("1.9 个人主页内容列表：GET 公开，POST 同路径不公开")
+    void user_contents_is_get_only() {
+        assertThat(PublicPaths.isPublic("GET", "/api/user/contents")).isTrue();
+        assertThat(PublicPaths.isPublic("POST", "/api/user/contents")).isFalse();
+    }
+
+    @Test
     @DisplayName("受保护路径不放行")
     void protected_paths_are_not_public() {
         assertThat(PublicPaths.isPublic("GET", "/api/user/me")).isFalse();
