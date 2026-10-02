@@ -22,7 +22,6 @@ import {
   adminUserStatusHandler,
 } from './admin-handlers'
 import { searchHandler } from './search-handlers'
-import { myContentsHandler, publicUserHandler } from './users-handlers'
 
 /**
  * MSW handlers —— 只拦「后端尚未实现」的接口
@@ -49,6 +48,8 @@ import { myContentsHandler, publicUserHandler } from './users-handlers'
  * | 搜索（2.10） | ⏳ mock | — |
  * | 互动域（点赞/评论/弹幕/通知） | ⏳ mock | — |
  * | 管理后台 4 个接口 | ⏳ mock（Day24） | — |
+ * | GET /api/user/users/{userId}（1.6） | ✅ 真后端 | **Day15** |
+ * | GET /api/user/contents（1.9） | ✅ 真后端 | **Day15** |
  *
  * 后端每实现一个接口，把这里对应的行删掉即可，前端零改动。
  * 未实现清单见 docs/api.md 第 6 节。
@@ -192,10 +193,6 @@ export const handlers = [
    * 搜索已在上方（必须在 contentDetailHandler 之前），见那里的说明。
    * 这里不再重复注册。
    */
-
-  // 用户域（1.6 公开信息、1.9 我的内容）
-  publicUserHandler,
-  myContentsHandler,
 
   ...contentPlaceholders,
   ...interactionPlaceholders,
