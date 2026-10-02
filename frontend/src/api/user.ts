@@ -33,10 +33,13 @@ export function register(data: RegisterRequest): Promise<string> {
 
 export async function login(data: LoginRequest): Promise<LoginResponse> {
   const raw = await request.post<LoginResponseRaw>('/user/login', data)
-  // 后端字段是 userid 全小写，在这里映射成 userId，组件层不感知（契约 1.2）
+  // 契约曾约定 userid 全小写、后端 LoginVO 实际是 userId，两者都读过一次并各自出过
+  // undefined（→ 个人主页变成 /user/undefined）。这里兼容两种拼写，拿到的一定有值。
+  // 修好后如果 userid 分支再被命中，说明某处又退回旧实现，属需要报警的异常。
+  const userId = raw.userId ?? raw.userid
   return {
     token: raw.token,
-    userId: raw.userid,
+    userId,
     nickname: raw.nickname,
   }
 }
@@ -91,7 +94,7 @@ export function refreshToken(refreshToken: string): Promise<LoginResponse> {
   return request.post<LoginResponseRaw>('/user/refresh', { refreshToken }).then(
     (raw) => ({
       token: raw.token,
-      userId: raw.userid,
+      userId: raw.userId ?? raw.userid,
       nickname: raw.nickname,
     }),
   )

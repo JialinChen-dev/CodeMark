@@ -52,12 +52,21 @@ export interface LoginRequest {
 
 export interface LoginResponseRaw {
   token: string
-  /** ⚠️ 后端字段名是 userid 全小写（docs/api.md 1.2 / 0.7-2），封装层映射为 userId */
-  userid: ID
+  /** 后端 LoginVO 现行字段名（docs/api.md 1.2） */
+  userId: ID
+  /**
+   * 历史字段名（全小写）。契约曾约定这个拼写，后端也确实用过 ——
+   * 保留在这里只为兼容：一旦读到它就说明某处还在用旧实现，属异常而非正常路径。
+   */
+  userid?: ID
+  username: string
   nickname: string
+  avatar: string | null
+  roles: string[]
+  expiresIn: number
 }
 
-/** 封装层映射后的登录响应：userid → userId，组件层不感知后端的命名瑕疵 */
+/** 封装层映射后的登录响应：只留组件层需要的三个字段（与后端 LoginVO 对齐） */
 export interface LoginResponse {
   token: string
   userId: ID
