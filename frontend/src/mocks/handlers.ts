@@ -2,7 +2,6 @@ import { http, HttpResponse } from 'msw'
 
 import { notImplemented } from './helpers'
 import { likeHandler, unlikeHandler } from './content-handlers'
-import { uploadHandler } from './publish-handlers'
 import { danmakuListHandler, sendDanmakuHandler } from './danmaku-handlers'
 import {
   commentListHandler,
@@ -50,6 +49,14 @@ import { searchHandler } from './search-handlers'
  * | 管理后台 4 个接口 | ⏳ mock（Day24） | — |
  * | GET /api/user/users/{userId}（1.6） | ✅ 真后端 | **Day15** |
  * | GET /api/user/contents（1.9） | ✅ 真后端 | **Day15** |
+ * | POST /api/content/upload（2.9.1） | ✅ 真后端 | **Day16** |
+ *
+ * ⚠️ 上传是同一个漏第 3 次：后端 2.9.1 早在 Day15 就落地了，mock 却一直注册着，
+ * dev 模式下所有上传都被 MSW 拦下走假数据，请求根本出不了浏览器。
+ * 项目规矩写了「每实现一个接口就摘对应 mock」—— 写了不执行等于没写。
+ * 摘除时 `publish-handlers.ts` 整个删除，里面的 UPLOAD_LIMITS / validateUpload
+ * 搬到 `src/utils/upload-limits.ts`：**它们是前端预校验规则，不是假数据**，
+ * 留在 mocks/ 会让生产代码依赖一个随时会被删掉的模块。
  *
  * 后端每实现一个接口，把这里对应的行删掉即可，前端零改动。
  * 未实现清单见 docs/api.md 第 6 节。
@@ -172,7 +179,6 @@ export const handlers = [
   searchHandler,
   likeHandler,
   unlikeHandler,
-  uploadHandler,
   danmakuListHandler,
   sendDanmakuHandler,
   commentListHandler,
