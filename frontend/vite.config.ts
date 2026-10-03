@@ -128,8 +128,21 @@ function rangeRequestPlugin(): Plugin {
 // 由这里代理到网关，浏览器视角是同源请求 → 完全不涉及跨域。
 const GATEWAY_TARGET = 'http://localhost:8080'
 
+/**
+ * 仓库根的 `.env`（模板见 `.env.example`）—— 后端落盘根、Nginx 端口、
+ * 前端媒体地址都从那里来，三端共用一份真源，避免「三处配置各自漂移」。
+ *
+ * ⚠️ 这里只用 `loadEnv` 读它，**没有设 `envDir`**。
+ * 因为 `envDir` 是**整体替换**而不是追加：一旦指向仓库根，
+ * `frontend/.env.development` 里的 VITE_USE_MOCK / VITE_API_BASE 就全读不到了
+ * （Vite 的 .env、.env.local、.env.[mode] 都从 envDir 一个目录取）。
+ * 后果是 dev 模式 MSW 不启用、未实现的接口全部打到真后端拿 404。
+ * 前端专属变量留在 frontend/.env.development，共用变量走仓库根 —— 各归各。
+ */
+const ENV_DIR = fileURLToPath(new URL('..', import.meta.url))
+
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const env = loadEnv(mode, ENV_DIR, 'VITE_')
 
   return {
     plugins: [
