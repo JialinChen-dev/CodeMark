@@ -35,3 +35,8 @@ e2e-*.png
 # 自动生成的类型声明
 src/types/auto-imports.d.ts
 src/types/components.d.ts
+
+# Vite 在加载 vite.config.ts 时会为每次热更新生成一个带时间戳的临时模块
+# （config 文件变更 → 重新编译 → 留下 .timestamp-xxx.mjs）。正常会被清掉，
+# 但 vite 进程被强杀时会残留几十个，所以必须忽略。
+vite.config.ts.timestamp-*.mjs
