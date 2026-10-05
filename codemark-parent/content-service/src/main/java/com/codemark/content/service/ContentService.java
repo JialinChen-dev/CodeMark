@@ -80,6 +80,11 @@ public interface ContentService extends IService<Content> {
     int getLikeCount(Long id);
 
     /**
+     * 内容是否存在。供互动服务校验弹幕/点赞挂在真实内容上（契约 3.6 / 3.7 的 2001）。
+     */
+    boolean exists(Long id);
+
+    /**
      * 个人主页内容列表（契约 1.9）。
      *
      * <p>入参是<b>已判定过</b>的 {@link MineContentsQuery}：谁是作者、能看哪些状态，

@@ -2,8 +2,12 @@ package com.codemark.interaction.service;
 
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
+import com.codemark.common.feign.ContentFeignClient;
+import com.codemark.common.result.Result;
 import com.codemark.interaction.dto.DanmakuCreateDTO;
+import com.codemark.interaction.dto.DanmakuVO;
 import com.codemark.interaction.entity.Danmaku;
+import com.codemark.interaction.service.impl.DanmakuRateLimiter;
 import com.codemark.interaction.mapper.DanmakuMapper;
 import com.codemark.interaction.service.impl.DanmakuServiceImpl;
 import com.codemark.interaction.support.MybatisPlusTestSupport;
@@ -22,7 +26,9 @@ import java.math.BigDecimal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,7 +50,12 @@ class DanmakuServiceImplTest {
     @Mock
     private DanmakuMapper danmakuMapper;
 
-    @InjectMocks
+    @Mock
+    private DanmakuRateLimiter rateLimiter;
+
+    @Mock
+    private ContentFeignClient contentFeignClient;
+
     private DanmakuServiceImpl service;
 
     @BeforeAll
@@ -54,7 +65,12 @@ class DanmakuServiceImplTest {
 
     @BeforeEach
     void injectBaseMapper() {
+        service = new DanmakuServiceImpl(rateLimiter, contentFeignClient);
         ReflectionTestUtils.setField(service, "baseMapper", danmakuMapper);
+        // 存在性校验（契约 3.6/3.7 的 2001）：默认「内容存在」，
+        // 不替每个用例设一遍 —— 只有专门测「不存在」的那条才改这个桩
+        lenient().when(contentFeignClient.contentExists(anyLong()))
+                .thenReturn(Result.success(Boolean.TRUE));
     }
 
     @Test
@@ -66,11 +82,11 @@ class DanmakuServiceImplTest {
         dto.setPlayTime(new BigDecimal("12.35"));
         stubInsertReturningId(1001L);
 
-        Danmaku saved = service.send(USER_ID, dto);
+        DanmakuVO saved = service.send(USER_ID, dto);
 
         assertThat(saved.getColor()).isEqualTo("#FFFFFF");
         assertThat(saved.getMode()).isEqualTo((byte) 1);
-        assertThat(saved.getUserId()).isEqualTo(USER_ID);
+        assertThat(saved.getContentId()).isEqualTo(700L);
         assertThat(saved.getId()).isEqualTo(1001L);
     }
 
@@ -85,7 +101,7 @@ class DanmakuServiceImplTest {
         dto.setMode((byte) 2);
         stubInsertReturningId(1002L);
 
-        Danmaku saved = service.send(USER_ID, dto);
+        DanmakuVO saved = service.send(USER_ID, dto);
 
         assertThat(saved.getColor()).isEqualTo("#FF0000");
         assertThat(saved.getMode()).isEqualTo((byte) 2);

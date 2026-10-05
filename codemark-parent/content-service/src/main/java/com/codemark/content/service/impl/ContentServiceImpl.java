@@ -288,14 +288,17 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         return readCountOrZero(id);
     }
 
+    @Override
+    public boolean exists(Long id) {
+        // 复用 selectLikeCount：它对不存在返回 null，正好就是「存在与否」的判据，
+        // 不需要为了这个布尔再写一条 SELECT
+        return baseMapper.selectLikeCount(id) != null;
+    }
+
     /** 计数不存在时给 0 而不是抛异常：只读接口的调用方要数字，不要异常 */
     private int readCountOrZero(Long id) {
         Integer count = baseMapper.selectLikeCount(id);
         return count == null ? 0 : count;
-    }
-
-    private boolean exists(Long id) {
-        return baseMapper.selectLikeCount(id) != null;
     }
 
     // ---------- 列表（Day13） ----------

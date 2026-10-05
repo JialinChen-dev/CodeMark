@@ -1,6 +1,7 @@
 package com.codemark.interaction.controller;
 
 import com.codemark.common.feign.ContentFeignClient;
+import com.codemark.common.result.Result;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.math.BigDecimal;
 
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -54,6 +58,36 @@ class DanmakuControllerIntegrationTest {
     @BeforeEach
     void clean() {
         jdbcTemplate.update("DELETE FROM danmaku WHERE content_id = ?", CONTENT_ID);
+        // 契约 3.6 / 3.7 的 2001：弹幕挂在真实内容上，所以每次都要问 content-service
+        // 「这个视频有没有」。默认「有」，专门测不存在的那条才改这个桩。
+        lenient().when(contentFeignClient.contentExists(anyLong()))
+                .thenReturn(Result.success(Boolean.TRUE));
+    }
+
+    @Test
+    @DisplayName("契约 3.6 + 2001：内容不存在 → 404，不返回空数组")
+    void contentMissingReturnsNotFound() throws Exception {
+        when(contentFeignClient.contentExists(CONTENT_ID)).thenReturn(Result.success(Boolean.FALSE));
+
+        mockMvc.perform(get("/api/interaction/danmaku")
+                        .param("contentId", String.valueOf(CONTENT_ID)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(2001));
+    }
+
+    @Test
+    @DisplayName("契约 3.7 + 2001：向不存在的视频发弹幕 → 404，不落库")
+    void sendToMissingContentRejected() throws Exception {
+        when(contentFeignClient.contentExists(CONTENT_ID)).thenReturn(Result.success(Boolean.FALSE));
+
+        mockMvc.perform(post("/api/interaction/danmaku")
+                        .with(trustedUser())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"contentId":700,"text":"幽灵弹幕","playTime":1.00}"""))
+                .andExpect(status().isNotFound());
+
+        org.assertj.core.api.Assertions.assertThat(rowCount()).isZero();
     }
 
     @Test

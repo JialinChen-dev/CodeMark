@@ -81,4 +81,17 @@ public class InternalContentController {
     public Result<Integer> getLikeCount(@PathVariable("id") Long id) {
         return Result.success(contentService.getLikeCount(id));
     }
+
+    /**
+     * 内容是否存在（Day19：弹幕挂在视频上，视频没了弹幕就是孤儿数据）。
+     *
+     * <p>返回 {@code false} 而不抛 2001：「不存在」对调用方是一个<b>答案</b>，
+     * 由它决定要不要抛。而「调用失败」才是错误 ——
+     * 两者混在一起，调用方就分不出「这个视频真没了」和「content-service 挂了」。</p>
+     */
+    @Operation(summary = "内容是否存在", description = "不存在返回 false，不抛异常")
+    @GetMapping("/{id}/exists")
+    public Result<Boolean> exists(@PathVariable("id") Long id) {
+        return Result.success(contentService.exists(id));
+    }
 }

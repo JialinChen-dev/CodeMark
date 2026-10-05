@@ -2,10 +2,12 @@ package com.codemark.interaction.ws;
 
 import com.codemark.common.utils.JwtUtils;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.web.socket.handler.WebSocketHandlerDecoratorFactory;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
@@ -95,6 +97,19 @@ public class DanmakuWebSocketConfig implements WebSocketMessageBrokerConfigurer 
         // 必须手动 initialize：它不经 Spring 容器生命周期，容器不会替我们调 initialize()
         scheduler.initialize();
         return scheduler;
+    }
+
+    /**
+     * 把「连接关闭时清理映射」接到真实回调上。
+     *
+     * <p>⚠️ 这一步<b>不能省</b>：{@code DanmakuSessionRegistry.unregister()} 是普通方法，
+     * Spring 不会自动调它。少注册这个 factory 的症状是
+     * 「功能全对、测试全绿、跑几天后内存一路涨」——
+     * 因为半开连接与僵尸连接都不会报任何错。</p>
+     */
+    @Bean
+    public WebSocketHandlerDecoratorFactory danmakuSessionCleanup(DanmakuSessionRegistry sessionRegistry) {
+        return DanmakuSessionRegistry.cleanupOnClose(sessionRegistry);
     }
 
     @Override

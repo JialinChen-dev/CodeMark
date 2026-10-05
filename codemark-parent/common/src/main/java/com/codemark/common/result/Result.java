@@ -6,6 +6,11 @@ import java.io.Serializable;
 
 @Getter
 public class Result<T> implements Serializable {
+
+    /** 成功码。判断成功一律走 isSuccess()，不要在调用点手写 200 ——
+     *  AGENT.md 禁止魔法数字，而「code == 200」这个判断在服务间调用点会重复出现多次。 */
+    public static final int SUCCESS_CODE = 200;
+
     private Integer code;
     private String msg;
     private T data;
@@ -14,14 +19,14 @@ public class Result<T> implements Serializable {
     //静态工厂
     public static <T> Result<T> success() {
         Result<T> result = new Result<>();
-        result.code = 200;
+        result.code = SUCCESS_CODE;
         result.msg = "success";
         return result;
     }
 
     public static <T> Result<T> success(T data) {
         Result<T> result = new Result<>();
-        result.code = 200;
+        result.code = SUCCESS_CODE;
         result.msg = "success";
         result.data = data;
         return result;
@@ -43,6 +48,14 @@ public class Result<T> implements Serializable {
     public static <T> Result<T> fail(com.codemark.common.exception.ErrorCode errorCode){
         return fail(errorCode.getCode(), errorCode.getMessage());
     }
+    /**
+     * 是否成功。服务间调用的调用点一律问这个，不直接比 code ——
+     * 比 code 就要写 200，而 200 是魔法数字。
+     */
+    public boolean isSuccess() {
+        return code != null && code == SUCCESS_CODE;
+    }
+
     public static <T> Result<T> error(String msg){
         Result<T> result = new Result<>();
         result.code = 500;

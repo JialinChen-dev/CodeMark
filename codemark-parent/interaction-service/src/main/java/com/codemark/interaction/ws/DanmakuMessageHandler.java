@@ -3,7 +3,7 @@ package com.codemark.interaction.ws;
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
 import com.codemark.interaction.dto.DanmakuCreateDTO;
-import com.codemark.interaction.entity.Danmaku;
+import com.codemark.interaction.dto.DanmakuVO;
 import com.codemark.interaction.service.DanmakuService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,9 +58,12 @@ public class DanmakuMessageHandler {
     @MessageMapping("/danmaku")
     public void send(@org.springframework.lang.Nullable Map<String, Object> sessionAttributes,
                      @Payload DanmakuCreateDTO dto) {
-        Danmaku saved = danmakuService.send(requireUserId(sessionAttributes), dto);
+        Long userId = requireUserId(sessionAttributes);
+        DanmakuVO saved = danmakuService.send(userId, dto);
         messagingTemplate.convertAndSend("/topic/danmaku/" + saved.getContentId(), saved);
-        log.debug("弹幕已广播：contentId={}, userId={}", saved.getContentId(), saved.getUserId());
+        // 日志里记userId 而不是返回体：VO 刻意不带 userId（观众不该知道是谁发的），
+        // 但排查「谁刷屏」时又需要它
+        log.debug("弹幕已广播：contentId={}, userId={}", saved.getContentId(), userId);
     }
 
     /**

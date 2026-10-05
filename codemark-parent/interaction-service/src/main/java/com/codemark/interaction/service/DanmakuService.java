@@ -1,8 +1,9 @@
 package com.codemark.interaction.service;
 
-import com.codemark.interaction.entity.Danmaku;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.codemark.interaction.dto.DanmakuCreateDTO;
+import com.codemark.interaction.entity.Danmaku;
+import com.codemark.interaction.dto.DanmakuVO;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -26,12 +27,12 @@ public interface DanmakuService extends IService<Danmaku> {
      * @param start起始秒，默认 0
      * @param end      结束秒，null 表示不限
      */
-    List<Danmaku> listByRange(Long contentId, BigDecimal start, BigDecimal end);
+    List<DanmakuVO> listByRange(Long contentId, BigDecimal start, BigDecimal end);
 
     /**
      * 发送弹幕（契约 3.7，同步落库版；Day32 会改成异步管道）。
      *
      * @param userId 发送者，取自会话上下文，<b>不接受</b>请求体传入
      */
-    Danmaku send(Long userId, DanmakuCreateDTO dto);
+    DanmakuVO send(Long userId, DanmakuCreateDTO dto);
 }

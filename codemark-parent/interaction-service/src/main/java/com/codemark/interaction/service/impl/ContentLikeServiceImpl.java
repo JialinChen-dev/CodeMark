@@ -126,11 +126,13 @@ public class ContentLikeServiceImpl extends ServiceImpl<ContentLikeMapper, Conte
      * 而不是让每个调用点各写一遍 if (code != 200)。
      */
     private int unwrap(Result<Integer> result) {
-        if (result.getCode() != null && result.getCode() == 200) {
+        if (result.isSuccess()) {
             return result.getData();
         }
-        ErrorCode errorCode = result.getCode() == null ? null : ErrorCode.of(result.getCode());
+        ErrorCode errorCode = ErrorCode.of(result.getCode() == null ? -1 : result.getCode());
         if (errorCode == null) {
+            // 拿不到对应枚举说明对端返了本工程没收录的 code。
+            // 不能当成功返回、也不能原样抛出（文案就丢了），统一按下游不可用处理。
             throw new BusinessException(ErrorCode.DOWNSTREAM_UNAVAILABLE, result.getMsg());
         }
         throw new BusinessException(errorCode);

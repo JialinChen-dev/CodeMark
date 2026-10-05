@@ -3,7 +3,7 @@ package com.codemark.interaction.controller;
 import com.codemark.common.result.Result;
 import com.codemark.common.utils.UserContextHolder;
 import com.codemark.interaction.dto.DanmakuCreateDTO;
-import com.codemark.interaction.entity.Danmaku;
+import com.codemark.interaction.dto.DanmakuVO;
 import com.codemark.interaction.service.DanmakuService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -45,7 +45,7 @@ public class DanmakuController {
      */
     @Operation(summary = "历史弹幕", description = "闭区间 [start, end]；start 默认 0，end 默认不限")
     @GetMapping("/api/interaction/danmaku")
-    public Result<List<Danmaku>> list(@RequestParam("contentId") Long contentId,
+    public Result<List<DanmakuVO>> list(@RequestParam("contentId") Long contentId,
                                        @RequestParam(value = "start", required = false) BigDecimal start,
                                        @RequestParam(value = "end", required = false) BigDecimal end) {
         return Result.success(danmakuService.listByRange(contentId, start, end));
@@ -58,7 +58,7 @@ public class DanmakuController {
      */
     @Operation(summary = "发送弹幕", description = "同步落库；Day32 会改成 Kafka 异步")
     @PostMapping("/api/interaction/danmaku")
-    public Result<Danmaku> send(@Valid @RequestBody DanmakuCreateDTO dto) {
+    public Result<DanmakuVO> send(@Valid @RequestBody DanmakuCreateDTO dto) {
         return Result.success(danmakuService.send(UserContextHolder.getUserId(), dto));
     }
 }

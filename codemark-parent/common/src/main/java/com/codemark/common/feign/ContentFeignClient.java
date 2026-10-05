@@ -58,4 +58,17 @@ public interface ContentFeignClient {
      */
     @GetMapping("/internal/contents/{id}/like-count")
     Result<Integer> getLikeCount(@PathVariable("id") Long id);
+
+    /**
+     * 内容是否存在（Day19 契约 3.6/ 3.7 要求「内容不存在」返回 2001）。
+     *
+     * <p>为什么互动服务要问内容服务「这个视频有没有」：
+     * 它自己没有 content 表，而弹幕挂在视频上 —— 视频被删了弹幕就成了孤儿数据。
+     * <b>跨库直查等于把服务边界拆掉</b>（理由同 {@code InternalContentController} 的类注释）。</p>
+     *
+     * <p>⚠️ 返回 false 不是错误，只有「调用本身失败」才是 ——
+     * 所以失败与「不存在」要能被区分，见 {@code InternalContentController} 的实现。</p>
+     */
+    @GetMapping("/internal/contents/{id}/exists")
+    Result<Boolean> contentExists(@PathVariable("id") Long id);
 }

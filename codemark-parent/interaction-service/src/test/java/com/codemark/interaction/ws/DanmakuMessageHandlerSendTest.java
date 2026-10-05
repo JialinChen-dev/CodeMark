@@ -2,8 +2,9 @@ package com.codemark.interaction.ws;
 
 import com.codemark.common.exception.BusinessException;
 import com.codemark.interaction.dto.DanmakuCreateDTO;
-import com.codemark.interaction.entity.Danmaku;
+import com.codemark.interaction.dto.DanmakuVO;
 import com.codemark.interaction.service.DanmakuService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,18 +51,21 @@ class DanmakuMessageHandlerSendTest {
     @Mock
     private SimpMessagingTemplate messagingTemplate;
 
-    @InjectMocks
     private DanmakuMessageHandler controller;
 
     /** 已落库的弹幕：处理器要拿它的 contentId 去拼广播目的地 */
-    private Danmaku savedDanmaku() {
-        Danmaku saved = new Danmaku();
+    private DanmakuVO savedDanmaku() {
+        DanmakuVO saved = new DanmakuVO();
         saved.setId(1001L);
         saved.setContentId(700L);
-        saved.setUserId(7L);
         saved.setText("前方高能");
         saved.setPlayTime(new BigDecimal("12.35"));
         return saved;
+    }
+
+    @BeforeEach
+    void createHandler() {
+        controller = new DanmakuMessageHandler(danmakuService, messagingTemplate);
     }
 
     @Test
@@ -83,7 +87,7 @@ class DanmakuMessageHandlerSendTest {
 
         verify(danmakuService).send(org.mockito.ArgumentMatchers.eq(7L), any(DanmakuCreateDTO.class));
         // 广播目的地必须带上 contentId，否则所有视频的弹幕会混在一个 topic 里
-        verify(messagingTemplate).convertAndSend(eq("/topic/danmaku/700"), any(Danmaku.class));
+        verify(messagingTemplate).convertAndSend(eq("/topic/danmaku/700"), any(DanmakuVO.class));
     }
 
     @Test
