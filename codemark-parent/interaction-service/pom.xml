@@ -77,6 +77,26 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
+
+        <!-- Day19：STOMP over WebSocket（api.md 3.8）。
+             这个 starter 会自动装配 EnableWebSocketMessageBroker 的基础设施，
+             我们只提供 @EnableWebSocketMessageBroker 配置 + 握手拦截器。
+             SockJS 客户端（前端用 @stomp/stompjs + sockjs-client）需要它，
+             同时保留原生 WebSocket 端点 /ws/danmaku。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-websocket</artifactId>
+        </dependency>
+
+        <!-- H2：test/resources/application.yml 把数据源指向它。
+             没有这个依赖会报 "Cannot load driver class: org.h2.Driver"，
+             容器起不来，所有 @SpringBootTest 全红。
+             版本由 SpringBoot BOM 托管，不写死。 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: interaction-service
+  datasource:
+    # H2 内存库，MySQL 兼容模式。DATABASE_TO_LOWER=TRUE 让表名小写，与 MP 生成的 SQL 对齐；
+    # DB_CLOSE_DELAY=-1 让库在同一个 JVM 内跨测试用例存活（否则每个用例都是一个空库）。
+    url: jdbc:h2:mem:interactiondb;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+    service-registry:
+      auto-registration:
+        enabled: false
+    compatibility-verifier:
+      enabled: false
+
+mybatis-plus:
+  mapper-locations: classpath*:com/codemark/**/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+jwt:
+  # 与网关、各服务同一份密钥配置。测试里用它签 token 走真实验签路径，
+  # 而不是 mock 掉 JwtUtils —— mock 掉就测不到「token 能不能被解出来」这件事。
+  secret: chenjialin0712codemarkservice0910
+  expire: 7200
+
+# Day19 避坑提醒：必须配心跳。生产值 30s/60s，这里调小让测试不必真等。
+codemark:
+  danmaku:
+    heartbeat:
+      send-interval-ms: 60000
+      receive-timeout-ms: 90000
+
+logging:
+  level:
+    com.codemark: DEBUG

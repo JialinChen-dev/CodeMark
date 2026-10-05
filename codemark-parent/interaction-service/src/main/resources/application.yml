@@ -25,3 +25,16 @@ mybatis-plus:
     banner: false
 
 # 公开路径已收敛到 common 的 PublicPaths（api.md 0.4），原因见 content-service 的同名注释
+
+# Day19：握手期鉴权要在这份配置上验签，所以 JwtUtils 的密钥必须与网关、user-service 一致。
+# 缺这一段启动就失败（${jwt.secret} 解析不了），而不是"起来了但鉴权不对"。
+jwt:
+  secret: chenjialin0712codemarkservice0910
+  expire: 7200   # 秒
+
+# Day19：STOMP 心跳。必须配，否则半开连接会让服务端的连接表一直涨（内存泄漏 + 僵尸连接）。
+codemark:
+  danmaku:
+    heartbeat:
+      send-interval-ms: 30000      # 服务端每30s 给客户端发心跳
+      receive-timeout-ms: 60000    # 60s 收不到任何帧（含心跳）就判定断连

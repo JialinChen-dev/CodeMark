@@ -7,6 +7,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,5 +45,40 @@ public class InternalContentController {
     public Result<List<ContentStatsVO>> stats(
             @RequestParam(value = "userIds", required = false) List<Long> userIds) {
         return Result.success(contentService.statsByUserIds(userIds));
+    }
+
+    /**
+     * 原子自增点赞数，返回自增后的最新值（Day21）。
+     *
+     * <p>{@code delta} 放在查询参数而不是请求体：这是一次纯粹的计数变更，
+     * 没有需要校验的字段，POST + query param 最省事，也避免为它建一个只含一个
+     * 整数字段的 DTO。</p>
+     */
+    @Operation(summary = "原子自增点赞数", description = "SQL 内做加法，返回自增后的值；内容不存在返回 2001")
+    @PostMapping("/{id}/like-count")
+    public Result<Integer> addLikeCount(@PathVariable("id") Long id,
+                                        @RequestParam("delta") int delta) {
+        return Result.success(contentService.addLikeCount(id, delta));
+    }
+
+    /**
+     * 原子自减点赞数，计数已为 0 时不减并返回 0（Day21 防负数）。
+     *
+     * <p>与自增分成两个端点而不是共��个 delta：减法必须带 {@code AND like_count > 0}，
+     * 加法不需要。合成一个就要在 SQL 里写条件套条件，可读性和可测性都变差。</p>
+     */
+    @Operation(summary = "原子自减点赞数", description = "计数已为 0 时不减并返回 0；内容不存在返回 2001")
+    @PostMapping("/{id}/like-count/decrease")
+    public Result<Integer> subLikeCount(@PathVariable("id") Long id) {
+        return Result.success(contentService.subLikeCount(id));
+    }
+
+    /**
+     * 只读点赞数（Day21 幂等路径用：已点赞时不能再改计数，但响应仍要带最新值）。
+     */
+    @Operation(summary = "只读点赞数", description = "内容不存在返回 0")
+    @GetMapping("/{id}/like-count")
+    public Result<Integer> getLikeCount(@PathVariable("id") Long id) {
+        return Result.success(contentService.getLikeCount(id));
     }
 }

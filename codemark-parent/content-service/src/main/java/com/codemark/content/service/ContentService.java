@@ -60,6 +60,26 @@ public interface ContentService extends IService<Content> {
     List<ContentStatsVO> statsByUserIds(List<Long> userIds);
 
     /**
+     * 原子自增点赞数，返回自增后的最新值（Day21，ADR-018 决策 B）。
+     *
+     * <p>内容不存在抛 {@code CONTENT_NOT_FOUND}（2001）。</p>
+     */
+    int addLikeCount(Long id, int delta);
+
+    /**
+     * 原子自减点赞数，计数已为 0 时不减并返回 0（Day21 防负数）。
+     *
+     * <p>内容不存在抛 {@code CONTENT_NOT_FOUND}（2001）——
+     * 必须与「计数为 0」区分开，所以要多回读一次。</p>
+     */
+    int subLikeCount(Long id);
+
+    /**
+     * 只读点赞数。内容不存在返回 0（幂等路径要的是一个数字，不是一个异常）。
+     */
+    int getLikeCount(Long id);
+
+    /**
      * 个人主页内容列表（契约 1.9）。
      *
      * <p>入参是<b>已判定过</b>的 {@link MineContentsQuery}：谁是作者、能看哪些状态，

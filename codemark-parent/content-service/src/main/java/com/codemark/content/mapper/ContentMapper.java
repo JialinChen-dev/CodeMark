@@ -7,6 +7,8 @@ import com.codemark.common.feign.ContentStatsVO;
 import com.codemark.content.vo.ContentBriefRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -60,4 +62,35 @@ public interface ContentMapper extends BaseMapper<Content> {
      * @param userIds 用户ID列表；调用方保证非空（空列表会让 IN () 变成语法错误）
      */
     List<ContentStatsVO> selectStatsByUserIds(@Param("userIds") List<Long> userIds);
+
+    /**
+     * 原子自增点赞数（Day21）。<b>影响行数</b>是判据：1 = 加上了，0 = 内容不存在。
+     *
+     * <p>SQL 里做加法而不是 Java 读出来加一再写回：后者是读改写，
+     * 并发下会丢更新（实测 20 并发各+1，最终只到 1）。</p>
+     *
+     * <p>⚠️ 计数类字段禁用 {@code updateById} —— 它本质也是读改写
+     * （{@code SET like_count = ?} 带上读到的旧值），并发下同样丢。</p>
+     */
+    @Update("UPDATE content SET like_count = like_count + #{delta} WHERE id = #{id}")
+    int addLikeCount(@Param("id") Long id, @Param("delta") int delta);
+
+    /**
+     * 原子自减点赞数，且<b>把下界写进 SQL 条件里</b>（Day21 防负数）。
+     *
+     * <p>返回 0 有两种含义：内容不存在，或计数已经是 0。
+     * 调用方需要区分（前者抛 2001，后者返回 0），所以要再回读一次。</p>
+     *
+     * <p>为什么条件写在 SQL 而不是 Java 里 if 一下：check 和 use 之间有间隙，
+     * 仍然是 TOCTOU。这个错误不报错、接口全绿，只是数会慢慢变负。</p>
+     */
+    @Update("UPDATE content SET like_count = like_count - 1 WHERE id = #{id} AND like_count > 0")
+    int subLikeCountWherePositive(@Param("id") Long id);
+
+    /**
+     * 只读点赞数。内容不存在返回 {@code null} 而非 0 ——
+     * 「不存在」与「存在但没人点赞」在调用方那里要走出两条不同的路。</p>
+     */
+    @Select("SELECT like_count FROM content WHERE id = #{id}")
+    Integer selectLikeCount(@Param("id") Long id);
 }

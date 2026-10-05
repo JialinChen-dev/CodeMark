@@ -261,6 +261,43 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         return baseMapper.selectStatsByUserIds(userIds);
     }
 
+    // ---------- 点赞计数（Day21，ADR-018 决策 B） ----------
+
+    @Override
+    public int addLikeCount(Long id, int delta) {
+        // 影响行数是判据：0 = 这条内容不存在。不能靠「先查存在再改」——
+        // 那是 TOCTOU，而且一次交互两次 SQL；UPDATE 自己会告诉你有没有命中。
+        if (baseMapper.addLikeCount(id, delta) == 0) {
+            throw new BusinessException(ErrorCode.CONTENT_NOT_FOUND);
+        }
+        return readCountOrZero(id);
+    }
+
+    @Override
+    public int subLikeCount(Long id) {
+        // 影响 0 行有两种可能：内容不存在，或计数已经是 0。
+        // 两者对调用方的意义完全不同（前者 404，后者成功返回 0），所以必须回读一次。
+        if (baseMapper.subLikeCountWherePositive(id) == 0 && !exists(id)) {
+            throw new BusinessException(ErrorCode.CONTENT_NOT_FOUND);
+        }
+        return readCountOrZero(id);
+    }
+
+    @Override
+    public int getLikeCount(Long id) {
+        return readCountOrZero(id);
+    }
+
+    /** 计数不存在时给 0 而不是抛异常：只读接口的调用方要数字，不要异常 */
+    private int readCountOrZero(Long id) {
+        Integer count = baseMapper.selectLikeCount(id);
+        return count == null ? 0 : count;
+    }
+
+    private boolean exists(Long id) {
+        return baseMapper.selectLikeCount(id) != null;
+    }
+
     // ---------- 列表（Day13） ----------
 
     /**
