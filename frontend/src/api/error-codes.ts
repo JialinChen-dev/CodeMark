@@ -41,6 +41,12 @@ export const ErrorCode = {
   FILE_TYPE_UNSUPPORTED: 2006,
   FILE_TOO_LARGE: 2007,
   TAG_NOT_FOUND: 2008,
+  /** 分片上传：任务不存在 / 已过期 / 属于他人。三者共用一个码 */
+  UPLOAD_TASK_INVALID: 2009,
+  /** 分片上传：合并时分片不完整（缺片）。状态会回退到 UPLOADING，允许补传 */
+  CHUNK_INCOMPLETE: 2010,
+  /** 分片上传：当前任务状态不允许该操作（已合并后继续传片等） */
+  UPLOAD_STATE_INVALID: 2011,
 
   /** 互动域 3xxx */
   ALREADY_LIKED: 3001,
@@ -90,6 +96,9 @@ const MESSAGES: Record<number, string> = {
   [ErrorCode.FILE_TYPE_UNSUPPORTED]: '文件格式不支持，请换一个文件。',
   [ErrorCode.FILE_TOO_LARGE]: '文件太大了，请压缩后再上传。',
   [ErrorCode.TAG_NOT_FOUND]: '标签不存在。',
+  [ErrorCode.UPLOAD_TASK_INVALID]: '上传任务已过期，请重新选择文件。',
+  [ErrorCode.CHUNK_INCOMPLETE]: '还有分片没传完，请重试。',
+  [ErrorCode.UPLOAD_STATE_INVALID]: '当前状态不支持这个操作。',
 
   [ErrorCode.ALREADY_LIKED]: '你已经点过赞了。',
   [ErrorCode.NOT_LIKED]: '还没有点赞，无法取消。',

@@ -1,5 +1,8 @@
 import { request } from './http'
 import type {
+  ChunkInitRequest,
+  ChunkInitResponse,
+  ChunkUploadResponse,
   ContentBrief,
   ContentDetail,
   ContentListQuery,
@@ -132,6 +135,53 @@ export function updateTag(
 /** 2.12 管理员：删除标签（Day11 已接入真后端；标签下仍有内容时后端返回 2004） */
 export function deleteTag(tagId: ID): Promise<null> {
   return request.delete<null>(`/content/tags/${tagId}`)
+}
+
+/* ============================================================
+   2.9.2 分片上传（video）—— 发布视频的唯一路径
+   ============================================================ */
+
+/** ① 初始化：拿 uploadId，并问清服务端已有哪些分片（断点续传） */
+export function initChunkUpload(
+  data: ChunkInitRequest,
+): Promise<ChunkInitResponse> {
+  return request.post<ChunkInitResponse>('/content/upload/chunk/init', data)
+}
+
+/**
+ * ② 上传单片。
+ *
+ * 幂等由服务端保证：同一 (uploadId, chunkIndex) 重复或并发上传都返回
+ * 200 + 相同 received。所以这里不做「本地去重」—— 那只会让真重试变得不可能。
+ */
+export function uploadChunk(
+  uploadId: string,
+  chunkIndex: number,
+  file: Blob,
+  onProgress?: (percent: number) => void,
+): Promise<ChunkUploadResponse> {
+  const form = new FormData()
+  form.append('file', file)
+
+  return request.post<ChunkUploadResponse>('/content/upload/chunk', form, {
+    params: { uploadId, chunkIndex },
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 5 * 60 * 1000,
+    onUploadProgress: (event) => {
+      if (onProgress && event.total) {
+        onProgress(Math.round((event.loaded * 100) / event.total))
+      }
+    },
+  })
+}
+
+/** ③ 合并：服务端按**数字序号**排序，返回可访问的 url（重复调用幂等） */
+export function mergeChunkUpload(
+  uploadId: string,
+): Promise<UploadResponse> {
+  return request.post<UploadResponse>('/content/upload/chunk/merge', {
+    uploadId,
+  })
 }
 
 /** 内容类型 → 展示文案。集中在这里，避免各组件各写一遍 */

@@ -222,6 +222,45 @@ export interface UploadResponse {
   size: number
 }
 
+/* ---------- 2.9.2 分片上传（video）---------- */
+
+/**
+ * 视频**只能**走分片上传：后端 UploadServiceImpl.requireType 明确拒绝
+ * 单片接口收 video（400「请走分片上传接口」）。所以下面三件套不是
+ * 「大文件的可选优化」，而是发布视频的唯一路径。
+ */
+export interface ChunkInitRequest {
+  type: 'video'
+  /** 仅用于校验扩展名与回显，服务端绝不拿它拼路径 */
+  fileName: string
+  fileSize: number
+  /** 单片字节，契约允许 1~10MB */
+  chunkSize: number
+  /** 必须等于 ceil(fileSize / chunkSize)，服务端会校验 */
+  totalChunks: number
+  /** 二期：秒传 + 断点续传。当前后端不依赖它 */
+  fileMd5?: string
+}
+
+export interface ChunkInitResponse {
+  /** 32 位小写 hex */
+  uploadId: string
+  /** false = 秒传命中，直接用 url，不用传任何分片 */
+  needUpload: boolean
+  /** 服务端已收到的分片序号，续传时跳过这些 */
+  uploadedIndexes: number[]
+  /** 仅秒传命中时有值 */
+  url: string | null
+  expireAt: ISODateTime
+}
+
+export interface ChunkUploadResponse {
+  uploadId: string
+  chunkIndex: number
+  /** 服务端已收到的分片总数，供前端显示进度 */
+  received: number
+}
+
 /* ============================ 互动 ============================ */
 
 /** 点赞/取消点赞共用响应：返回操作后状态与最新计数，前端无需本地猜测 */

@@ -21,6 +21,11 @@ import {
   adminUserStatusHandler,
 } from './admin-handlers'
 import { searchHandler } from './search-handlers'
+import {
+  chunkInitHandler,
+  chunkMergeHandler,
+  chunkUploadHandler,
+} from './upload-handlers'
 
 /**
  * MSW handlers —— 只拦「后端尚未实现」的接口
@@ -50,6 +55,7 @@ import { searchHandler } from './search-handlers'
  * | GET /api/user/users/{userId}（1.6） | ✅ 真后端 | **Day15** |
  * | GET /api/user/contents（1.9） | ✅ 真后端 | **Day15** |
  * | POST /api/content/upload（2.9.1） | ✅ 真后端 | **Day16** |
+ * | 分片上传 3 端点（2.9.2） | ⏳ mock（后端有实现，但视频主链路要能在无后端下走通） | **Day18** |
  *
  * ⚠️ 上传是同一个漏第 3 次：后端 2.9.1 早在 Day15 就落地了，mock 却一直注册着，
  * dev 模式下所有上传都被 MSW 拦下走假数据，请求根本出不了浏览器。
@@ -82,9 +88,15 @@ const logoutHandler = http.post('/api/user/logout', () =>
    ============================================================ */
 
 const userPlaceholders = [
-  // 注意：GET /api/user/users/:userId（1.6）与 GET /api/user/contents（1.9）
-  // 已由 users-handlers.ts 提供内存实现，不在这里
-  // 注意：PUT /api/user/profile（1.7）已于 Day14 摘除 —— 后端早已实现，
+  // GET /api/user/users/:userId（1.6）与 GET /api/user/contents（1.9）
+  // 已于 Day15 随后端落地一并摘除，走真后端。
+  //
+  // ⚠️ 这里曾有一句注释写着「已由 users-handlers.ts 提供内存实现」，
+  // 但 src/mocks/ 下从来没有这个文件 —— 注释与实现脱节，
+  // 会让人以为这两个接口本地能跑而白排查一轮。
+  // 判据规则：**注释里提到的文件必须真的存在**，否则删掉注释而不是修注释。
+  //
+  // PUT /api/user/profile（1.7）已于 Day14 摘除 —— 后端早已实现，
   // 这里却一直返回 501，是「契约漂移」的标本：后端演进到 v2、mock 停在 v1。
   http.put('/api/user/password', () => notImplemented('修改密码')),
 ]
@@ -194,6 +206,22 @@ export const handlers = [
   adminReviewHandler,
   adminUserListHandler,
   adminUserStatusHandler,
+
+  /*
+   * 分片上传 3 端点（2.9.2，契约见 docs/api.md）
+   * ------------------------------------------------------------
+   * ⚠️ 明明后端已实现，这里为什么还留着 mock？
+   * 判据不是「后端写没写」，而是「**能不能演示**」：
+   * 视频发布是 Day18 刚打通的链路，若跟着 2.9.1 一起摘掉，
+   * 本地 `pnpm dev` 下发布页的视频路径就完全没法验证
+   * （分片并发、幂等、缺片补传、合并校验全都跑不到）。
+   * 这跟 2.9.1 当初摘掉的情形不同 —— 那时候还有单片接口可以演示。
+   *
+   * 后端联调时删掉这三行即可，前端零改动。
+   */
+  chunkInitHandler,
+  chunkUploadHandler,
+  chunkMergeHandler,
 
   /*
    * 搜索已在上方（必须在 contentDetailHandler 之前），见那里的说明。

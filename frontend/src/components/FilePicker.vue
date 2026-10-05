@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import Icon from '@/components/Icon.vue'
 import type { UploadStatus } from '@/composables/useFileUpload'
+import type { ChunkUploadStatus } from '@/composables/useChunkUpload'
 
 /**
  * 文件选择区
@@ -18,6 +19,14 @@ import type { UploadStatus } from '@/composables/useFileUpload'
  * 用 div 加 click 再自己调 input.click() 会丢掉键盘可达性。
  */
 
+/**
+ * 状态取两台状态机的并集，而不是收窄成其中一种。
+ *   UploadStatus      单片（cover / avatar，2.9.1）
+ *   ChunkUploadStatus 分片（video，2.9.2，多一个 merging 态）
+ * 收窄会让这个组件只能服务其中一条路径，为了类型好看而砍功能。
+ */
+type PickerStatus = UploadStatus | ChunkUploadStatus
+
 const props = withDefaults(
   defineProps<{
     /** 选择区的标题 */
@@ -26,7 +35,7 @@ const props = withDefaults(
     hint?: string
     /** 原生 accept 属性 */
     accept?: string
-    status: UploadStatus
+    status: PickerStatus
     progress?: number
     errorMessage?: string
     /** 已选文件名 */
@@ -37,6 +46,8 @@ const props = withDefaults(
     previewUrl?: string | null
     /** 已就绪的额外信息行（比如视频时长与清晰度） */
     metaText?: string
+    /** 进度右侧的补充说明（如「第 12 / 205 片」）。分片上传才有意义 */
+    progressDetail?: string | null
     disabled?: boolean
   }>(),
   {
@@ -48,6 +59,7 @@ const props = withDefaults(
     fileSize: null,
     previewUrl: null,
     metaText: '',
+    progressDetail: null,
     disabled: false,
   },
 )
@@ -58,7 +70,10 @@ const emit = defineEmits<{
 }>()
 
 const busy = computed(
-  () => props.status === 'reading' || props.status === 'uploading',
+  () =>
+    props.status === 'reading' ||
+    props.status === 'uploading' ||
+    props.status === 'merging',
 )
 
 const ready = computed(() => props.status === 'ready')
@@ -91,6 +106,10 @@ const statusText = computed(() => {
       return '正在读取文件信息…'
     case 'uploading':
       return `正在上传 ${props.progress}%`
+    // 合并阶段不能说"上传中"：那时所有分片都到了，正在服务端拼成一个文件。
+    // 说成"上传中"会让用户以为还在传，重复点重试
+    case 'merging':
+      return '正在合并分片…'
     case 'ready':
       return '已上传'
     default:
@@ -133,6 +152,7 @@ const statusText = computed(() => {
         </p>
         <p v-if="statusText" class="picker__status cm-mono" :class="{ 'picker__status--error': status === 'error' }">
           {{ statusText }}
+          <span v-if="progressDetail" class="picker__detail">· {{ progressDetail }}</span>
         </p>
       </div>
 
@@ -248,6 +268,10 @@ const statusText = computed(() => {
 
 .picker__status--error {
   color: var(--cm-danger);
+}
+
+.picker__detail {
+  color: var(--cm-ink-4);
 }
 
 .picker__clear {

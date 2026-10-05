@@ -7,6 +7,8 @@ import FilePicker from '@/components/FilePicker.vue'
 import { listTags, publishContent } from '@/api/content'
 import { BusinessError } from '@/api/http'
 import { useFileUpload } from '@/composables/useFileUpload'
+import { useChunkUpload } from '@/composables/useChunkUpload'
+import { chunkCountOf } from '@/utils/upload-limits'
 import { formatDuration } from '@/utils/time'
 import type { ContentType, Tag } from '@/api/types'
 
@@ -47,7 +49,15 @@ const tags = ref<Tag[]>([])
 const tagsUnavailable = ref(false)
 
 const cover = useFileUpload('cover')
-const video = useFileUpload('video')
+
+/**
+ * 视频走**另一个** composable：useChunkUpload（分片）而不是 useFileUpload（单片）。
+ *
+ * 这不是「哪个更好」的选择，是后端定的：UploadServiceImpl.requireType 明确
+ * 拒绝单片接口收 video，返回 400「请走分片上传接口」。所以视频只有分片这条路，
+ * 单片那条对它是死路。封面仍然走单片（2.9.1 接受 cover/avatar）。
+ */
+const video = useChunkUpload()
 
 /**
  * 解构出状态 ref 与动作。
@@ -74,6 +84,7 @@ const {
   metadata: videoMetadata,
   file: videoFile,
   url: videoUrl,
+  uploadedCount: videoUploaded,
   isBusy: videoBusy,
   isReady: videoReady,
   reset: resetVideo,
@@ -100,6 +111,11 @@ const videoMetaText = computed(() => {
   if (meta.width && meta.height) parts.push(`${meta.width}×${meta.height}`)
   return parts.join(' · ')
 })
+
+/** 分片总数，供进度区显示「第 N / M 片」 */
+const chunkTotal = computed(() =>
+  videoFile.value ? chunkCountOf(videoFile.value.size) : 0,
+)
 
 const canSubmit = computed(() => {
   if (submitting.value) return false
@@ -289,7 +305,7 @@ onUnmounted(() => {
             </h2>
             <FilePicker
               label="选择视频文件"
-              hint="仅 mp4 · 最大 100MB"
+              hint="仅 mp4 · 最大 2GB"
               accept="video/mp4"
               :status="videoStatus"
               :progress="videoProgress"
@@ -297,12 +313,18 @@ onUnmounted(() => {
               :file-name="videoFile?.name ?? null"
               :file-size="videoMetadata?.fileSize ?? null"
               :meta-text="videoMetaText"
+              :progress-detail="
+                videoStatus === 'uploading' && chunkTotal > 0
+                  ? `第 ${videoUploaded} / ${chunkTotal} 片`
+                  : null
+              "
               @selected="selectVideo"
               @cleared="resetVideo"
             />
             <p class="field__hint">
-              时长与清晰度由浏览器直接读取，不需要等上传完成。后端 MVP 不做转码，
-              所以这些信息随表单一起提交。
+              大文件会自动切片并发上传，中途失败只重传失败的那一片。
+              时长与清晰度由浏览器直接读取，不需要等上传完成 ——
+              后端 MVP 不做转码，所以这些信息随表单一起提交。
             </p>
           </section>
 
