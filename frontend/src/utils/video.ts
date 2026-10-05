@@ -88,12 +88,28 @@ export function readVideoMetadata(file: File): Promise<VideoMetadata> {
       }
 
       settled = true
+
+      /**
+       * ⚠️ 必须在 cleanup() **之前**把 duration 取出来。
+       *
+       * cleanup() 里的 `video.load()` 会重置媒体元素，之后 `video.duration`
+       * 变成 NaN —— 而 `Math.round(NaN)` 还是 NaN，JSON 序列化时变成 **null**，
+       * 后端收到 null 就抛「视频时长不能为空」。
+       *
+       * 这个 bug 阴在两点：
+       *   1. 上面那个 `Number.isFinite` 守卫读的是 cleanup 之前的**干净值**，
+       *      所以校验通过、不报错 —— 校验与返回读的不是同一个时刻的值。
+       *   2. 错误最终在后端爆出来，指向"前端没传时长"，
+       *      而真实原因是"传了，但值是 NaN 被 JSON 吃成 null"。
+       * 通用规则：**释放资源之前先把要用的值快照下来**，别在 cleanup 之后再读。
+       */
+      const duration = Math.round(video.duration)
       const width = video.videoWidth
       const height = video.videoHeight
       cleanup()
 
       resolve({
-        duration: Math.round(video.duration),
+        duration,
         width,
         height,
         fileSize: file.size,
