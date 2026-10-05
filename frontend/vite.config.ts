@@ -231,6 +231,18 @@ export default defineConfig(({ mode }) => {
           manualChunks: {
             vue: ['vue', 'vue-router', 'pinia'],
             element: ['element-plus'],
+            /**
+             * video.js 单独成块。
+             *
+             * 不拆的话它会被 rollup 并进 ContentDetailView 那个 chunk ——
+             * 实测详情页 chunk 涨到 732KB（gzip 221KB），
+             * 而 video.js 只被视频详情页用到，进首页也要付这个代价。
+             * 拆开后它是独立文件，浏览器按需加载并能长期缓存。
+             *
+             * 只列入口 'video.js'，不要把它的内部模块逐个列出来 ——
+             * 那样反而容易和路由分包打架。
+             */
+            videojs: ['video.js'],
           },
         },
       },

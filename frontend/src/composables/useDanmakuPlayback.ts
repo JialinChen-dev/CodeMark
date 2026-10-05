@@ -32,8 +32,6 @@ export function useDanmakuPlayback(
   const items = ref<Danmaku[]>([])
   const loading = ref(false)
   const loadFailed = ref(false)
-  /** 弹幕总开关 */
-  const enabled = ref(true)
   const sending = ref(false)
 
   const scheduler = new DanmakuScheduler()
@@ -69,7 +67,7 @@ export function useDanmakuPlayback(
    * 真实的播放推进每帧只有几十毫秒，绝不会跨过这个阈值。
    */
   function onTimeUpdate(time: number): void {
-    if (!enabled.value || seeking.value) {
+    if (seeking.value) {
       lastTime = time
       return
     }
@@ -153,15 +151,10 @@ export function useDanmakuPlayback(
     }
   }
 
-  function toggleEnabled(): void {
-    enabled.value = !enabled.value
-  }
-
   return {
     items,
     loading,
     loadFailed,
-    enabled,
     sending,
     seeking,
     load,
@@ -169,8 +162,14 @@ export function useDanmakuPlayback(
     beginSeek,
     endSeek,
     send,
-    toggleEnabled,
-    /** 当前已加载的 contentId，防止重复加载 */
+    /**
+     * 当前已加载的 contentId，防止重复加载
+     *
+     * ⚠️ 这里**不再**返回 enabled / toggleEnabled：
+     * 弹幕总开关已移到 danmaku-settings 的 DanmakuSettings.enabled
+     * （要跨会话持久化，见详情页的说明）。留在两处会出现双份状态 ——
+     * 用户关掉设置里的开关，这里还是 true，onTimeUpdate 照旧推进调度。
+     */
     get loadedId(): string | null {
       return loadedContentId
     },

@@ -24,12 +24,16 @@ import type { Danmaku } from '@/api/types'
 
 const props = withDefaults(
   defineProps<{
-    /** 轨道数量 */
+    /** 轨道数量。由 resolveTrackCount 按「显示区域 × 字号」算出，不要直接填 */
     tracks?: number
     /** 滚动速度：像素/秒。越小越慢，屏幕上同时存在的弹幕越多 */
     speed?: number
     /** 弹幕字号（像素） */
     fontSize?: number
+    /** 不透明度 0~1 */
+    opacity?: number
+    /** 显示区域占视频高度的比例 0~1。轨道只铺这一段，弹幕不会飘到画面外 */
+    areaRatio?: number
     /** 是否显示弹幕 */
     visible?: boolean
   }>(),
@@ -37,6 +41,8 @@ const props = withDefaults(
     tracks: 10,
     speed: 140,
     fontSize: 15,
+    opacity: 0.85,
+    areaRatio: 0.5,
     visible: true,
   },
 )
@@ -53,7 +59,17 @@ interface ActiveItem {
 }
 
 const active = reactive(new Map<string, ActiveItem>())
-const allocator = new TrackAllocator(props.tracks, props.speed)
+
+/**
+ * 轨道分配器必须能被重建，不能只在 setup 时 new 一次。
+ *
+ * ⚠️ 这里原先是 `const allocator = new TrackAllocator(props.tracks, props.speed)`，
+ * 把 props 的**初值**捕获进了闭包。之后设置面板改 speed / tracks，
+ * 分配器内部仍是旧值 —— 表现为「用户拖了速度滑块，弹幕速度一点没变」。
+ * 这样的 bug 极难发现：页面不报错，只是"这个设置好像没用"。
+ * 所以改成受控重建，watch 里显式 new。
+ */
+let allocator = new TrackAllocator(props.tracks, props.speed)
 
 /** 暂停时把已在飞的弹幕也冻住 */
 const paused = ref(false)
@@ -105,6 +121,7 @@ function spawn(danmaku: Danmaku): void {
   element.style.color = /^#[0-9a-fA-F]{6}$/.test(danmaku.color)
     ? danmaku.color
     : '#ffffff'
+  element.style.opacity = String(props.opacity)
   // 先挂到 DOM 上量宽度 —— 轨道分配必须知道这条有多宽，
   // 否则无法判断会不会撞上前一条
   element.style.visibility = 'hidden'
@@ -121,7 +138,26 @@ function spawn(danmaku: Danmaku): void {
     return
   }
 
-  const trackHeight = Math.max(20, layer.clientHeight / props.tracks)
+  /**
+   * 轨道只占视频高度的 areaRatio（用户设的"显示区域"）。
+   *
+   * 行高按 1.6 倍字号算（与 resolveTrackCount 里的 rowHeight 一致 ——
+   * 两处必须相同，否则用户设的"半屏"和实际铺开的高度对不上）。
+   * 行数不够时向下取整，保证不会溢出设定区域。
+   */
+  const rowHeight = props.fontSize * 1.6
+  const rowsInArea = Math.max(
+    1,
+    Math.floor((layer.clientHeight * props.areaRatio) / rowHeight),
+  )
+  const trackTop = 4 + track * rowHeight
+  // 轨道数被区域裁掉时，宁可丢弃也不要画到区域外 ——
+  // 画到区域外就变成"用户说半屏，结果弹幕飘到画面底部"，是最难解释的观感
+  if (track >= rowsInArea) {
+    element.remove()
+    emit('dropped', danmaku)
+    return
+  }
   let lifetime = 4000
 
   if (danmaku.mode === 1) {
@@ -129,16 +165,23 @@ function spawn(danmaku: Danmaku): void {
     const distance = containerWidth + width
     const duration = (distance / props.speed) * 1000
     lifetime = duration
-    element.style.top = `${4 + track * trackHeight}px`
+    element.style.top = `${trackTop}px`
     element.style.setProperty('--cm-danmaku-from', `${containerWidth}px`)
     element.style.setProperty('--cm-danmaku-to', `-${width}px`)
     element.style.animation = `cm-danmaku-scroll ${duration}ms linear forwards`
   } else {
-    // 顶部(2) / 底部(3)：固定位置，淡入淡出
+    // 顶部(2) / 底部(3)：固定位置，淡入淡出。
+    // 轨道在顶部模式下要从下往上排（track 0 离顶部最近），
+    // 底部模式则相反 —— 否则 track 0 会贴在最底部，同一区域多条会互相压住
     if (danmaku.mode === 2) {
-      element.style.top = `${8 + track * 6}px`
+      element.style.top = `${4 + (rowsInArea - 1 - track) * 6}px`
     } else {
-      element.style.bottom = `${8 + track * 6}px`
+      const offset = (rowsInArea - 1 - track) * 6
+      // 底部模式以「区域底边」为基准，不是画面底边 ——
+      // 否则用户设半屏时底部弹幕还是贴在整个画面的最下沿
+      element.style.bottom = `${
+        layer.clientHeight * (1 - props.areaRatio) + 8 + offset
+      }px`
     }
     element.style.left = '50%'
     element.style.marginLeft = `-${Math.round(width / 2)}px`
@@ -174,11 +217,16 @@ function reposition(): void {
 
 defineExpose({ spawn, clearAll, setPaused, reposition })
 
+/**
+ * 速度 / 轨道数变了必须**重建分配器**，只清屏是没用的 ——
+ * 分配器在构造时就把旧值存进了私有字段（见上面 allocator 的注释）。
+ * 在飞的弹幕时长不可改（CSS 动画无法中途改时长），所以顺带清空，
+ * 让后续弹幕用新速度。
+ */
 watch(
-  () => props.speed,
+  () => [props.speed, props.tracks],
   () => {
-    // 速度变了，在飞的弹幕时长不可改（CSS 动画无法中途改时长），
-    // 直接清空让后续弹幕用新速度
+    allocator = new TrackAllocator(props.tracks, props.speed)
     clearAll()
   },
 )

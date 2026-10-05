@@ -594,11 +594,48 @@ function toBrief(row: ContentRow): ContentBrief {
   return brief
 }
 
+/**
+ * 生成封面图（开发期占位）
+ * ------------------------------------------------------------
+ * ⚠️ 为什么用内联 SVG 而不是 `/media/cover/...`：
+ * 真后端返回的是上传后落在磁盘上的绝对地址，而本地 mock 阶段那些
+ * 文件并不存在。指向不存在的路径会让 <img> 裂图 —— 表现为播放器
+ * 位置一整块纯黑，既看不出是"封面加载失败"还是"播放器坏了"，
+ * 排查时非常误导（Day18 就在这个坑上浪费了一轮）。
+ *
+ * 用 data URI 的好处：零网络请求、零新增依赖、离线可用，
+ * 而且按 id 哈希取色保证同一条内容每次刷新颜色一致
+ * （不稳定的占位图会让页面看起来像在随机跳动）。
+ */
+function coverOf(id: string, title: string): string {
+  // 字符串哈希：同一个 id 永远得到同一个色值
+  let hash = 0
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0
+
+  // 底色在深靛区间内取两档，避免出现浅色封面（与暗色播放器打架）
+  const hue = hash % 360
+  const from = `hsl(${hue} 42% 26%)`
+  const to = `hsl(${(hue + 38) % 360} 38% 15%)`
+
+  // 标题首句取前 14 个字，两行足够撑住画面又不至于溢出
+  const label = title.length > 14 ? `${title.slice(0, 14)}…` : title
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/>
+</linearGradient></defs>
+<rect width="640" height="360" fill="url(#g)"/>
+<rect x="40" y="150" width="6" height="60" fill="#FFD84C"/>
+<text x="62" y="176" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif" font-size="26" fill="#F6F7F9">${label}</text>
+<text x="62" y="212" font-family="Consolas, monospace" font-size="15" fill="#8A93AD">// 码刻 CodeMark</text>
+</svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
 const ROWS: ContentRow[] = SEEDS.map((seed) => ({
   id: seed.id,
   title: seed.title,
   type: seed.type,
-  coverUrl: seed.hasCover ? `/media/cover/2026/09/${seed.id}.jpg` : null,
+  coverUrl: seed.hasCover ? coverOf(seed.id, seed.title) : null,
   status: seed.status ?? 1,
   viewCount: seed.viewCount,
   likeCount: seed.likeCount,

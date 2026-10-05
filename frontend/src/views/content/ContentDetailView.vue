@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
@@ -9,6 +9,7 @@ import DanmakuLayer from '@/components/DanmakuLayer.vue'
 import Icon from '@/components/Icon.vue'
 import PendingPanel from '@/components/PendingPanel.vue'
 import ProseText from '@/components/ProseText.vue'
+import VideoPlayer from '@/components/VideoPlayer.vue'
 import { getContentDetail } from '@/api/content'
 import { likeContent, unlikeContent } from '@/api/interaction'
 import { BusinessError } from '@/api/http'
@@ -17,7 +18,17 @@ import { useAuthStore } from '@/stores/auth'
 import { useDanmakuPlayback } from '@/composables/useDanmakuPlayback'
 import { useInteractionFeedback } from '@/composables/useInteractionFeedback'
 import { formatCount, formatDuration, formatRelativeTime } from '@/utils/time'
-import type { ContentDetail } from '@/api/types'
+import {
+  MODE_LABEL,
+  SEND_COLORS,
+  SEND_MODES,
+  loadDanmakuSettings,
+  resolveStyle,
+  resolveTrackCount,
+  saveDanmakuSettings,
+} from '@/utils/danmaku-settings'
+import type { ContentDetail, DanmakuMode } from '@/api/types'
+import type { DanmakuSettings } from '@/utils/danmaku-settings'
 
 /**
  * 内容详情页
@@ -163,7 +174,7 @@ const videoSrc = computed(() => {
    弹幕
    ================================================================== */
 
-const videoRef = ref<HTMLVideoElement>()
+const videoRef = ref<InstanceType<typeof VideoPlayer> | null>(null)
 /**
  * 用组件实例类型而不是手写 { spawn, clearAll, ... }：
  * 手写的话，将来给 DanmakuLayer 增删暴露方法时这里不会报错，
@@ -177,6 +188,93 @@ const currentTime = ref(0)
 const videoPaused = ref(true)
 /** 被丢弃的弹幕数（轨道满）。用于给用户一个诚实的反馈，而不是静默丢失 */
 const droppedCount = ref(0)
+/** 播放器是否已就绪（拿到 metadata）。未就绪时发送栏不可用 */
+const playerReady = ref(false)
+/** 播放器是否在缓冲。用于叠一层 loading 提示（Day18 避坑要求） */
+const buffering = ref(false)
+/** 播放失败。视频源失效、格式不支持、解码失败都会走到这里 */
+const playerError = ref(false)
+/** 播放器读到的真实时长。优先于详情接口的 duration —— 那是客户端上报的，不可信 */
+const realDuration = ref(0)
+
+const shownDuration = computed(
+  () => realDuration.value || detail.value?.video?.duration || 0,
+)
+
+/* ---------- 弹幕设置 ---------- */
+
+/**
+ * 弹幕设置跨会话保留（存 localStorage，见 danmaku-settings.ts）。
+ *
+ * 与 useDanmakuPlayback 内部的 `enabled` 是两个东西，别混：
+ *   - 这里的 settings 描述"长什么样"（速度/字号/区域/不透明度）
+ *   - useDanmakuPlayback 的 enabled 是"开不开"这个总闸
+ * 两者都影响最终结果，但语义不同：把开关存进 settings 会让
+ * "我关掉弹幕"这个动作在下次进页面时也生效，通常不是用户想要的
+ * —— 总开关应该每次进入都恢复开启，由用户当场决定。
+ */
+const danmakuSettings = ref<DanmakuSettings>(loadDanmakuSettings())
+
+const danmakuStyle = computed(() => resolveStyle(danmakuSettings.value))
+
+/** 播放画面高度。用于把"1/2 屏"这样的设置换算成轨道数 */
+const playerHeight = ref(0)
+
+/**
+ * 轨道数要按视频实际高度算，所以依赖 playerHeight。
+ * 播放器未就绪时传 0 —— resolveTrackCount 会返回下限 3，
+ * 不会算出 NaN 或 0。
+ */
+const danmakuTracks = computed(() =>
+  resolveTrackCount(
+    danmakuSettings.value.area,
+    danmakuSettings.value.fontScale,
+    playerHeight.value,
+  ),
+)
+
+/** 设置面板是否展开 */
+const settingsOpen = ref(false)
+
+/**
+ * 设置面板的档位文案。
+ *
+ * 放在组件内而不是 danmaku-settings.ts：那是「档位 → 渲染参数」的换算层，
+ * 不该知道界面用什么词。而且文案是纯展示决策，改文案不该动纯逻辑。
+ */
+const AREA_TEXT = {
+  quarter: '1/4 屏',
+  half: '半屏',
+  full: '全屏',
+} as const
+
+const FONT_TEXT = {
+  small: '小',
+  normal: '标准',
+  large: '大',
+} as const
+
+const OPACITY_TEXT = {
+  transparent: '淡',
+  normal: '适中',
+  bold: '实',
+} as const
+
+const SPEED_TEXT: Record<number, string> = {
+  0: '慢',
+  1: '标准',
+  2: '快',
+}
+
+const SPEED_LEVELS = [0, 1, 2] as const
+
+function updateSetting<K extends keyof DanmakuSettings>(
+  key: K,
+  value: DanmakuSettings[K],
+): void {
+  danmakuSettings.value = { ...danmakuSettings.value, [key]: value }
+  saveDanmakuSettings(danmakuSettings.value)
+}
 
 /**
  * 调度器由本页持有，渲染层只负责画。
@@ -188,6 +286,10 @@ const danmaku = useDanmakuPlayback((item) => {
 })
 
 const danmakuDraft = ref('')
+/** 本次要发的弹幕模式。默认滚动，顶部/底部在面板里选 */
+const danmakuMode = ref<DanmakuMode>(1)
+/** 本次要发的弹幕颜色 */
+const danmakuColor = ref<string>(SEND_COLORS[0].value)
 
 const danmakuCountText = computed(() => {
   if (danmaku.loading.value) return '弹幕加载中'
@@ -199,29 +301,33 @@ const danmakuCountText = computed(() => {
     : `${total} 条弹幕`
 })
 
-const danmakuPlaceholder = computed(() =>
-  auth.isLoggedIn ? '发一条弹幕，回车发送' : '登录后可以发弹幕',
-)
+/*
+ * 只在登录态渲染 —— 未登录时发送栏整块换成"去登录"引导，
+ * 不给输入框（见模板注释）。所以这里不需要再判登录态。
+ */
+const danmakuPlaceholder = '发一条弹幕，回车发送'
 
-function onVideoLoaded(): void {
-  const video = videoRef.value
-  if (!video) return
-  currentTime.value = video.currentTime
-  videoPaused.value = video.paused
+/* ---------- 播放器事件 ---------- */
+
+function onPlayerLoaded(duration: number): void {
+  playerReady.value = true
+  playerError.value = false
+  // 元数据里没有时长（某些流媒体源）时保留 0，
+  // 由 shownDuration 回退到详情接口的值
+  if (duration > 0) realDuration.value = duration
 }
 
-function onVideoTimeUpdate(): void {
-  const video = videoRef.value
-  if (!video) return
-  currentTime.value = video.currentTime
+function onVideoTimeUpdate(time: number): void {
+  currentTime.value = time
   // 暂停时不推进调度，否则会有弹幕在静止画面上继续冒出来
-  if (!video.paused) {
-    danmaku.onTimeUpdate(video.currentTime)
+  if (!videoPaused.value) {
+    danmaku.onTimeUpdate(time)
   }
 }
 
 function onVideoPlay(): void {
   videoPaused.value = false
+  buffering.value = false
   danmakuLayerRef.value?.setPaused?.(false)
 }
 
@@ -236,18 +342,22 @@ function onVideoSeeking(): void {
   droppedCount.value = 0
 }
 
-/** 拖动结束：按新位置重新定位，只补发紧邻的一小段 */
-function onVideoSeeked(): void {
-  const video = videoRef.value
-  if (!video) return
+/** 拖动结束：按新位置重新定位，只补补紧邻的一小段 */
+function onVideoSeeked(time: number): void {
   danmakuLayerRef.value?.clearAll()
   droppedCount.value = 0
-  currentTime.value = video.currentTime
-  danmaku.endSeek(video.currentTime)
+  currentTime.value = time
+  danmaku.endSeek(time)
 }
 
 function onDanmakuDropped(): void {
   droppedCount.value += 1
+}
+
+/** 清屏：只清屏幕上已有的，不影响已加载的弹幕数据（重新播放会再出现） */
+function clearDanmakuScreen(): void {
+  danmakuLayerRef.value?.clearAll()
+  droppedCount.value = 0
 }
 
 async function submitDanmaku(): Promise<void> {
@@ -262,14 +372,14 @@ async function submitDanmaku(): Promise<void> {
 
   // 用当前播放时间作为弹幕出现时间点。
   // 若视频还没开始播放，用 0 —— 否则会发到 0.0001 秒这种奇怪的位置
-  const at = videoRef.value?.currentTime ?? 0
+  const at = currentTime.value
 
   const result = await danmaku.send(
     contentId.value,
     text,
     at,
-    '#FFFFFF',
-    1,
+    danmakuColor.value,
+    danmakuMode.value,
   )
 
   if (result.ok) {
@@ -285,18 +395,51 @@ watch(
   ([id, video]) => {
     if (video) {
       void danmaku.load(id)
+    } else {
+      // 切走时重置播放器状态，否则从图文切回视频会看到一个
+      // "缓冲中"的遮罩挂在已经能播的画面上
+      playerReady.value = false
+      buffering.value = false
+      playerError.value = false
+      realDuration.value = 0
     }
   },
   { immediate: true },
 )
 
-// 弹幕开关关闭时清掉屏幕上已有的弹幕，否则"关了还看得见"很怪
+/**
+ * 弹幕总开关关掉时清掉屏幕上已有的弹幕，否则"关了还看得见"很怪。
+ * 位置在 danmakuSettings 之后 —— 它读的是 settings 里的 enabled。
+ */
 watch(
-  () => danmaku.enabled.value,
+  () => danmakuSettings.value.enabled,
   (on) => {
     if (!on) danmakuLayerRef.value?.clearAll()
   },
 )
+
+/** 播放区尺寸变化时更新高度，供轨道数换算使用 */
+const stageRef = ref<HTMLElement>()
+let stageObserver: ResizeObserver | null = null
+
+watch(
+  stageRef,
+  (el) => {
+    stageObserver?.disconnect()
+    stageObserver = null
+    if (!el || typeof ResizeObserver === 'undefined') return
+    stageObserver = new ResizeObserver(() => {
+      playerHeight.value = el.clientHeight
+    })
+    stageObserver.observe(el)
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  stageObserver?.disconnect()
+  stageObserver = null
+})
 </script>
 
 <template>
@@ -364,76 +507,250 @@ watch(
 
         <!-- 视频区：全站唯一的深色区域，让内容成为视觉焦点 -->
         <section v-if="isVideo" class="stage stage--wide">
-          <div class="stage__viewport">
-            <video
-              v-if="videoSrc"
-              ref="videoRef"
-              class="stage__player"
-              :src="videoSrc"
-              :poster="detail.coverUrl ?? undefined"
-              controls
-              preload="metadata"
-              playsinline
-              @timeupdate="onVideoTimeUpdate"
-              @seeked="onVideoSeeked"
-              @seeking="onVideoSeeking"
-              @play="onVideoPlay"
-              @pause="onVideoPause"
-              @loadedmetadata="onVideoLoaded"
-            >
-              你的浏览器不支持视频播放。
-            </video>
+          <div ref="stageRef" class="stage__viewport">
+            <template v-if="videoSrc">
+              <VideoPlayer
+                ref="videoRef"
+                class="stage__player"
+                :src="videoSrc"
+                :poster="detail.coverUrl"
+                @timeupdate="onVideoTimeUpdate"
+                @seeked="onVideoSeeked"
+                @seeking="onVideoSeeking"
+                @play="onVideoPlay"
+                @pause="onVideoPause"
+                @loadedmetadata="onPlayerLoaded"
+                @waiting="buffering = true"
+                @error="playerError = true"
+              />
 
-            <!-- 弹幕层叠在视频之上。弹幕元素由组件内手工增删，不走 v-for -->
-            <DanmakuLayer
-              ref="danmakuLayerRef"
-              class="stage__danmaku"
-              :visible="danmaku.enabled.value"
-              @dropped="onDanmakuDropped"
-            />
+              <!-- 缓冲提示。用 waiting 事件驱动而不是定时器：
+                   播放器内部的 readyState 判定比自己算准得多 -->
+              <div v-if="buffering && !playerError" class="stage__buffering">
+                <span class="stage__spinner" aria-hidden="true" />
+                <span class="cm-mono">缓冲中</span>
+              </div>
+
+              <!-- 播放失败：给出可行动的建议，而不是空白黑屏 -->
+              <div v-if="playerError" class="stage__failed">
+                <p class="stage__failed-title">这个视频播放不了</p>
+                <p class="stage__failed-detail">
+                  可能是文件已被清理，或浏览器不支持它的编码格式。
+                </p>
+              </div>
+
+              <!-- 弹幕层叠在视频之上。弹幕元素由组件内手工增删，不走 v-for -->
+              <DanmakuLayer
+                ref="danmakuLayerRef"
+                class="stage__danmaku"
+                :visible="danmakuSettings.enabled"
+                :tracks="danmakuTracks"
+                :speed="danmakuStyle.speed"
+                :font-size="danmakuStyle.fontSize"
+                :opacity="danmakuStyle.opacity"
+                :area-ratio="danmakuStyle.areaRatio"
+                @dropped="onDanmakuDropped"
+              />
+            </template>
+
+            <!-- 无可播内容：不是错误，是"这条内容没带视频" -->
+            <div v-else class="stage__failed">
+              <p class="stage__failed-title">这条内容没有可播放的视频</p>
+            </div>
           </div>
 
           <div class="stage__bar">
-            <span class="cm-mono">{{ formatDuration(detail.video?.duration ?? 0) }}</span>
+            <span class="cm-mono">{{ formatDuration(shownDuration) }}</span>
 
             <span class="stage__meta cm-mono">
               <span v-if="danmakuCountText">{{ danmakuCountText }}</span>
             </span>
 
-            <button
-              type="button"
-              class="stage__toggle"
-              :aria-pressed="danmaku.enabled.value"
-              @click="danmaku.toggleEnabled"
-            >
-              {{ danmaku.enabled.value ? '弹幕开' : '弹幕关' }}
-            </button>
+            <div class="stage__actions">
+              <button
+                type="button"
+                class="stage__icon-btn"
+                title="清空屏幕上的弹幕"
+                aria-label="清屏"
+                @click="clearDanmakuScreen"
+              >
+                <Icon name="broom" :size="15" />
+              </button>
+
+              <button
+                type="button"
+                class="stage__icon-btn"
+                :class="{ 'stage__icon-btn--on': settingsOpen }"
+                title="弹幕设置"
+                aria-label="弹幕设置"
+                :aria-expanded="settingsOpen"
+                @click="settingsOpen = !settingsOpen"
+              >
+                <Icon name="settings" :size="15" />
+              </button>
+
+              <button
+                type="button"
+                class="stage__toggle"
+                :aria-pressed="danmakuSettings.enabled"
+                @click="updateSetting('enabled', !danmakuSettings.enabled)"
+              >
+                {{ danmakuSettings.enabled ? '弹幕开' : '弹幕关' }}
+              </button>
+            </div>
           </div>
 
-          <!-- 发送弹幕：仅在播放器就绪后可用 -->
+          <!-- 弹幕设置面板：展开在 bar 下方，不覆盖画面 -->
+          <div v-if="settingsOpen" class="dm-set">
+            <div class="dm-set__row">
+              <span class="dm-set__label">显示区域</span>
+              <div class="dm-set__opts" role="group" aria-label="显示区域">
+                <button
+                  v-for="(text, value) in AREA_TEXT"
+                  :key="value"
+                  type="button"
+                  class="dm-opt"
+                  :class="{ 'dm-opt--on': danmakuSettings.area === value }"
+                  :aria-pressed="danmakuSettings.area === value"
+                  @click="updateSetting('area', value)"
+                >
+                  {{ text }}
+                </button>
+              </div>
+            </div>
+
+            <div class="dm-set__row">
+              <span class="dm-set__label">字号</span>
+              <div class="dm-set__opts" role="group" aria-label="字号">
+                <button
+                  v-for="(text, value) in FONT_TEXT"
+                  :key="value"
+                  type="button"
+                  class="dm-opt"
+                  :class="{ 'dm-opt--on': danmakuSettings.fontScale === value }"
+                  :aria-pressed="danmakuSettings.fontScale === value"
+                  @click="updateSetting('fontScale', value)"
+                >
+                  {{ text }}
+                </button>
+              </div>
+            </div>
+
+            <div class="dm-set__row">
+              <span class="dm-set__label">速度</span>
+              <div class="dm-set__opts" role="group" aria-label="滚动速度">
+                <button
+                  v-for="level in SPEED_LEVELS"
+                  :key="level"
+                  type="button"
+                  class="dm-opt"
+                  :class="{ 'dm-opt--on': danmakuSettings.speedLevel === level }"
+                  :aria-pressed="danmakuSettings.speedLevel === level"
+                  @click="updateSetting('speedLevel', level)"
+                >
+                  {{ SPEED_TEXT[level] }}
+                </button>
+              </div>
+            </div>
+
+            <div class="dm-set__row">
+              <span class="dm-set__label">不透明度</span>
+              <div class="dm-set__opts" role="group" aria-label="不透明度">
+                <button
+                  v-for="(text, value) in OPACITY_TEXT"
+                  :key="value"
+                  type="button"
+                  class="dm-opt"
+                  :class="{ 'dm-opt--on': danmakuSettings.opacity === value }"
+                  :aria-pressed="danmakuSettings.opacity === value"
+                  @click="updateSetting('opacity', value)"
+                >
+                  {{ text }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 发送弹幕：仅在播放器就绪后可用。未登录时整块换成登录引导 -->
           <form v-if="videoSrc" class="send" @submit.prevent="submitDanmaku">
             <Icon name="comment" :size="15" class="send__icon" />
 
-            <input
-              v-model="danmakuDraft"
-              class="send__input"
-              type="text"
-              maxlength="64"
-              :placeholder="danmakuPlaceholder"
-              :disabled="danmaku.sending.value"
-              aria-label="发送弹幕"
-            />
+            <!--
+              未登录：不给可编辑的输入框。
+              ⚠️ 之前只把 placeholder 换成"登录后可以发弹幕"，
+              但 disabled 没接登录态 —— 结果未登录时输入框仍可编辑、
+              发送按钮也能点，点了却发不出去。表现是"界面像坏了"。
+              正确做法是未登录时压根不给输入框，直接给登录入口。
+            -->
+            <template v-if="!auth.isLoggedIn">
+              <span class="send__guest">登录后可以发弹幕</span>
+              <RouterLink class="send__login" :to="{ name: 'login' }">
+                去登录
+              </RouterLink>
+            </template>
+
+            <template v-else>
+              <input
+                v-model="danmakuDraft"
+                class="send__input"
+                type="text"
+                maxlength="64"
+                :placeholder="danmakuPlaceholder"
+                :disabled="danmaku.sending.value || !playerReady"
+                aria-label="发送弹幕"
+              />
+            </template>
+
+            <!--
+              以下控件（颜色 / 模式 / 发送）都属于"发送"这一个动作，
+              所以整体放进登录分支 —— 未登录时它们的值无处可用，
+              渲染出来只是噪声（选了颜色也发不出去）。
+              播放时间不受登录影响，任何人都能看，所以留在分支外。
+            -->
+            <template v-if="auth.isLoggedIn">
+              <!-- 颜色：白/黄/绿/蓝/粉五色。刻意不给取色器 -->
+              <div class="send__colors" role="group" aria-label="弹幕颜色">
+                <button
+                  v-for="item in SEND_COLORS"
+                  :key="item.value"
+                  type="button"
+                  class="send__color"
+                  :class="{ 'send__color--on': danmakuColor === item.value }"
+                  :style="{ '--dot': item.value }"
+                  :title="item.label"
+                  :aria-label="`${item.label}色弹幕`"
+                  :aria-pressed="danmakuColor === item.value"
+                  @click="danmakuColor = item.value"
+                />
+              </div>
+
+              <!-- 模式：滚动/顶部/底部 -->
+              <div class="send__modes" role="group" aria-label="弹幕模式">
+                <button
+                  v-for="mode in SEND_MODES"
+                  :key="mode"
+                  type="button"
+                  class="send__mode"
+                  :class="{ 'send__mode--on': danmakuMode === mode }"
+                  :aria-pressed="danmakuMode === mode"
+                  @click="danmakuMode = mode"
+                >
+                  {{ MODE_LABEL[mode] }}
+                </button>
+              </div>
+            </template>
 
             <span class="send__time cm-mono">
               {{ formatDuration(currentTime) }}
             </span>
 
             <ElButton
+              v-if="auth.isLoggedIn"
               type="primary"
               size="small"
               native-type="submit"
               :loading="danmaku.sending.value"
-              :disabled="!danmakuDraft.trim()"
+              :disabled="!danmakuDraft.trim() || !playerReady"
             >
               发送
             </ElButton>
@@ -489,10 +806,37 @@ watch(
   min-height: 100vh;
 }
 
+/*
+ * 宽容器 + 窄文字。
+ *
+ * 为什么不直接让 shell 保持 780px 再让播放器负边距 breakout：
+ * 那样播放器左边缘右移了「shell 左偏移」（实测 338px），
+ * 可用宽度变成 `100vw - 338`，而这个量 CSS 算不出来 ——
+ * 媒体查询只看视口宽度，不知道 shell 居中后偏了多少，
+ * 断点怎么设都会在某一档溢出（实测 1100 + 338 = 1438 > 视口 1418，
+ * 右侧被裁 20px）或提前收窄。
+ *
+ * 改成 shell 自身放宽到「播放器宽 + 两侧 padding」，
+ * 文字块各自用 max-width 限回最佳行长：
+ *   - 播放器 = shell 内容盒全宽，左边缘与文字块天然重合，竖直轴不用算
+ *   - 可用宽度 = 100% 父级，永远不越界，不需要任何断点兜底
+ *   - 文字仍是 780px 阅读宽度（中文约 40 字符/行）
+ */
 .detail__shell {
-  max-width: var(--cm-main-width);
+  max-width: calc(1100px + 2 * var(--cm-space-5));
   margin: 0 auto;
   padding: var(--cm-space-6) var(--cm-space-5) var(--cm-space-8);
+}
+
+/* 文字类区块统一限回阅读宽度。
+   这些选择器必须保持同步：新增文字区块时若忘了加，
+   它会铺满 1100px，行长失控（中文一行超过 60 字符就很难回扫找行首）。 */
+.detail__back,
+.detail__head,
+.detail__body,
+.detail__actions,
+.detail__comments {
+  max-width: var(--cm-main-width);
 }
 
 .detail__back {
@@ -577,14 +921,30 @@ watch(
   overflow: hidden;
 }
 
-/* 视频画幅突破 720px 阅读栏：宽屏上 720px 的播放器太小。
-   width 用 min(1100px, 92vw)，margin-inline 用「父宽的一半减去自身宽的一半」
-   实现居中 breakout —— 负外边距把深色区域向两侧各扩展一段，
-   而正文/评论仍留在 720px 阅读栏里。两种栏宽不一致是刻意取舍：
-   文字有最佳行长，视频有最佳画幅，不必强行统一。 */
+/*
+ * 视频画幅突破阅读栏。
+ *
+ * ⚠️ 这里踩过一次审美坑：最初用 margin-inline 负值做**居中** breakout，
+ * 结果播放器左右各溢出 184px、却没有任何视觉锚点，深色块悬在浅色
+ * 页面上像"贴了张别人的图"，页面视觉重心被打散。
+ *
+ * 改成**左对齐** breakout：播放器左边缘与标题/正文左边缘严格对齐成一条
+ * 竖直轴，右侧溢出的部分当作留白。理由是标题、播放器、评论、发送栏
+ * 全部共用同一条左轴，页面就有了明确的纵向结构；居中溢出则两侧都错位，
+ * 读者视线找不到落脚点。
+ *
+ * 为什么正文不跟着加宽：文字有最佳行长（中文正文 732px ≈ 40 字符/行，
+ * 再宽就要回扫找行首），视频有最佳画幅。两者不必统一宽度，
+ * 统一的是**左边缘**。
+ */
+/*
+ * 播放器的宽度现在就是 shell 内容盒的宽度（由上面的「宽容器」提供），
+ * 不需要任何 breakout 计算 —— 这是把宽度决策上移一层换来的稳定性。
+ */
 .stage--wide {
-  width: min(1100px, 92vw);
-  margin-inline: calc(50% - min(1100px, 92vw) / 2);
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 /* 定位上下文：弹幕层要相对播放画面定位，而不是相对整个深色区域
@@ -595,11 +955,17 @@ watch(
   aspect-ratio: 16 / 9;
 }
 
+/*
+ * 播放器容器：Video.js 会在这个 div 里重建全部 DOM，
+ * 所以这里给的是**外层盒子**的尺寸，不是 <video> 的。
+ * 之前写的是给原生 <video> 的（width/height 100% + background），
+ * 换成组件后要保证这层有确定高度，否则 video.js 的 fluid 布局
+ * 会算出 0 高度 —— 表现为一进去画面是空的。
+ */
 .stage__player {
+  display: block;
   width: 100%;
   height: 100%;
-  display: block;
-  background: #000;
 }
 
 /* 弹幕层默认不接收鼠标事件（见 DanmakuLayer 样式），
@@ -622,8 +988,158 @@ watch(
   color: rgba(255, 255, 255, 0.4);
 }
 
-.stage__toggle {
+.stage__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--cm-space-2);
   margin-left: auto;
+}
+
+/* 图标按钮：只给 28px 见方，不抢文字的注意力 */
+.stage__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--cm-radius);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.stage__icon-btn:hover {
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+}
+
+.stage__icon-btn--on {
+  border-color: var(--cm-accent);
+  color: var(--cm-accent);
+}
+
+/* ---------- 缓冲 / 失败态 ---------- */
+
+/*
+ * 两层都绝对定位在画面正中，且都在弹幕层之下（z-index 4 < 5）。
+ * 顺序不能反：缓冲提示压在弹幕上会让人以为"弹幕卡住了"。
+ */
+.stage__buffering,
+.stage__failed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+  /* 背景要半透明：完全遮黑会让用户以为视频加载失败 */
+  background: rgba(0, 0, 0, 0.45);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: var(--cm-text-meta);
+}
+
+.stage__buffering {
+  flex-direction: column;
+  gap: var(--cm-space-3);
+}
+
+.stage__spinner {
+  width: 26px;
+  height: 26px;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-top-color: var(--cm-mark);
+  border-radius: 50%;
+  animation: stage-spin 0.8s linear infinite;
+}
+
+@keyframes stage-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.stage__failed {
+  flex-direction: column;
+  gap: var(--cm-space-2);
+  text-align: center;
+  padding: var(--cm-space-5);
+}
+
+.stage__failed-title {
+  font-size: var(--cm-text-body);
+  font-weight: var(--cm-weight-semibold);
+}
+
+.stage__failed-detail {
+  font-size: var(--cm-text-micro);
+  color: rgba(255, 255, 255, 0.5);
+  /* 限制行长：失败提示不该横穿整个 1100px 的播放器 */
+  max-width: 34ch;
+  line-height: var(--cm-leading-meta);
+}
+
+/* ---------- 弹幕设置面板 ---------- */
+
+.dm-set {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cm-space-3);
+  padding: var(--cm-space-4);
+  /* 与下方发送栏之间用细线而不是阴影：静息态用线不用影 */
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.dm-set__row {
+  display: flex;
+  align-items: center;
+  gap: var(--cm-space-4);
+}
+
+/* 标签固定宽度：四行的选项起始位置对齐，扫视时不用重新定位 */
+.dm-set__label {
+  flex: none;
+  width: 56px;
+  font-size: var(--cm-text-micro);
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.dm-set__opts {
+  display: flex;
+  gap: var(--cm-space-1);
+}
+
+.dm-opt {
+  min-width: 52px;
+  padding: 4px var(--cm-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--cm-radius);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.68);
+  font-size: var(--cm-text-micro);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.dm-opt:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.dm-opt--on {
+  /* 选中态用编辑蓝：与全站「当前选中」语义一致（荧光笔黄留给标记） */
+  background: rgba(58, 91, 255, 0.22);
+  border-color: var(--cm-accent);
+  color: #fff;
+}
+
+.stage__toggle {
+  /* 不再需要 margin-left: auto —— 右对齐由 .stage__actions 承担 */
   padding: 2px var(--cm-space-3);
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: var(--cm-radius);
@@ -658,6 +1174,32 @@ watch(
   flex: none;
 }
 
+/* 未登录态：不给输入框，给一句说明 + 一个可点的登录入口。
+   关键是登录入口要显眼 —— 整块灰着会让用户以为功能坏了 */
+.send__guest {
+  flex: 1 1 auto;
+  font-size: var(--cm-text-meta);
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.send__login {
+  flex: none;
+  font-size: var(--cm-text-meta);
+  color: var(--cm-mark);
+  text-decoration: none;
+  padding: 4px 10px;
+  border: 1px solid var(--cm-mark);
+  border-radius: var(--cm-radius-pill);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.send__login:hover {
+  background-color: var(--cm-mark);
+  color: var(--cm-mark-ink);
+}
+
 .send__input {
   flex: 1 1 auto;
   min-width: 0;
@@ -681,6 +1223,81 @@ watch(
 
 .send__input:disabled {
   opacity: 0.5;
+}
+
+/* ---------- 颜色与模式选择 ---------- */
+
+.send__colors {
+  display: flex;
+  flex: none;
+  gap: 3px;
+}
+
+/*
+ * 色点是 16px 的圆点，不用方形色块：
+ * 方形会让人以为是可点的大按钮，圆形才读作"色板"。
+ * 选中态加一圈白环而不是填满 —— 填满深色点会看不见颜色本身。
+ */
+.send__color {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--cm-radius-pill);
+  background: var(--dot);
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.send__color:hover {
+  transform: scale(1.15);
+}
+
+.send__color--on {
+  box-shadow: 0 0 0 2px var(--cm-stage), 0 0 0 3.5px var(--dot);
+}
+
+.send__modes {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.send__mode {
+  padding: 3px var(--cm-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--cm-radius);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.62);
+  font-size: var(--cm-text-micro);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.send__mode:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.send__mode--on {
+  background: rgba(58, 91, 255, 0.22);
+  border-color: var(--cm-accent);
+  color: #fff;
+}
+
+/* 窄屏时把颜色与模式整块换行，避免输入框被压到只剩几十像素 */
+@media (max-width: 720px) {
+  .send {
+    flex-wrap: wrap;
+  }
+
+  .send__input {
+    order: -1;
+    flex-basis: 100%;
+  }
 }
 
 /* 显示弹幕将出现的时间点，让用户知道这条会落在哪 */
@@ -795,6 +1412,12 @@ watch(
 @media (max-width: 640px) {
   .detail__shell {
     padding: var(--cm-space-4) var(--cm-space-4) var(--cm-space-6);
+  }
+
+  /* 贴边时圆角会露出壳子的底色（深色块紧贴视口边缘，
+     圆角内侧的缺口看起来像渲染错误），所以窄屏收掉圆角 */
+  .stage {
+    border-radius: 0;
   }
 }
 </style>
