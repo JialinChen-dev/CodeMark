@@ -41,7 +41,7 @@ import static java.nio.file.StandardOpenOption.TRUNCATE_EXISTING;
 import static java.nio.file.StandardOpenOption.WRITE;
 
 /**
- * 分片上传实现（api.md 2.9.2）。
+ * 分片上传实现
  *
  * <h3>三条不可动摇的顺序</h3>
  * <ol>
