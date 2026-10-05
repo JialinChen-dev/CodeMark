@@ -28,6 +28,29 @@ import {
 } from './upload-handlers'
 
 /**
+ * 分片上传 3 端点（2.9.2）**默认走真后端**，需要假实现时显式打开。
+ *
+ * ⚠️ 为什么它和其他 mock 反过来：其他条目是「后端没实现才 mock」，
+ * 而 2.9.2 后端 Day16 已实现。这里默认注册假实现会带来一个具体的坏处：
+ * 本地测出「视频发布成功」并不能证明后端通了 —— 2026-10-05 那个
+ * 「视频时长不能为空」的 bug 就是在「假上传 + 真发布」的环境里测出来的，
+ * 上传环节压根没参与，注意力全被引到发布接口上。
+ *
+ * 所以判据改成「默认真后端，演示时按需开」：
+ *   开关：VITE_MOCK_UPLOAD=true（见 .env.development）
+ *   开着时契约行为（幂等 / 缺片报错 / 状态机）是真的，存储是假的。
+ * 用完记得关掉 —— 它是**演示开关**，不是长期配置。
+ *
+ * ⚠️ 这里必须用**动态索引** `import.meta.env['X']` 而不是 `import.meta.env.X`：
+ * 静态成员访问会被 Vite 在构建期替换成字面量（define 插件），运行时再改
+ * import.meta.env 就不起作用了 —— 那样开关在测试里永远测不到。
+ */
+const MOCK_UPLOAD_ENABLED = import.meta.env['VITE_MOCK_UPLOAD'] === 'true'
+
+/** 单独导出便于测试断言（顶层注册与否受环境变量影响，测不到就等于没测） */
+export const chunkMockHandlers = [chunkInitHandler, chunkUploadHandler, chunkMergeHandler]
+
+/**
  * MSW handlers —— 只拦「后端尚未实现」的接口
  * ------------------------------------------------------------
  *
@@ -55,7 +78,7 @@ import {
  * | GET /api/user/users/{userId}（1.6） | ✅ 真后端 | **Day15** |
  * | GET /api/user/contents（1.9） | ✅ 真后端 | **Day15** |
  * | POST /api/content/upload（2.9.1） | ✅ 真后端 | **Day16** |
- * | 分片上传 3 端点（2.9.2） | ⏳ mock（后端有实现，但视频主链路要能在无后端下走通） | **Day18** |
+ * | 分片上传 3 端点（2.9.2） | ✅ 真后端（默认；演示可开 VITE_MOCK_UPLOAD） | **Day18** |
  *
  * ⚠️ 上传是同一个漏第 3 次：后端 2.9.1 早在 Day15 就落地了，mock 却一直注册着，
  * dev 模式下所有上传都被 MSW 拦下走假数据，请求根本出不了浏览器。
@@ -210,18 +233,10 @@ export const handlers = [
   /*
    * 分片上传 3 端点（2.9.2，契约见 docs/api.md）
    * ------------------------------------------------------------
-   * ⚠️ 明明后端已实现，这里为什么还留着 mock？
-   * 判据不是「后端写没写」，而是「**能不能演示**」：
-   * 视频发布是 Day18 刚打通的链路，若跟着 2.9.1 一起摘掉，
-   * 本地 `pnpm dev` 下发布页的视频路径就完全没法验证
-   * （分片并发、幂等、缺片补传、合并校验全都跑不到）。
-   * 这跟 2.9.1 当初摘掉的情形不同 —— 那时候还有单片接口可以演示。
-   *
-   * 后端联调时删掉这三行即可，前端零改动。
+   * 后端 Day16 已实现，**默认不注册**（见文件顶部 MOCK_UPLOAD_ENABLED 的说明）。
+   * 需要在无后端环境下演示视频链路时：.env.development 里设 VITE_MOCK_UPLOAD=true。
    */
-  chunkInitHandler,
-  chunkUploadHandler,
-  chunkMergeHandler,
+  ...(MOCK_UPLOAD_ENABLED ? chunkMockHandlers : []),
 
   /*
    * 搜索已在上方（必须在 contentDetailHandler 之前），见那里的说明。
