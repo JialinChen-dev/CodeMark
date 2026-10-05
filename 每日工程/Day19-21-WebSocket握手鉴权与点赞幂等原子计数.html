@@ -1,0 +1,2098 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Day19-21 · WebSocket 握手鉴权 + 点赞幂等与原子计数 · 走读（讲 / 找 / 预测）</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --ink:#1f2328; --ink2:#4a5259; --ink3:#7b848c;
+    --line:#e3e6ea;
+    --blue:#2563eb; --blue-bg:#eff4ff;
+    --red:#c0392b; --red-bg:#fdeded;
+    --amber:#b45309; --amber-bg:#fff6e6;
+    --green:#1a7f45; --green-bg:#e9f7ef;
+    --purple:#6d28d9; --purple-bg:#f3edff;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.75;}
+  .wrap{max-width:1040px;margin:0 auto;padding:28px 20px 90px;}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+  .sub{color:var(--ink3);font-size:13px;margin-bottom:22px}
+  h2{font-size:19px;margin:38px 0 12px;padding-left:11px;border-left:4px solid var(--blue)}
+  h3{font-size:15.5px;margin:22px 0 8px}
+  h4{font-size:14px;margin:16px 0 6px;color:var(--ink2)}
+  p{margin:8px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px;background:var(--card)}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f4f7;font-weight:600;font-size:12.5px;color:var(--ink2)}
+  td code,p code,li code{background:#f0f2f5;padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:12.5px}
+  .danger{background:var(--red-bg)} .warn{background:var(--amber-bg)} .ok{background:var(--green-bg)}
+
+  .cb{background:#1e2430;border-radius:10px;padding:14px 16px;margin:12px 0;overflow-x:auto}
+  .cbhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px}
+  .cbhead .t{color:#9fb0c4;font-size:12px;font-family:var(--mono)}
+  .btn{background:#2b3545;color:#c7d3e3;border:1px solid #3d4a5e;border-radius:6px;
+    padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap}
+  .btn:hover{background:#364154}
+  .cl{display:flex;font-family:var(--mono);font-size:12.8px;line-height:1.65;color:#d8e0ea;white-space:pre;position:relative}
+  .ln{display:inline-block;width:30px;flex:0 0 30px;color:#5a6b80;user-select:none;text-align:right;padding-right:12px}
+  .src{flex:1}
+  .cl.hot{cursor:pointer;border-radius:4px}
+  .cl.hot:hover{background:#2a3444}
+  .cl.hot::after{content:"?";position:absolute;right:2px;top:0;color:#f0b429;font-size:11px;font-weight:700}
+  .cl.hot.open{background:#333f52}
+  .cl.hot.open::after{content:"✓";color:#5ec98a}
+  .cn{display:none;margin:2px 0 6px 42px;background:#f4f7fb;border-left:3px solid var(--blue);
+    border-radius:0 6px 6px 0;padding:8px 12px;font-size:13px;color:var(--ink);white-space:normal;font-family:inherit}
+  .cn.show{display:block}
+  .cn .k{font-weight:700;color:var(--blue);font-size:12px}
+  .cn .r{font-weight:700;color:var(--red);font-size:12px}
+  .kw{color:#c792ea}.st{color:#c3e88d}.cm{color:#62738c;font-style:italic}.nm{color:#f78c6c}.an{color:#82aaff}
+
+  details{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin:10px 0}
+  details[open]{border-color:#c9d4e4}
+  summary{cursor:pointer;font-weight:600;font-size:14px}
+  summary:hover{color:var(--blue)}
+  details .body{margin-top:10px;font-size:13.5px;border-top:1px dashed var(--line);padding-top:10px}
+  .q{background:var(--purple-bg);border:1px solid #ddd0f7;border-radius:9px;padding:12px 15px;margin:12px 0}
+  .q .qt{font-weight:700;color:var(--purple);font-size:14px;margin-bottom:4px}
+  .flow{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px 16px;
+    font-family:var(--mono);font-size:12.5px;line-height:2;color:var(--ink2);overflow-x:auto}
+  .pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:600;margin-right:5px}
+  .p-red{background:var(--red-bg);color:var(--red)}
+  .p-blue{background:var(--blue-bg);color:var(--blue)}
+  .p-amber{background:var(--amber-bg);color:var(--amber)}
+  .p-green{background:var(--green-bg);color:var(--green)}
+  .p-purple{background:var(--purple-bg);color:var(--purple)}
+  .tip{background:var(--amber-bg);border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  .crit{background:var(--red-bg);border-left:3px solid var(--red);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  .good{background:var(--green-bg);border-left:3px solid var(--green);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  ul,ol{margin:8px 0;padding-left:22px} li{margin:4px 0}
+  .toc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:13px}
+  .toc a{color:var(--blue);text-decoration:none;margin-right:14px;display:inline-block;line-height:2}
+  .toc a:hover{text-decoration:underline}
+  .mini{font-size:12.5px;color:var(--ink3)}
+  .l1box{background:linear-gradient(135deg,#f3edff,#eff4ff);border:1px solid #ddd0f7;border-radius:11px;padding:16px 18px;margin:14px 0}
+  .l1box .hd{font-weight:700;color:var(--purple);font-size:15px;margin-bottom:8px}
+  .step{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--blue);
+    border-radius:0 9px 9px 0;padding:12px 16px;margin:12px 0}
+  .step .n{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:50%;
+    background:var(--blue);color:#fff;font-size:12px;font-weight:700;margin-right:8px}
+  .step .ti{font-weight:700;font-size:14.5px}
+  .step .bo{font-size:12px;color:var(--ink3);margin:4px 0 0 30px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Day19 + Day21 · WebSocket 握手鉴权 ＋ 点赞幂等与原子计数</h1>
+<div class="sub">
+  码刻 CodeMark ｜ 教学方式：<b>讲 → 找 → 预测</b>（＋变异题）｜ 2026-10-04 ｜ 今天两个 L1
+</div>
+
+<div class="toc">
+  <a href="#s0">0 进度对账 + 今日三层</a><a href="#s1">1 我要怎么学（路径）</a><a href="#sg">★ WebSocket 名词速查</a>
+  <a href="#s3">2 业务场景定位</a><a href="#s3">3 数据流 / 控制流</a>
+  <a href="#s4">4 讲</a><a href="#s5">5 找</a><a href="#s6">6 预测</a>
+  <a href="#s7">7 变异题</a><a href="#s8">8 异常与兜底</a>
+  <a href="#s10">9 考点与话术</a><a href="#s11">10 🧪 实测数据</a><a href="#s12">11 完成度</a>
+</div>
+
+<!-- ══════════════ 0 进度对账 ══════════════ -->
+<h2 id="s0">0 · 进度对账 ＆ 今日三层</h2>
+
+<div class="card">
+<h4>前置依赖逐条核对（已扫代码，不是推测）</h4>
+<table>
+<tr><th>前置依赖</th><th>状态</th><th>证据 / 风险</th></tr>
+<tr><td>Day14/15 网关鉴权五步（判→取→验→净→转）</td><td class="ok">✅ 已完成</td>
+    <td><code>gateway/filter/AuthGlobalFilter.java</code> 在位。今天 Day19 的<b>最大坑</b>正好是它留下的</td></tr>
+<tr><td>Day16/17 分片上传 + Nginx <code>/media/</code></td><td class="ok">✅ 已完成</td><td>视频能播，弹幕才有意义</td></tr>
+<tr><td><code>common</code> 里的 <code>UserContextHolder</code>（ThreadLocal）</td><td class="ok">✅ 存在</td>
+    <td>⚠️ <b>今天要证明它在这个场景下用不了</b>——这是 Day19 最值钱的一行</td></tr>
+<tr><td><code>PublicPaths</code> 白名单含 <code>GET /api/interaction/danmaku</code></td><td class="ok">✅ 已在</td>
+    <td>说明"看弹幕不登录"这条<b>契约层已定</b>，今天只补"发弹幕要登录"</td></tr>
+<tr><td>错误码 3001/3002/3005/3006</td><td class="ok">✅ 已在 <code>ErrorCode.java</code></td><td>今天不用新增码</td></tr>
+<tr><td>Day20 前端弹幕组件</td><td class="ok">✅ 已完成</td><td><code>DanmakuLayer.vue</code> / <code>useDanmakuPlayback.ts</code>，走 MSW mock</td></tr>
+<tr><td><b>interaction-service 业务代码</b></td><td class="danger">❌ <b>全空壳</b></td>
+    <td>4 个 Controller 全是空类，ServiceImpl 全是 MyBatis-Plus 生成的无逻辑版本，<b>没有任何业务方法</b> → 今天 L2 才是真从零写</td></tr>
+<tr><td><b>WebSocket 依赖</b></td><td class="danger">❌ <b>全仓库没有</b></td>
+    <td><code>grep websocket/stomp --include=pom.xml</code> = 0 命中 → 今天要先加依赖</td></tr>
+<tr><td><b><code>content_like</code> 联合唯一索引</b></td><td class="ok">✅ <b>已实测确认（本次新增）</b></td>
+    <td><code>UNIQUE KEY uk_content_user (content_id, user_id)</code>。<b>并已跑通并发实测，见新增第 10 节</b> → L1-② 的正确性地基是实的</td></tr>
+</table>
+</div>
+
+<div class="good">
+<b>✅ 唯一索引已实测确认，且不只是看 DDL —— 5 组并发实验全部跑通（第 10 节有完整数据）：</b><br>
+<code>SHOW CREATE TABLE content_like</code> → <code>UNIQUE KEY uk_content_user (content_id, user_id)</code>，<code>Non_unique = 0</code>。<br>
+实测结论：<b>20 线程并发"先查再插"时，应用层那句 <code>if</code> 检查了 20 次、20 次全部通过、零作用</b>；
+真正拦住重复插入的是这条索引（<b>同一个实验，摘掉索引就插进 4 行重复数据</b>）。<br>
+<b>所以 L1-② 第 2 行那句注释不是"提醒"，是已验证的事实。</b>
+</div>
+
+<div class="crit">
+<b>⚠️ 两个"计划与仓库不一致"，今天必须先知道，否则会写出错的代码：</b><br><br>
+<b>① 空壳 Controller 的路径违反 api.md 规范。</b><code>ContentLikeController</code> 上挂的是
+<code>@RequestMapping("/content-like")</code>、<code>DanmakuController</code> 挂的是 <code>"/danmaku"</code>。
+按 Day11 定的路径规范（<code>/api/{服务标识}/{资源}/{可选标识}</code>，三段起），
+它们<b>都不能用</b>——网关只映射 <code>/api/**</code>，这两个短前缀<b>根本路由不到</b>。<br>
+<span class="pill p-red">L2 开工时必须先删掉类级 <code>@RequestMapping</code></span>，
+改成方法级 <code>@PostMapping("/api/interaction/likes/{contentId}")</code>。<br><br>
+<b>② <code>interaction-service</code> 缺 <code>config</code> 与 <code>handler</code> 两个包。</b>
+《码刻CodeMark.md》文档三里画了这两个包，仓库里还没有 → 今天 Day19 正好建。
+</div>
+
+<div class="l1box">
+<div class="hd">今日三层（这张表就是今天的全部范围，超出即跑偏）</div>
+<table>
+<tr><th>层</th><th>内容</th><th>它在防什么</th><th>时间盒</th></tr>
+<tr><td><b>L1-①<br>Day19</b></td>
+    <td><b>WebSocket 握手期鉴权</b><br>三段：<code>beforeHandshake</code> 验签拒绝 / 匿名降级标记 / 发送侧二次校验<br>
+    <b>+ 藏在里面的真正考点：为什么 <code>UserContextHolder</code> 在这里必然是 null</b></td>
+    <td>三种错法都很难查：<br>① 鉴权放到消息里 → 连接数被匿名用户占满<br>② 匿名没标记 → <b>匿名可发弹幕</b><br>③ 用 ThreadLocal 取用户 → <b>全部发送静默失败</b>（③ 最坑，看起来像"功能没通"）</td>
+    <td>60–75 min</td></tr>
+<tr><td><b>L1-②<br>Day21</b></td>
+    <td><b>点赞幂等 + 计数原子性</b>，两块：<br>
+    ① 插入靠<b>唯一索引兜底</b>，捕获 <code>DuplicateKeyException</code>，<b>不</b>先查再插<br>
+    ② 取消靠<b>影响行数</b>判断有效性，<b>不</b>先查计数再减</td>
+    <td>① 不做 → 并发下重复点赞、计数虚高<br>② 不做 → 计数变负数，列表页出现 <code>-1 赞</code></td>
+    <td>60–75 min</td></tr>
+<tr><td><b>L2</b><br>AI 写我 review</td>
+    <td>照 3.1/3.2/3.6/3.7/3.8 契约实现：<code>WebSocketConfig</code>、<code>DanmakuController</code>、
+    <code>ContentLikeController</code>、<code>LikeService</code>、<code>DanmakuService</code>、心跳配置</td>
+    <td>按 0.2 的 6 条红灯逐条过，<b>尤其第 3 条（正确性不能只靠应用层 if）</b></td>
+    <td>25 min</td></tr>
+<tr><td><b>L3</b><br>AI 全包</td>
+    <td>前端：把 MSW mock 摘掉接真后端、WS 连接与重连</td>
+    <td>只扫 3 件事：路径/字段对得上、401 跳登录、防重复提交</td>
+    <td>≤10 min</td></tr>
+</table>
+</div>
+
+<!-- ══════════════ 1 我要怎么学 ══════════════ -->
+<h2 id="s1">1 · 我要怎么学（今天的路径，不要跳步）</h2>
+
+<div class="card">
+<div class="step">
+  <span class="n">0</span><span class="ti">★ 先补名词（20 min）</span>
+  <div class="bo">你没接触过 WebSocket，<b>先读「★ WebSocket 名词速查」那一节</b>——握手、心跳、STOMP、sessionAttributes。
+  <b>不读直接进第 4 节，那些类名会全部变成你"认识但不懂"的词，读代码就是假懂。</b>
+  读完做那 5 道口头自测，答得出来再往下。</div>
+</div>
+<div class="step">
+  <span class="n">1</span><span class="ti">读契约（10 min）</span>
+  <div class="bo"><code>api.md</code> 的 <b>0.4 认证</b>、<b>0.5 错误码表</b>、<b>3.1/3.2 点赞</b>、<b>3.6/3.7/3.8 弹幕</b>。今天所有实现的红线都在这四节里，尤其 3.8 那句「<b>匿名连接只允许订阅，不允许发送</b>」——它直接决定 L1-① 怎么写。</div>
+</div>
+<div class="step">
+  <span class="n">2</span><span class="ti">先想两个决策，再看代码（15 min）</span>
+  <div class="bo">决策 A：重复点赞返回 <b>200 还是 409</b>？决策 B：点赞表在 <code>interaction_db</code>、计数在 <code>content_db</code>，<b>跨库怎么办</b>？这两个想不出来，说明你还没读懂 3.1 那句前瞻设计。看代码之前先自己答一遍，第 7 节的预测题就是它们。</div>
+</div>
+<div class="step">
+  <span class="n">3</span><span class="ti">讲 L1-①（Day19 握手鉴权）</span>
+  <div class="bo">点开每一行的注解，<b>先自己说</b>「这行在防什么 / 去掉会出什么事」，<b>说完再点开对答案</b>。说不下去的行 = 你的坑位本。</div>
+</div>
+<div class="step">
+  <span class="n">4</span><span class="ti">找坑（两个 L1 各一次）</span>
+  <div class="bo">第 6 节给了两段<b>被改动过的代码</b>，各埋 3–4 处雷。目标是 4 处找全。找不到 3 处以上 = 第 3 步没吃透，回去重讲，别硬往下走。</div>
+</div>
+<div class="step">
+  <span class="n">5</span><span class="ti">预测（10 min）</span>
+  <div class="bo">第 7 节 6 道题，<b>先说答案再点开</b>。其中第 5、6 题是<b>陷阱题</b>，直觉答案是错的 —— 预测错的地方就是你真正的认知缺口，记进坑位本。</div>
+</div>
+<div class="step">
+  <span class="n">6</span><span class="ti">交 L2 给 coding 工具，然后按 6 条红灯 review</span>
+  <div class="bo">骨架 + TODO + 约束 + 禁止事项，一次性给全（模板见下）。交稿后<b>逐条过红灯</b>，不合格打回。</div>
+</div>
+<div class="step">
+  <span class="n">7</span><span class="ti">收尾：脱稿讲 + 记账</span>
+  <div class="bo">关掉页面，用自己的话讲一遍「握手鉴权为什么必须在这层」+「幂等为什么不能靠先查」。然后填第 11 节的完成度声明。</div>
+</div>
+</div>
+
+<div class="tip">
+<b>今天的纪律（沿用 0.2，今天只强调最容易破的两条）：</b><br>
+<b>① 讲的时候不许"点开看答案"当学习。</b>点了答案再"哦我懂了"是无效学习 —— 实测里同一个模式一天出现 5 次。<br>
+<b>② 预测题全对也别高兴。</b>说明题出简单了，要追加陷阱题。今天第 5、6 题就是。<br>
+<b>③ 时间盒到点必须停。</b>90 分钟讲不完 L1-① 就砍 L1-② 的第 ② 块，<b>不许超时</b>——超时的代价是明天没有 L1。
+</div>
+
+<!-- ══════════════ ★ WebSocket 名词速查 ══════════════ -->
+<h2 id="sg">★ · WebSocket 名词速查（你没接触过 WebSocket，先看这里）</h2>
+
+<div class="tip">
+<b>这一节是今天的「前置语言」，不是附加阅读。</b>后面第 4 节代码里每个类、每个方法都建立在这一节的
+概念上（<code>HandshakeInterceptor</code>、<code>sessionAttributes</code>、<code>@MessageMapping</code>、
+<code>/topic</code> 都出自这里）。<b>读代码前先读完这一节，读不懂的名词会变成"假懂"。</b>
+</div>
+
+<h3>0. 先建立最根本的对比：HTTP 和 WebSocket 到底差在哪</h3>
+<p>你之前学的所有 HTTP 交互，脑子里应该是这个模型：<b>我发请求 → 服务器回响应 → 连接可以关</b>。
+WebSocket 打破的是最后一条。</p>
+
+<svg viewBox="0 0 680 300" width="100%" role="img" style="max-width:100%;height:auto;display:block;margin:14px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+<title>HTTP 请求响应模式与 WebSocket 长连接双向模式的对比</title>
+<desc>上半部分展示 HTTP 的一问一答，服务端无法主动推送。下半部分展示 WebSocket 建立长连接后服务端可随时主动推送消息。</desc>
+<defs>
+  <marker id="ah1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+<text x="40" y="22" font-size="14" font-weight="500" fill="#4a5259">HTTP：一问一答，服务端不能主动说话</text>
+<rect x="40" y="38" width="110" height="34" rx="8" fill="#e6f1fb" stroke="#185fa5" stroke-width="0.5"/>
+<text x="95" y="55" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#0c447c">浏览器</text>
+<rect x="530" y="38" width="110" height="34" rx="8" fill="#e6f1fb" stroke="#185fa5" stroke-width="0.5"/>
+<text x="585" y="55" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#0c447c">服务器</text>
+<line x1="150" y1="48" x2="522" y2="48" stroke="#185fa5" stroke-width="1.5" marker-end="url(#ah1)" fill="none"/>
+<text x="336" y="42" font-size="12" text-anchor="middle" fill="#185fa5">① GET /danmaku</text>
+<line x1="522" y1="66" x2="158" y2="66" stroke="#0f6e56" stroke-width="1.5" marker-end="url(#ah1)" fill="none"/>
+<text x="336" y="80" font-size="12" text-anchor="middle" fill="#0f6e56">② 返回 43 条弹幕</text>
+<line x1="150" y1="98" x2="522" y2="98" stroke="#185fa5" stroke-width="1.5" marker-end="url(#ah1)" fill="none"/>
+<text x="336" y="92" font-size="12" text-anchor="middle" fill="#185fa5">③ 过了 5 秒，又想看新弹幕</text>
+<line x1="522" y1="116" x2="158" y2="116" stroke="#0f6e56" stroke-width="1.5" marker-end="url(#ah1)" fill="none"/>
+<text x="336" y="130" font-size="12" text-anchor="middle" fill="#0f6e56">④ 再返回一遍</text>
+<rect x="40" y="142" width="600" height="30" rx="6" fill="#fdeded" stroke="#c0392b" stroke-width="0.5"/>
+<text x="52" y="157" font-size="12" dominant-baseline="central" fill="#c0392b">问题：别人发了新弹幕，服务端只能等客户端下次来问 —— 这就是「实时性」的缺口</text>
+<line x1="40" y1="196" x2="640" y2="196" stroke="#e3e6ea" stroke-width="0.5"/>
+<text x="40" y="222" font-size="14" font-weight="500" fill="#4a5259">WebSocket：一条长连接，服务端随时能主动推</text>
+<rect x="40" y="238" width="110" height="34" rx="8" fill="#e1f5ee" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="95" y="255" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#085041">浏览器</text>
+<rect x="530" y="238" width="110" height="34" rx="8" fill="#e1f5ee" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="585" y="255" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#085041">服务器</text>
+<line x1="150" y1="248" x2="522" y2="248" stroke="#0f6e56" stroke-width="1.5" marker-end="url(#ah1)" fill="none"/>
+<text x="336" y="242" font-size="12" text-anchor="middle" fill="#0f6e56">① 握手：升级成 WebSocket</text>
+<line x1="150" y1="268" x2="522" y2="268" stroke="#0f6e56" stroke-width="1.5" marker-end="url(#ah1)" fill="none"/>
+<text x="336" y="284" font-size="12" text-anchor="middle" fill="#0f6e56">② 订阅：我要看 video=1 的弹幕</text>
+<line x1="522" y1="298" x2="158" y2="298" stroke="#854f0b" stroke-width="1.5" marker-end="url(#ah1)" fill="none"/>
+<text x="336" y="314" font-size="12" text-anchor="middle" fill="#854f0b">③ 别人发了一条 → 服务器主动推给我（不用我问）</text>
+<text x="40" y="330" font-size="12" fill="#7b848c">这条橙色箭头就是 WebSocket 存在的全部理由</text>
+</svg>
+
+<div class="good">
+<b>一句话记住：</b>HTTP 是<b>客户端提问、服务器回答</b>；WebSocket 是<b>先建立一条常驻通道，之后两边都能随时说话</b>。
+<br><b>为什么弹幕必须用后者？</b>因为弹幕的"实时"意味着<b>服务器产生数据时客户端要立刻看到</b>。
+用 HTTP 只能靠前端<b>轮询</b>（每 2 秒问一次），而轮询的代价是：① 有延迟；② 没人看的时候也在空转请求；
+③ 1000 个用户在线 = 每 2 秒 500 次无意义请求。<b>WebSocket 把"轮询"变成了"订阅"，成本从 O(用户数×时间) 降到 O(有新消息时)。</b>
+</div>
+
+<h3>1. 握手（Handshake）—— 今天 L1-① 的战场</h3>
+<div class="card">
+<p><b>名词</b>：<code>Handshake</code> = 握手。字面意思是"两个人见面时先打个招呼、确认对方在场，然后才谈正事"。</p>
+<p><b>在 WebSocket 里的含义</b>：<b>在正式收发数据之前，先用一次 HTTP 请求确认"双方都同意升级成 WebSocket"</b>。</p>
+<p>它其实就是一次<b>伪装成普通 HTTP 请求的协议升级</b>。浏览器发起的是普通 HTTP 请求，只是带了两个特殊头：</p>
+<pre style="background:#1e2430;color:#d8e0ea;padding:14px;border-radius:9px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:10px 0">GET /ws/danmaku HTTP/1.1
+Upgrade: websocket          ← 我想升级成 WebSocket
+Connection: Upgrade         ← 同上，这是两个必须成对出现的头
+Sec-WebSocket-Key: x3JJ6...  ← 随机字符串，服务器要拿它算一个回应
+Sec-WebSocket-Version: 13   ← 协议版本
+
+← 服务器同意的话，回 101 而不是 200：
+HTTP/1.1 101 Switching Protocols
+Upgrade: websocket
+Sec-WebSocket-Accept: HSmrc...  ← 用 Key 算出来的，证明"我确实是 WS 服务器"</pre>
+<p class="mini">💡 <b>为什么握手要这么设计？</b>① 因为浏览器只能由 HTTP 请求发起连接，没有别的办法；
+② <code>101 Switching Protocols</code> 这个状态码专门表示"协议换成了"——所以<b>握手成功后，后续传输的不再是 HTTP 报文，而是 WebSocket 帧</b>。
+③ <code>Sec-WebSocket-Key/Accept</code> 这一对是防缓存投毒的机制，顺便证明服务器真的懂协议（不是随便返回 101 的静态服务器）。</p>
+</div>
+
+<div class="crit">
+<b>⚠️ 今天的重点：握手阶段是「唯一的鉴权窗口」。</b><br>
+握手<b>之前</b>，这条连接还不存在，任何人都可以发起 —— <b>这是你唯一能干净地拒绝一个人的时刻</b>。<br>
+握手<b>之后</b>，连接已经建立、服务端资源已经分配，<b>你再想踢人就晚了</b>（要额外发关闭帧、要清理状态）。<br><br>
+<b>这就是第 7 节预测题 1 的完整背景，也是 <code>HandshakeInterceptor</code> 这个类存在的原因</b>：
+Spring 把"握手前"这个时机<b>专门留成了一个可插拔的回调</b>给开发者。<b>不用它，你的鉴权就只能等到第一条消息</b>——
+那时候连接已经占着了。<br><br>
+<b>类名拆解（读代码前必须认识）：</b><br>
+<code>HandshakeInterceptor</code> = 握手<b>拦截器</b>（interceptor = 拦下来检查）<br>
+<code>beforeHandshake</code> = 握手<b>之前</b>（唯一一个"还能拒绝"的时机）<br>
+<code>afterHandshake</code> = 握手<b>之后</b>（此时已无法拒绝，只能做记录）<br>
+<code>Map&lt;String,Object&gt; attributes</code> = <b>随连接存活的一小块内存</b>，握手阶段写进去的东西，之后每条消息都能原样取到<br>
+<span class="pill p-blue">第 4.1 节第 5 行的 attributes 就是它，第 4.2 节第 4 行的 getSessionAttributes() 就是"再取出来"</span>
+</div>
+
+<h3>2. 心跳（Heartbeat）—— 维持连接、发现死连接</h3>
+<div class="card">
+<p><b>名词</b>：<code>Heartbeat</code> = 心跳。像人每隔一会儿拍一下对方，确认"你还活着吗"。</p>
+<p><b>为什么需要？</b>因为一条 TCP 长连接<b>开着不代表它还能用</b>。这些情况会让连接<b>静默死亡</b>：</p>
+<ul>
+<li>你重启服务 / 切了网络 / 手机切了基站，<b>对端毫不知情</b>，双方都还以为连着（叫<b>半开连接</b>）</li>
+<li>Nginx、负载均衡、防火墙都有<b>空闲超时</b>，连接闲置太久会被<b>单方面掐掉</b></li>
+<li>对方进程崩了、网线断了</li>
+</ul>
+<p><b>做法</b>：约定一个时间间隔，双方<b>定期发一个不带业务含义的小包</b>。收到就说明链路通；<b>连续几次收不到，就主动断开重连</b>。</p>
+</div>
+
+<svg viewBox="0 0 680 250" width="100%" role="img" style="max-width:100%;height:auto;display:block;margin:14px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+<title>心跳机制检测半开连接的时序示意</title>
+<desc>展示客户端与服务端之间周期性的 ping-pong 往返。当某一次 ping 没有收到 pong 时，客户端判定连接已死并主动重连。</desc>
+<defs>
+  <marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+<text x="40" y="22" font-size="14" font-weight="500" fill="#4a5259">心跳：每 30 秒问一次"你还在吗"，连续 2 次没答就重连</text>
+<line x1="120" y1="40" x2="120" y2="212" stroke="#b4b2a9" stroke-width="0.5" stroke-dasharray="3 3"/>
+<line x1="520" y1="40" x2="520" y2="212" stroke="#b4b2a9" stroke-width="0.5" stroke-dasharray="3 3"/>
+<text x="120" y="34" font-size="12" text-anchor="middle" fill="#5f5e5a">客户端</text>
+<text x="520" y="34" font-size="12" text-anchor="middle" fill="#5f5e5a">服务端</text>
+<line x1="126" y1="58" x2="514" y2="58" stroke="#0f6e56" stroke-width="1.5" marker-end="url(#ah2)" fill="none"/>
+<text x="320" y="52" font-size="12" text-anchor="middle" fill="#0f6e56">ping（心跳包，无业务内容）</text>
+<line x1="514" y1="80" x2="126" y2="80" stroke="#185fa5" stroke-width="1.5" marker-end="url(#ah2)" fill="none"/>
+<text x="320" y="74" font-size="12" text-anchor="middle" fill="#185fa5">pong（收到了，说明链路通）</text>
+<text x="320" y="104" font-size="12" text-anchor="middle" fill="#7b848c">…… 正常状态，每 30 秒一轮 ……</text>
+<line x1="126" y1="122" x2="514" y2="122" stroke="#0f6e56" stroke-width="1.5" marker-end="url(#ah2)" fill="none"/>
+<text x="320" y="116" font-size="12" text-anchor="middle" fill="#0f6e56">ping</text>
+<line x1="126" y1="152" x2="514" y2="152" stroke="#a32d2d" stroke-width="1.5" marker-end="url(#ah2)" fill="none"/>
+<text x="320" y="146" font-size="12" text-anchor="middle" fill="#a32d2d">ping</text>
+<text x="320" y="170" font-size="12" text-anchor="middle" fill="#a32d2d">没有 pong —— 链路已死</text>
+<rect x="40" y="182" width="600" height="30" rx="6" fill="#fceded" stroke="#c0392b" stroke-width="0.5"/>
+<text x="52" y="197" font-size="12" dominant-baseline="central" fill="#c0392b">客户端主动断开 → 重连 → 重新走一次握手（这就是为什么握手逻辑必须能重复执行、必须无副作用）</text>
+<text x="40" y="232" font-size="12" fill="#7b848c">注意：心跳解决的是「连接是否还活着」，不解决「对方是谁」—— 身份是握手期鉴权管的，两者职责不同</text>
+</svg>
+
+<div class="card">
+<table>
+<tr><th>名词</th><th>本项目里对应什么</th></tr>
+<tr><td><b>ping / pong</b></td><td>心跳的两种包。<b>pong 不需要业务代码回</b>，多数框架自动回，所以配置里通常只写"心跳间隔"</td></tr>
+<tr><td><b>心跳间隔</b></td><td>STOMP 配置里的 <code>heartbeat: simple: 30000,60000</code>：
+<b>30000</b> = 每 30 秒发一次，<b>60000</b> = 连续 60 秒（2 次）没收到就判定对面死了</td></tr>
+<tr><td><b>两个数为什么不一样</b></td><td><b>必须留 2 倍余量</b>。只判 1 次的话，一次网络抖动（地铁进隧道）就断线重连，用户体感是"弹幕页面疯狂刷新"。<b>宁可晚一点判死，也不要误判。</b></td></tr>
+<tr><td><b>超时 ≠ 主动断开</b></td><td>STOMP 的心跳超时<b>不会自动帮你关连接</b>，它只是发一个心跳给对端。真正清理资源要靠 <code>afterConnectionClosed</code>（第 4.3 节那块）—— <b>这是两个独立的事</b></td></tr>
+</table>
+</div>
+
+<div class="tip">
+<b>为什么心跳不能代替鉴权（一个真实的坑）：</b>心跳只回答"<b>链路通不通</b>"，不回答"<b>你是谁</b>""。
+一个攻击者可以疯狂建连然后只发心跳、不发任何业务消息 —— <b>连接会一直活着，白占服务端资源</b>。
+<b>所以心跳是「保活 + 发现死连接」，鉴权是「身份准入」，两者不能互相替代。</b>
+这也是第 8 节说"握手期握手期就拒绝 → 攻击面最小"的另一个理由。
+</div>
+
+<h3>3. STOMP —— WebSocket 之上的"消息协议"</h3>
+<div class="card">
+<p><b>先说清层次关系</b>（这层套娃是 WebSocket 最容易懵的地方）：</p>
+<svg viewBox="0 0 680 250" width="100%" role="img" style="max-width:100%;height:auto;display:block;margin:14px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+<title>WebSocket 协议栈的四层结构</title>
+<desc>从上到下依次为：弹幕业务消息、STOMP 消息帧、WebSocket 帧、TCP 传输。每层向下借用下一层的连接能力。</desc>
+<rect x="40" y="30" width="600" height="42" rx="10" fill="#e1f5ee" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="56" y="45" font-size="13" font-weight="500" dominant-baseline="central" fill="#085041">第 4 层 · 弹幕业务消息</text>
+<text x="56" y="62" font-size="12" dominant-baseline="central" fill="#0f6e56">「用户 A 在第 12.35 秒发了一条『学到了』」—— 前端真正关心的内容</text>
+<rect x="40" y="80" width="600" height="42" rx="10" fill="#e6f1fb" stroke="#185fa5" stroke-width="0.5"/>
+<text x="56" y="95" font-size="13" font-weight="500" dominant-baseline="central" fill="#0c447c">第 3 层 · STOMP 消息帧</text>
+<text x="56" y="112" font-size="12" dominant-baseline="central" fill="#185fa5">SEND / SUBSCRIBE / MESSAGE —— 规定了消息怎么写、往哪儿发（今天主要讲这层）</text>
+<rect x="40" y="130" width="600" height="42" rx="10" fill="#f1efe8" stroke="#5f5e5a" stroke-width="0.5"/>
+<text x="56" y="145" font-size="13" font-weight="500" dominant-baseline="central" fill="#444441">第 2 层 · WebSocket 帧</text>
+<text x="56" y="162" font-size="12" dominant-baseline="central" fill="#5f5e5a">二进制分帧，负责「一条 TCP 连接上怎么切出多条消息」</text>
+<rect x="40" y="180" width="600" height="42" rx="10" fill="#f1efe8" stroke="#5f5e5a" stroke-width="0.5"/>
+<text x="56" y="195" font-size="13" font-weight="500" dominant-baseline="central" fill="#444441">第 1 层 · TCP 传输</text>
+<text x="56" y="212" font-size="12" dominant-baseline="central" fill="#5f5e5a">保证字节不丢、不乱序</text>
+<text x="40" y="240" font-size="12" fill="#7b848c">每层只做自己的事，向下借用能力。面试问「为什么不用裸 WebSocket」，答的就是第 3 层</text>
+</svg>
+
+<p><b>STOMP 是什么</b>：一个<b>极简的文本消息协议</b>（Simple Text Oriented Messaging Protocol）。
+它自己只定义了 6 个命令词，套在 WebSocket 之上使用。<b>名字里的 "Simple" 是真的简单</b>——
+你看一行原始报文就知道它有多朴素：</p>
+<pre style="background:#1e2430;color:#d8e0ea;padding:14px;border-radius:9px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:10px 0">SEND                                   ← 命令：我要发消息
+destination:/app/danmaku               ← 头：发到哪儿
+content-type:application/json         ← 头：什么格式
+content-length:68                      ← 头：多长（算长度要留 null 结尾）
+
+{"contentId":"1","text":"学到了"}      ← 体：真正的数据
+&#48;                                   ← 结尾必须是 null 字符，STOMP 的固定规矩</pre>
+</div>
+
+<div class="card">
+<h4>STOMP 的 6 个命令词（只记这 6 个就够用了）</h4>
+<table>
+<tr><th>命令</th><th>谁发</th><th>干什么</th><th>对应到本项目</th></tr>
+<tr><td><code>CONNECT</code></td><td>客户端 → 服务端</td><td>建立 STOMP 会话、可以带登录信息</td><td><b>注意：它在握手「之后」</b>，所以拿不到 handshake 阶段的身份 → 这是第 4.2 节那个坑的根源</td></tr>
+<tr><td><code>CONNECTED</code></td><td>服务端 → 客户端</td><td>确认会话建立（回应 CONNECT）</td><td>前端用它判断"连上了"</td></tr>
+<tr><td><code>SUBSCRIBE</code></td><td>客户端 → 服务端</td><td><b>订阅</b>某个目的地，之后自动收它的消息</td><td>订阅 <code>/topic/danmaku/{id}</code></td></tr>
+<tr><td><code>SEND</code></td><td>客户端 → 服务端</td><td><b>发送</b>消息给某个目的地</td><td>往 <code>/app/danmaku</code> 发弹幕</td></tr>
+<tr><td><code>MESSAGE</code></td><td>服务端 → 客户端</td><td><b>推送</b>：一条真实的消息到了</td><td>前端收到它就渲染弹幕</td></tr>
+<tr><td><code>ERROR</code></td><td>服务端 → 客户端</td><td>出错了（鉴权失败、格式错、无权限）</td><td>第 4.2 节第 7 行抛异常后，客户端收到的就是这个</td></tr>
+</table>
+</div>
+
+<div class="crit">
+<b>⚠️ 面试高频：为什么用 STOMP，不用裸 WebSocket？</b><br>
+裸 WebSocket 只给你一条能收发字节的通道，<b>剩下的全要自己造</b>：消息格式怎么定、
+"发给谁"怎么路由（一个连接上要同时服务 10 个视频的弹幕）、心跳怎么发、
+出错时怎么回给客户端。<b>STOMP 把这四件事变成了 6 个命令词</b>，
+而且 Spring 有现成的 <code>@MessageMapping</code> 注解能自动路由。<br><br>
+<b>必须同时说代价，才是真比较过：</b>① 多了一层协议，<b>每条消息多了几十字节的帧头</b>；
+② STOMP 的路由 broker（<code>SimpleBrokerMessageBroker</code>）是<b>纯内存实现，多实例部署会失效</b>（第 9.4 节追问 1 专门讲这个）。
+<b>能主动说出"我知道它什么时候撑不住"，比只会说优点强。</b>
+</div>
+
+<h3>4. 目的地（destination）与广播 —— /app 和 /topic 的区别</h3>
+<div class="card">
+<p>这是 STOMP 里<b>最容易搞混、也最该记住</b>的一对路径。<b>前缀决定了这个消息"去哪"</b>：</p>
+<table>
+<tr><th>前缀</th><th>消息方向</th><th>谁处理它</th><th>本项目用法</th></tr>
+<tr><td><code>/app/xxx</code></td><td>客户端<b>发</b>给服务端</td><td><b>你的 <code>@MessageMapping</code> 方法</b></td>
+    <td>往 <code>/app/danmaku</code> 发 = 请求服务端保存并广播这条弹幕</td></tr>
+<tr><td><code>/topic/xxx</code></td><td>服务端<b>推</b>给客户端</td><td><b>broker</b> 转发给所有订阅者</td>
+    <td>订阅 <code>/topic/danmaku/1</code> = 收 video=1 的所有弹幕</td></tr>
+<tr><td><code>/queue/xxx</code></td><td>服务端 → <b>仅一个</b>订阅者</td><td>broker 做<b>负载均衡</b>（轮询给一个人）</td>
+    <td>本项目<b>没用</b>——弹幕是"所有人都要看"，不是"一个人处理"</td></tr>
+<tr><td><code>/user/xxx</code></td><td>服务端 → 指定用户</td><td>broker 只投给该用户</td>
+    <td>Day23 通知的"只发给你一个人"会用它</td></tr>
+</table>
+</div>
+
+<svg viewBox="0 0 680 320" width="100%" role="img" style="max-width:100%;height:auto;display:block;margin:14px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+<title>STOMP 的 app 与 topic 两类目的地如何驱动弹幕广播</title>
+<desc>客户端A 发送弹幕到 app 目的地由服务端方法处理，服务端落库后经 topic 目的地广播，同时送达客户端A、B、C三人。</desc>
+<defs>
+  <marker id="ah3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+<text x="40" y="20" font-size="14" font-weight="500" fill="#4a5259">一个弹幕的一生：1 个发送者 → 落库 1 次 → 推给 N 个观看者</text>
+<rect x="40" y="34" width="128" height="40" rx="8" fill="#e6f1fb" stroke="#185fa5" stroke-width="0.5"/>
+<text x="104" y="47" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#0c447c">用户 A</text>
+<text x="104" y="64" font-size="12" text-anchor="middle" dominant-baseline="central" fill="#185fa5">发弹幕的人</text>
+<line x1="168" y1="46" x2="252" y2="46" stroke="#185fa5" stroke-width="1.5" marker-end="url(#ah3)" fill="none"/>
+<text x="210" y="38" font-size="12" text-anchor="middle" fill="#185fa5">SEND</text>
+<text x="210" y="60" font-size="11" text-anchor="middle" fill="#185fa5">/app/danmaku</text>
+<rect x="256" y="34" width="168" height="52" rx="8" fill="#e1f5ee" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="340" y="48" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#085041">@MessageMapping</text>
+<text x="340" y="66" font-size="12" text-anchor="middle" dominant-baseline="central" fill="#0f6e56">验身份 → 落库 → 转发</text>
+<text x="210" y="76" font-size="11" text-anchor="middle" fill="#7b848c">方向：客户端 → 服务端</text>
+<line x1="424" y1="46" x2="508" y2="46" stroke="#0f6e56" stroke-width="1.5" marker-end="url(#ah3)" fill="none"/>
+<text x="466" y="38" font-size="12" text-anchor="middle" fill="#0f6e56">落库</text>
+<text x="466" y="60" font-size="11" text-anchor="middle" fill="#7b848c">danmaku 表</text>
+<rect x="512" y="34" width="128" height="52" rx="8" fill="#e1f5ee" stroke="#0f6e56" stroke-width="0.5"/>
+<text x="576" y="48" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#085041">broker</text>
+<text x="576" y="66" font-size="12" text-anchor="middle" dominant-baseline="central" fill="#0f6e56">内存消息路由</text>
+<line x1="576" y1="86" x2="576" y2="120" stroke="#854f0b" stroke-width="1.5" fill="none"/>
+<path d="M576 120 L104 120" stroke="#854f0b" stroke-width="1.5" fill="none"/>
+<path d="M576 120 L576 120" stroke="#854f0b" stroke-width="1.5" fill="none"/>
+<path d="M104 120 L104 152" stroke="#854f0b" stroke-width="1.5" marker-end="url(#ah3)" fill="none"/>
+<path d="M340 120 L340 152" stroke="#854f0b" stroke-width="1.5" marker-end="url(#ah3)" fill="none"/>
+<path d="M576 120 L576 152" stroke="#854f0b" stroke-width="1.5" marker-end="url(#ah3)" fill="none"/>
+<rect x="150" y="104" width="380" height="20" rx="4" fill="#fdf4e6" stroke="#ba7517" stroke-width="0.5"/>
+<text x="340" y="114" font-size="12" text-anchor="middle" dominant-baseline="central" fill="#854f0b">MESSAGE → /topic/danmaku/1（方向反转：服务端 → 客户端）</text>
+<rect x="40" y="154" width="128" height="38" rx="8" fill="#f1efe8" stroke="#5f5e5a" stroke-width="0.5"/>
+<text x="104" y="167" font-size="12" text-anchor="middle" dominant-baseline="central" fill="#444441">用户 A（发送者）</text>
+<text x="104" y="183" font-size="11" text-anchor="middle" dominant-baseline="central" fill="#7b848c">自己也收到</text>
+<rect x="276" y="154" width="128" height="38" rx="8" fill="#f1efe8" stroke="#5f5e5a" stroke-width="0.5"/>
+<text x="340" y="167" font-size="12" text-anchor="middle" dominant-baseline="central" fill="#444441">用户 B</text>
+<text x="340" y="183" font-size="11" text-anchor="middle" dominant-baseline="central" fill="#7b848c">观看者</text>
+<rect x="512" y="154" width="128" height="38" rx="8" fill="#f1efe8" stroke="#5f5e5a" stroke-width="0.5"/>
+<text x="576" y="167" font-size="12" text-anchor="middle" dominant-baseline="central" fill="#444441">用户 C</text>
+<text x="576" y="183" font-size="11" text-anchor="middle" dominant-baseline="central" fill="#7b848c">观看者</text>
+<rect x="40" y="206" width="600" height="44" rx="6" fill="#e6f1fb" stroke="#185fa5" stroke-width="0.5"/>
+<text x="52" y="220" font-size="12" dominant-baseline="central" fill="#0c447c">注意发送者 A 也在订阅列表里 —— 所以他发完就能看到自己那条弹幕（乐观 UI 的前提）</text>
+<text x="52" y="238" font-size="12" dominant-baseline="central" fill="#185fa5">本项目两个目的地用同一套 Danmaku 结构，前端一套渲染逻辑处理历史和实时弹幕（契约 3.7/3.8 的设计）</text>
+<rect x="40" y="262" width="600" height="44" rx="6" fill="#fdeded" stroke="#c0392b" stroke-width="0.5"/>
+<text x="52" y="276" font-size="12" dominant-baseline="central" fill="#c0392b">今天要防的：匿名用户能 SUBSCRIBE（允许，看弹幕不登录）但不能 SEND（拒绝）</text>
+<text x="52" y="294" font-size="12" dominant-baseline="central" fill="#c0392b">→ 同一个连接上，订阅和发送的权限是分开的，这正是第 4.2 节那道第二门的作用</text>
+</svg>
+
+<h3>5. 其余几个你一定会遇到的词</h3>
+<div class="card">
+<table>
+<tr><th>名词</th><th>一句话解释</th><th>在本项目 / 面试里的位置</th></tr>
+<tr><td><b>广播（broadcast）</b></td><td>一条消息发给<b>所有</b>订阅者，不是指定某个人</td>
+    <td>弹幕必须是广播；通知（Day23）是单播。<b>搞错这两者的实现是常见错</b></td></tr>
+<tr><td><b>主题 / topic</b></td><td>消息的"频道名"，形如 <code>/topic/danmaku/1</code>。
+    <b>它只是字符串，不是数据结构</b></td>
+    <td><code>1</code> 是 contentId —— <b>所以按视频分房间是"用路径编码"的</b>，这也是第 9.4 节追问 1 的关键（房间多不多）</td></tr>
+<tr><td><b>订阅（subscribe）</b></td><td>告诉 broker"把发到这个 topic 的消息给我"</td>
+    <td>订阅<b>不需要鉴权</b>（第 7 节预测题 2 的答案）</td></tr>
+<tr><td><b>session（会话）</b></td><td>一条 WebSocket 连接的运行时对象。连接活着它就活着</td>
+    <td><code>WebSocketSession</code> —— 第 4.3 节的注册表存的就是它，<code>sessionId</code> 是清理时的钥匙</td></tr>
+<tr><td><b>sessionAttributes</b></td><td>挂在 session 上的一小块内存，<b>跨消息存活</b></td>
+    <td>⭐ <b>今天最关键的机制</b>。握手期写、消息期读，是 WS 世界的"跨方法传递身份"的<b>唯一官方通道</b>（第 4.2 节第 4 行）</td></tr>
+<tr><td><b>StompHeaderAccessor</b></td><td>STOMP 消息的"信封读取器"，能拿到 destination、订阅信息、<b>以及那份 sessionAttributes</b></td>
+    <td>第 4.2 节第 3 行的参数类型</td></tr>
+<tr><td><b>断线重连（reconnect）</b></td><td>连接断了之后客户端自己重新建立</td>
+    <td>L3 前端的事。但<b>重连后必须重新订阅</b> —— 新 session 是空的，<b>不重订阅就收不到任何弹幕</b>（常见 bug）</td></tr>
+<tr><td><b>半开连接（half-open）</b></td><td>双方都以为连着，实际已断</td>
+    <td><b>心跳就是为它存在的</b>（上一节）。服务端也要靠"清理时拿不到"来兜底</td></tr>
+<tr><td><b>SockJS</b></td><td>WebSocket 的<b>降级方案</b>：浏览器不支持真 WS 时，退回到 XHR 长轮询模拟</td>
+    <td>⚠️ <b>它的代价直接决定了今天的代码</b>：降级传输<b>不能带自定义 header</b> → token 只能走 URL query → 所以 <code>resolveToken</code> 要同时读两个来源</td></tr>
+<tr><td><b>线程池（消息处理线程）</b></td><td>STOMP 消息在线程池里处理，<b>不是 HTTP 那个线程</b></td>
+    <td>⭐ <b>第 7 节预测题 5 的全部原因</b>。ThreadLocal 不会跨线程，所以 <code>UserContextHolder</code> 必然是 null</td></tr>
+</table>
+</div>
+
+<div class="good">
+<b>读完这一节，你已经能看懂第 4 节的每一行代码了。做个自测（口头回答，不用写）：</b><br>
+① <code>HandshakeInterceptor</code> 拦的是哪一步？<b>（握手期，连接还没建立）</b><br>
+② 为什么不用 STOMP 的 <code>CONNECT</code> 帧做鉴权？<b>（它在握手之后，那时连接已占资源）</b><br>
+③ 心跳能替代表鉴权吗？<b>（不能，它只管链路通不通，不管你是谁）</b><br>
+④ <code>sessionAttributes</code> 解决了什么问题？<b>（跨"握手→消息"传递身份，因为这是不同线程、不同阶段）</b><br>
+⑤ <code>/app</code> 和 <code>/topic</code> 的方向区别？<b>（前者客户端→服务端进方法，后者服务端→客户端给订阅者）</b><br>
+<b>这 5 个答得出来，就可以直接进第 4 节读代码了。</b>
+</div>
+
+
+<!-- ══════════════ 2 业务场景定位 ══════════════ -->
+<h2 id="s3">2 · 业务场景定位</h2>
+
+<h3>3.1 Day19：弹幕实时推送处于链路哪一段</h3>
+<div class="flow">
+视频详情页（Day18 播放器）→ 打开时拉历史弹幕（3.6，GET，公开）
+  → 建立 WS 连接 /ws/danmaku，订阅 /topic/danmaku/{contentId}（3.8）
+     → 其他用户发弹幕（3.7 或 /app/danmaku）→ 服务端广播 → 本页实时上屏
+</div>
+
+<table>
+<tr><th>维度</th><th>答案</th></tr>
+<tr><td>上游是谁</td><td>网关（但<b>见下方警告</b>：<code>/ws/**</code> 不在网关路由里）、前端播放器</td></tr>
+<tr><td>下游是谁</td><td><code>interaction_db.danmaku</code>；Day32 之后是 Kafka（异步落库）</td></tr>
+<tr><td>解决什么用户问题</td><td>看教程时"有人正好也在看"的实时陪伴感。这是本项目<b>唯一</b>区别于普通博客的形态</td></tr>
+<tr><td>不做会怎样</td><td>产品失去差异化标识；《码刻CodeMark.md》2.2 明确选了弹幕而不是关注体系，理由之一就是"弹幕天然覆盖 WebSocket + Redis + Kafka"</td></tr>
+</table>
+
+<div class="crit">
+<b>⚠️ 这里有个很容易踩空的事实：<code>/ws/danmaku</code> 不经过网关。</b><br>
+网关 <code>application.yml</code> 的路由只有四条，Predicate 全是 <code>Path=/api/xxx/**</code>——
+<b>没有任何一条是 <code>/ws/**</code></b>。所以：<br>
+① 网关的 <code>AuthGlobalFilter</code>（Day14/15 那五步）<b>完全不参与</b>握手；<br>
+② 握手请求<b>直连 interaction-service:8083</b>；<br>
+③ 所以 <b>L1-① 必须写在服务内</b>，不能指望网关兜底。<br><br>
+<b>这是个必须现在拍板的决策：</b><br>
+<b>方案 A（Day19 建议）</b>：WS 端点<b>不走网关</b>，前端直连 <code>ws://localhost:8083/ws/danmaku</code>。
+理由：网关是 WebFlux，STOMP over SockJS 的 xhr-streaming 传输与网关的路由/过滤器链耦合深，MVP 阶段不值得折腾。
+<b>代价（必须写进 ADR）</b>：<b>网关的白名单与 CORS 不覆盖它</b>，鉴权 100% 靠服务内握手器。<br>
+<b>方案 B</b>：给网关加 <code>Path=/ws/**</code> 路由 + WebSocket 路由断言。Day36-38 做统一入口时再补。<br>
+<span class="pill p-amber">待你拍板</span>
+</div>
+
+<h3>3.2 Day21：点赞处于链路哪一段</h3>
+<div class="flow">
+内容详情 2.3（已内联 liked）  ┐
+首页/列表点击点赞按钮     ┴→ 网关 → interaction-service
+   → POST /api/interaction/likes/{contentId}
+      → 写 interaction_db.content_like（唯一索引 (content_id, user_id) 兜底）
+      → 改 content_db.content.like_count（跨库！）
+   → 返回 { liked, likeCount }（前端不做本地 +1 猜测）
+</div>
+
+<table>
+<tr><th>问题</th><th>答案</th></tr>
+<tr><td>不做会怎样</td><td>Day28 的分布式锁、Day33 的 Redis 计数全都没有落脚点；互动体系整条链断</td></tr>
+<tr><td>主流方案（至少两种）</td>
+    <td><b>① 先查再插</b>（应用层判重）—— 简单，但有 TOCTOU 竞态，并发必破<br>
+        <b>② 唯一索引兜底 + 捕获异常</b>（<b>本项目选它</b>）—— 正确性交给数据库，应用层只做快速失败<br>
+        <b>③ Redis SETNX 分布式锁</b> —— Day28 主题。它解决的是<b>性能</b>（少抛异常、少无效写），<b>不是正确性</b>。把 ③ 当正确性解法是<b>答错</b>，面试高频陷阱</td></tr>
+<tr><td>为什么本项目选 ②</td>
+    <td>正确性必须在数据库那一层兜底。锁会失效（租期、误删、Redis 挂），唯一索引不会。<br>
+        <b>但 ② 抛异常有成本</b>——所以 Day28 的锁有独立价值：把"插入→冲突→抛异常"换成"插入→成功"。<b>两层不是重复，是分工。</b></td></tr>
+</table>
+
+<div class="crit">
+<b>🚨 Day21 最大的真难点：<code>content_like</code> 在 <code>interaction_db</code>，<code>like_count</code> 在 <code>content_db</code>（content-service 的库）。</b><br>
+→ <b>跨库，<code>@Transactional</code> 管不到。</b>点赞行插成功、计数没加上，是<b>结构性</b>可能，不是意外。<br><br>
+<b>三种走法（必须选一个，Day33 会回来对账）：</b><br>
+<b>A. 同步 Feign 调 content-service 改计数</b>（Day21 建议）—— 计数实时可见，符合契约 3.1「响应返回最新计数」。
+代价：<b>两个库的写没有原子性</b>，中间挂 = 永久漂移。且给 interaction-service 引入对 content-service 的<b>第一个</b>依赖（打破文档里「互动服务零跨服务调用」的表述，需记一笔）。<br>
+<b>B. 计数完全放 Redis</b> —— 但契约 3.1 要求响应里给最新 <code>likeCount</code>，Redis 是权威就得配对账，等于把 Day33 提前。<br>
+<b>C. 点赞只写自己的库，计数由 content-service 自己算</b> —— 但 content-service 不知道谁点了，<b>行不通</b>。<br>
+<span class="pill p-blue">建议：走 A，同时<b>显式记录这笔设计债</b>，Day33 的对账校验就是为它准备的</span><br><br>
+<b>为什么"接受漂移"也要写下来：</b>面试被问"两个库写不一致怎么办"时，
+能答「我<b>知道</b>这里会漂移，漂移窗口是单次 Feign 超时，我用 Day33 的对账兜底」——
+远好过答「不会不一致」。<b>知道边界在哪本身就是答案。</b>
+</div>
+
+<!-- ══════════════ 3 数据流 ══════════════ -->
+<h2 id="s4">3 · 数据流 / 控制流（时序图 + 分步表）</h2>
+
+<div class="tip">
+<b>这一节改成三件套：时序图（看走向）→ 分步表（看每步的输入/输出/失败）→ 决策点标注（看考点）。</b>
+<br><b>看时序图时只问三个问题</b>：① 箭头从谁到谁？② 虚线回箭头意味着什么？③ 那个虚线框（alt）在判什么？
+</div>
+
+<style>
+.sq{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:14px 8px;margin:14px 0;overflow-x:auto}
+.sq svg{display:block;width:100%;height:auto;min-width:640px}
+.sq .actor{fill:#e6f1fb;stroke:#85b7eb;stroke-width:0.5}
+.sq .actorT{font-size:12px;fill:#0c447c;text-anchor:middle;dominant-baseline:central}
+.sq .life{stroke:#b4b2a9;stroke-width:0.5;stroke-dasharray:4 3}
+.sq .msg{stroke:#5f5e5a;stroke-width:1;fill:none}
+.sq .msgB{stroke:#185fa5;stroke-width:1;fill:none}
+.sq .msgG{stroke:#0f6e56;stroke-width:1;fill:none}
+.sq .msgR{stroke:#a32d2d;stroke-width:1;fill:none}
+.sq .ret{stroke:#888780;stroke-width:1;fill:none;stroke-dasharray:4 3}
+.sq .mT{font-size:11.5px;fill:#2c2c2a;text-anchor:middle}
+.sq .mTB{font-size:11.5px;fill:#0c447c;text-anchor:middle}
+.sq .mTG{font-size:11.5px;fill:#085041;text-anchor:middle}
+.sq .mTR{font-size:11.5px;fill:#791f1f;text-anchor:middle}
+.sq .selfT{font-size:11.5px;fill:#2c2c2a}
+.sq .altT{font-size:11px;fill:#185fa5;font-weight:600}
+.sq .grpbg{fill:#f7f9fc;stroke:#c9d4e4;stroke-width:0.5;stroke-dasharray:5 3}
+.sq .grpbgR{fill:#fdf6f5;stroke:#e8b7b5;stroke-width:0.5;stroke-dasharray:5 3}
+.sq .frT{font-size:11px;fill:#5f5e5a}
+.lane{display:grid;grid-template-columns:100px 1fr;border:1px solid var(--line);
+  border-radius:11px;overflow:hidden;margin:14px 0;background:var(--card)}
+.lane .hd{background:#eef1f5;border-bottom:1px solid var(--line);padding:9px 12px;
+  font-size:12.5px;font-weight:600;color:var(--ink2)}
+.lane .hd.b1{border-right:1px solid var(--line)}
+.lane .c{padding:10px 14px;border-bottom:1px dashed var(--line);font-size:13.5px}
+.lane .c.b1{border-right:1px solid var(--line)}
+.lane .c:last-child{border-bottom:none}
+.lane .branch{margin-top:6px;padding-left:28px;font-size:13px;color:var(--ink2);
+  border-left:2px solid var(--line);padding-block:3px}
+.lane .branch.no{color:var(--red)} .lane .branch.yes{color:var(--green)}
+.lane .why{margin-top:7px;padding:8px 11px;background:#f4f7fb;border-left:3px solid var(--blue);
+  border-radius:0 6px 6px 0;font-size:12.5px;color:var(--ink2)}
+.lane .why b{color:var(--blue)}
+.num{display:inline-block;width:19px;height:19px;line-height:19px;text-align:center;
+  border-radius:50%;background:var(--blue);color:#fff;font-size:11px;font-weight:700;margin-right:7px}
+.num.r{background:var(--red)} .num.g{background:var(--green)} .num.a{background:var(--amber)}
+.gate{display:flex;align-items:baseline;gap:9px;padding:8px 13px;border-radius:8px;
+  font-size:12.5px;margin:7px 0;font-weight:500}
+.gate.j{background:#e6f1fb;border:1px solid #b5d4f4;color:#0c447c}
+.gate.v{background:#e1f5ee;border:1px solid #9fe1cb;color:#085041}
+.gate.p{background:#fdf4e6;border:1px solid #fac775;color:#854f0b}
+.gate.r{background:#fdeded;border:1px solid #f7c1c1;color:#c0392b}
+.gate .k{font-family:var(--mono);font-weight:700;flex:0 0 auto}
+</style>
+
+<h3>3.1 Day19 · 握手与发送：一条连接，两段控制流</h3>
+
+<div class="card">
+<h4>先定位：这条 WS 连接在项目里走哪条路</h4>
+<div class="sq" style="margin:6px 0;padding:14px 8px">
+<svg viewBox="0 0 680 150" width="100%" role="img" aria-labelledby="d19t d19d">
+<title id="d19t">弹幕链路在项目中的位置</title>
+<desc id="d19d">历史弹幕经网关到interaction 服务读库；实时弹幕的 WebSocket 连接从浏览器直连 interaction 服务 8083 端口，绕过网关。</desc>
+<defs>
+  <marker id="ar1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+<text x="40" y="20" font-size="13" font-weight="500" fill="#444441">路 1 · 历史弹幕（HTTP，走网关）</text>
+<rect class="actor" x="40" y="32" width="86" height="30" rx="7"/>
+<text class="actorT" x="83" y="47">播放器</text>
+<path class="msgB" d="M126 47 L176 47" marker-end="url(#ar1)"/>
+<text class="mTB" x="151" y="40">GET</text>
+<rect class="actor" x="180" y="32" width="96" height="30" rx="7"/>
+<text class="actorT" x="228" y="47">网关 :8080</text>
+<path class="msgB" d="M276 47 L326 47" marker-end="url(#ar1)"/>
+<text class="mTB" x="301" y="40">鉴权</text>
+<rect class="actor" x="330" y="32" width="150" height="30" rx="7"/>
+<text class="actorT" x="405" y="47">interaction :8083</text>
+<path class="msgG" d="M480 47 L530 47" marker-end="url(#ar1)"/>
+<text class="mTG" x="505" y="40">读</text>
+<rect x="534" y="32" width="106" height="30" rx="7" fill="#f1efe8" stroke="#d3d1c7" stroke-width="0.5"/>
+<text x="587" y="47" font-size="12" text-anchor="middle" dominant-baseline="central" fill="#444441">danmaku 表</text>
+<text x="40" y="88" font-size="13" font-weight="500" fill="#444441">路 2 · 实时弹幕（WebSocket，绕过网关）</text>
+<rect class="actor" x="40" y="100" width="86" height="30" rx="7"/>
+<text class="actorT" x="83" y="115">播放器</text>
+<path class="msgR" d="M126 115 L330 115" marker-end="url(#ar1)"/>
+<text class="mTR" x="228" y="108">握手直连 + 全程保持（网关完全不参与）</text>
+<rect class="actor" x="330" y="100" width="150" height="30" rx="7"/>
+<text class="actorT" x="405" y="115">interaction :8083</text>
+<rect x="490" y="100" width="150" height="30" rx="7" fill="#fdeded" stroke="#f7c1c1" stroke-width="0.5"/>
+<text x="565" y="115" font-size="12" text-anchor="middle" dominant-baseline="central" fill="#c0392b">鉴权只能靠握手器</text>
+<text x="40" y="144" font-size="12" fill="#7b848c">网关的 4 条路由 Predicate 全是 /api/**，没有 /ws/** → 握手不经过 AuthGlobalFilter</text>
+</svg>
+</div>
+<div class="crit" style="margin:12px 0 0">
+<b>两条路的差别是今天的第一个要点。</b>历史弹幕经过网关（有鉴权、有白名单）；
+而 WS 连接<b>直连 8083、绕过网关</b>。所以 WS 的鉴权 <b>100% 依赖服务内的 <code>HandshakeInterceptor</code></b>，
+不能指望网关兜底。<b>这也直接回答了「为什么不把鉴权放到消息里」—— 那时连接已经建立、资源已经占用。</b>
+</div>
+</div>
+
+<h4>时序图 · 完整控制流（竖线是参与者生命线，实线箭头是请求，虚线是返回）</h4>
+<div class="sq">
+<svg viewBox="0 0 680 700" width="100%" role="img" aria-labelledby="sq19t sq19d">
+<title id="sq19t">弹幕 WebSocket 握手与发送的完整时序图</title>
+<desc id="sq19d">浏览器发起 Upgrade 握手，interaction 服务在 beforeHandshake 中验签并根据结果返回 401 或放行；随后浏览器订阅弹幕主题，发送弹幕时服务端从 sessionAttributes 二次校验身份，校验通过才落库并广播推送，断连时清理连接映射。</desc>
+<defs>
+  <marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ar2r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#a32d2d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ar2g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#0f6e56" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ar2b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#185fa5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+
+<rect class="actor" x="34" y="14" width="120" height="32" rx="7"/>
+<text class="actorT" x="94" y="30">浏览器</text>
+<rect class="actor" x="270" y="14" width="160" height="32" rx="7"/>
+<text class="actorT" x="350" y="24">interaction :8083</text>
+<text class="actorT" x="350" y="38" font-size="11">HandshakeInterceptor + STOMP</text>
+<rect x="540" y="14" width="106" height="32" rx="7" fill="#f1efe8" stroke="#d3d1c7" stroke-width="0.5"/>
+<text x="593" y="30" font-size="12" text-anchor="middle" dominant-baseline="central" fill="#444441">danmaku 表</text>
+<line class="life" x1="94" y1="46" x2="94" y2="676"/>
+<line class="life" x1="350" y1="46" x2="350" y2="676"/>
+<line class="life" x1="593" y1="46" x2="593" y2="676"/>
+
+<path class="msgB" d="M94 74 L344 74" marker-end="url(#ar2)"/>
+<text class="mTB" x="219" y="66">① GET /ws/danmaku?token=xxx　（Upgrade: websocket）</text>
+<text class="frT" x="44" y="60">握手期 —— 连接还不存在，这是唯一能干净拒绝的时刻</text>
+
+<path class="msg" d="M350 104 h26 v22 h-20" marker-end="url(#ar2)"/>
+<text class="selfT" x="382" y="112">② beforeHandshake()：剥 Bearer → 验签</text>
+
+<rect class="grpbgR" x="200" y="140" width="330" height="128"/>
+<text class="altT" x="208" y="156">alt 验签结果（子类 catch 必须在前）</text>
+<path class="msgR" d="M350 180 h26 v20 h-20" marker-end="url(#ar2r)"/>
+<text class="mTR" x="382" y="188">ExpiredJwtException → setStatusCode(401) + 码 1005</text>
+<line x1="208" y1="212" x2="522" y2="212" stroke="#e8b7b5" stroke-width="0.5" stroke-dasharray="3 3"/>
+<path class="msgR" d="M350 226 h26 v20 h-20" marker-end="url(#ar2r)"/>
+<text class="mTR" x="382" y="234">JwtException → setStatusCode(401) + 码 1006</text>
+<path class="msgG" d="M350 256 h26 v20 h-20" marker-end="url(#ar2g)"/>
+<text class="mTG" x="382" y="264">通过 → attrs.put(USER_ID, userId) → return true</text>
+
+<path class="ret" d="M350 292 L100 292" marker-end="url(#ar2)"/>
+<text class="mT" x="225" y="284">【失败分支】握手被拒绝 → 浏览器只看到「连接失败」</text>
+
+<path class="msgB" d="M94 322 L344 322" marker-end="url(#ar2)"/>
+<text class="mTB" x="219" y="314">③ SUBSCRIBE /topic/danmaku/{contentId}</text>
+<path class="msg" d="M350 350 h26 v20 h-20" marker-end="url(#ar2)"/>
+<text class="selfT" x="382" y="358">④ 登记 byContent + contentOfSession（正向广播 / 反向清理）</text>
+<text class="frT" x="44" y="366">此步无条件放行：契约允许匿名订阅，看弹幕不要求登录</text>
+
+<path class="msgB" d="M94 396 L344 396" marker-end="url(#ar2)"/>
+<text class="mTB" x="219" y="388">⑤ SEND /app/danmaku　{ text, playTime, color, mode }</text>
+
+<rect class="grpbg" x="200" y="412" width="330" height="122"/>
+<text class="altT" x="208" y="428">第二道门：发送侧二次校验（@MessageMapping 内）</text>
+<path class="msg" d="M350 452 h26 v20 h-20" marker-end="url(#ar2)"/>
+<text class="selfT" x="382" y="460">⑥ getSessionAttributes().get(USER_ID)　← 不是 ThreadLocal</text>
+<line x1="208" y1="482" x2="522" y2="482" stroke="#c9d4e4" stroke-width="0.5" stroke-dasharray="3 3"/>
+<path class="msgR" d="M350 498 h26 v20 h-20" marker-end="url(#ar2r)"/>
+<text class="mTR" x="382" y="506">null（匿名）→ 抛异常 → 客户端收 ERROR 帧，不落库不广播</text>
+<path class="msgG" d="M350 522 h26 v18 h-20" marker-end="url(#ar2g)"/>
+<text class="mTG" x="382" y="530">有 userId → 校验长度(3005) / 频控(3006) → 通过</text>
+
+<path class="msgG" d="M350 560 L587 560" marker-end="url(#ar2g)"/>
+<text class="mTG" x="468" y="552">⑦ INSERT danmaku（同步落库，Day32 改发 Kafka）</text>
+<path class="ret" d="M593 580 L356 580" marker-end="url(#ar2)"/>
+<path class="msg" d="M350 604 h26 v20 h-20" marker-end="url(#ar2)"/>
+<text class="selfT" x="382" y="612">⑧ SimpMessagingTemplate 广播到 /topic/danmaku/{id}</text>
+<path class="msgG" d="M350 640 L100 640" marker-end="url(#ar2g)"/>
+<text class="mTG" x="225" y="632">⑨ MESSAGE 推给所有订阅者（含发送者自己）</text>
+
+<path class="msgR" d="M94 672 L344 672" marker-end="url(#ar2r)"/>
+<text class="mTR" x="219" y="664">⑩ 断连 → afterConnectionClosed → unregister(sessionId)【不清理 = 内存泄漏】</text>
+</svg>
+</div>
+<p class="mini" style="margin-top:-4px">
+图例：<span style="color:#0c447c">蓝色实线</span> = 客户端发起的请求 ｜
+<span style="color:#085041">绿色</span> = 校验通过 / 成功分支 ｜
+<span style="color:#791f1f">红色</span> = 拒绝、异常分支 ｜
+<span style="color:#888780">灰色虚线</span> = 返回给客户端 ｜
+<b>方框 = 判定的分支集合（alt）</b>，框内那条横虚线是「否则」的分割线。
+</p>
+
+<div class="card">
+<h4>分步表：每一步的输入 / 处理 / 输出 / 失败路径</h4>
+<table>
+<tr><th>步骤</th><th>输入</th><th>处理</th><th>输出</th><th>失败路径</th></tr>
+<tr><td>握手取 token</td><td>query <code>?token=</code> 或 <code>Authorization</code> 头</td><td>剥 <code>Bearer</code> 前缀（<b>必须剥</b>，见第 6 节雷 4）</td><td>raw token</td><td>两者都无 → <b>显式</b>写 <code>USER_ID=null</code> 后放行</td></tr>
+<tr><td>验签</td><td>raw token</td><td>过期与无效<b>分开报错</b>（1005 / 1006）</td><td>JwtPayload</td><td>→ 401，握手拒绝</td></tr>
+<tr><td>绑定身份</td><td>payload.userId()</td><td>写进 <code>attributes</code>（随 session 生命周期）</td><td>session 关联身份</td><td>漏写 key → 发送侧恒匿名（<b>静默失效</b>）</td></tr>
+<tr><td>订阅</td><td>SUBSCRIBE 帧</td><td><b>无权限判定</b>，登记连接映射</td><td>进入 topic 订阅者列表</td><td>订阅不存在的 topic → ERROR 帧</td></tr>
+<tr><td>发送鉴权</td><td><code>header.getSessionAttributes()</code></td><td>取 userId，<b>不能读 ThreadLocal</b></td><td>userId 或拒绝</td><td>匿名 → 不落库、不广播</td></tr>
+<tr><td>落库 + 广播</td><td>Danmaku</td><td>insert + <code>SimpMessagingTemplate</code></td><td>topic 广播</td><td>DB 挂 → 抛异常，客户端收 ERROR</td></tr>
+<tr><td>断连清理</td><td><code>sessionId</code></td><td>反向索引 O(1) 摘除，<b>空集合必须删 key</b></td><td>空映射</td><td>不做 → <b>内存泄漏 + 僵尸连接</b></td></tr>
+</table>
+</div>
+
+<div class="card">
+<h4>三个分叉点 + 两道门（这是本节的骨架，记住这 5 行就够）</h4>
+<div class="gate j"><span class="k">分叉 1</span>握手期 · 有没有 token → 匿名 / 已认证（决定<b>能不能连上</b>）</div>
+<div class="gate v"><span class="k">门 1</span>握手期 · 验签 + setStatusCode(401) → 唯一能「握手阶段拒绝」的地方</div>
+<div class="gate j"><span class="k">分叉 2</span>消息期 · 有没有 userId → 匿名 / 已认证（决定<b>能不能发</b>）</div>
+<div class="gate r"><span class="k">门 2</span>消息期 · <code>get(USER_ID) == null</code> → 抛错拒收</div>
+<div class="gate p"><span class="k">分工</span>门 1 挡「凭证无效」，门 2 挡「身份不足」——<b>不重复，也不能互相替代</b></div>
+</div>
+
+<div class="tip">
+<b>为什么 <code>setStatusCode(401)</code> 不能省（这是全页最隐蔽的一个坑）：</b><br>
+只写 <code>return false</code> 也能拒绝握手，<b>但客户端拿不到 401</b> ——
+浏览器 JS 的 WebSocket API <b>根本不暴露握手响应</b>（第 7 节预测题 3 会展开这个反直觉事实）。
+后果是服务端<b>没有 401 记录</b>，你分不清「一个 token 过期的人」和「一万个扫描器在试 token」；
+curl / 压测脚本 / 将来的网关日志全都拿不到正确状态码。<b>而且它不报错</b> ——
+服务端一切正常、连接确实被拒、单测测 <code>return false</code> 照样绿。<b>这就是第 6 节雷 4。</b>
+</div>
+
+<h3>3.2 Day21 · 取消点赞链路（以它为例，因为它更能出错）</h3>
+
+<div class="sq">
+<svg viewBox="0 0 680 560" width="100%" role="img" aria-labelledby="sq21t sq21d">
+<title id="sq21t">取消点赞的跨库时序图</title>
+<desc id="sq21d">浏览器发起取消点赞请求，经网关五步鉴权后到 interaction 服务；服务先删除 content_like 行并判断影响行数，为 1 时通过 Feign 调用 content 服务带条件更新计数，最后返回最新计数。两次数据库写分属不同库，没有事务保障。</desc>
+<defs>
+  <marker id="ar3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ar3r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#a32d2d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ar3g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#0f6e56" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ar3b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#185fa5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+
+<rect class="actor" x="26" y="14" width="104" height="32" rx="7"/>
+<text class="actorT" x="78" y="30">浏览器</text>
+<rect class="actor" x="176" y="14" width="116" height="32" rx="7"/>
+<text class="actorT" x="234" y="24">网关 :8080</text>
+<text class="actorT" x="234" y="38" font-size="11">AuthGlobalFilter</text>
+<rect class="actor" x="326" y="14" width="132" height="32" rx="7"/>
+<text class="actorT" x="392" y="24">interaction :8083</text>
+<text class="actorT" x="392" y="38" font-size="11">ThreadLocal 有效</text>
+<rect class="actor" x="502" y="14" width="144" height="32" rx="7"/>
+<text class="actorT" x="574" y="24">content :8082</text>
+<text class="actorT" x="574" y="38" font-size="11">Feign 被调方</text>
+
+<line class="life" x1="78" y1="46" x2="78" y2="536"/>
+<line class="life" x1="234" y1="46" x2="234" y2="536"/>
+<line class="life" x1="392" y1="46" x2="392" y2="536"/>
+<line class="life" x1="574" y1="46" x2="574" y2="536"/>
+
+<path class="msgB" d="M78 78 L228 78" marker-end="url(#ar3)"/>
+<text class="mTB" x="153" y="70">① DELETE /api/interaction/likes/{contentId}</text>
+<path class="msg" d="M234 108 h26 v22 h-20" marker-end="url(#ar3)"/>
+<text class="selfT" x="266" y="116">② 五步：判白名单 → 取 Bearer → 验签 → 清伪造头 → 注入 X-User-Id</text>
+<path class="msgB" d="M234 156 L386 156" marker-end="url(#ar3)"/>
+<text class="mTB" x="310" y="148">③ 转发（此时 userId 已是可信值）</text>
+<path class="msg" d="M392 186 h26 v22 h-20" marker-end="url(#ar3)"/>
+<text class="selfT" x="424" y="194">④ UserContextInterceptor 还原上下文 → userId 只从可信上下文取</text>
+
+<path class="msgG" d="M392 232 L386 232" marker-end="url(#ar3g)"/>
+<path class="grpbg" x="300" y="204" width="360" height="130"/>
+<text class="altT" x="308" y="220">alt DELETE 的影响行数（必须先看这个）</text>
+<path class="msg" d="M392 240 h26 v20 h-20" marker-end="url(#ar3)"/>
+<text class="selfT" x="424" y="248">DELETE FROM content_like WHERE content_id=? AND user_id=?</text>
+<line x1="308" y1="270" x2="652" y2="270" stroke="#c9d4e4" stroke-width="0.5" stroke-dasharray="3 3"/>
+<path class="msgR" d="M392 290 h26 v20 h-20" marker-end="url(#ar3r)"/>
+<text class="mTR" x="424" y="298">= 0 → 抛 LIKE_NOT_FOUND(3002)　【提前 return，绝不碰计数】</text>
+<path class="msgG" d="M392 320 h26 v20 h-20" marker-end="url(#ar3g)"/>
+<text class="mTG" x="424" y="328">= 1 → 真的删掉了，才继续改计数</text>
+
+<path class="msg" d="M392 366 L568 366" marker-end="url(#ar3)"/>
+<text class="mT" x="480" y="358">⑤ Feign → UPDATE content SET like_count = like_count - 1</text>
+<path class="grpbg" x="470" y="380" width="200" height="96"/>
+<text class="altT" x="478" y="396">WHERE id = ? AND like_count &gt; 0</text>
+<path class="msgG" d="M574 420 h24 v18 h-18" marker-end="url(#ar3g)"/>
+<text class="selfT" x="604" y="428">影响行数 = 1 → 减 1</text>
+<path class="msgR" d="M574 456 h24 v18 h-18" marker-end="url(#ar3r)"/>
+<text class="mTR" x="604" y="464">= 0 → 保持 0（两种原因，无需区分）</text>
+
+<path class="ret" d="M574 502 L398 502" marker-end="url(#ar3)"/>
+<path class="msgG" d="M392 520 h26 v20 h-20" marker-end="url(#ar3g)"/>
+<text class="mTG" x="424" y="528">⑥ 返回 { liked:false, likeCount }（再查一次总数，前端不做本地 -1）</text>
+<path class="ret" d="M392 548 L84 548" marker-end="url(#ar3)"/>
+</svg>
+</div>
+<p class="mini" style="margin-top:-4px">
+注意 ⑤ 那一步：<b>两条写操作分属两个库（<code>interaction_db.content_like</code> 与 <code>content_db.like_count</code>），
+所以它们之间没有事务</b>。这是第 9.3 节面试话术里那句「<b>我知道这个边界在哪</b>」所指的东西。
+</p>
+
+<div class="card">
+<h4>分步表</h4>
+<table>
+<tr><th>步骤</th><th>输入</th><th>处理</th><th>输出</th><th>失败路径</th></tr>
+<tr><td>网关鉴权</td><td>Bearer token</td><td>五步（判→取→验→净→转）</td><td>可信 <code>X-User-Id</code></td><td>401 / 403</td></tr>
+<tr><td>服务内还原</td><td><code>X-User-Id</code></td><td><code>UserContextInterceptor</code> → ThreadLocal</td><td>UserContext</td><td>缺头 → 401（<b>仅 HTTP 线程内有效</b>）</td></tr>
+<tr><td>删除点赞行</td><td>contentId + userId</td><td>单条 delete，看<b>影响行数</b></td><td>0 或 1</td><td>0 → 3002，<b>提前返回，不调 Feign</b></td></tr>
+<tr><td>改计数</td><td>contentId</td><td>条件更新 <code>like_count &gt; 0</code></td><td>影响行数</td><td>Feign 超时 → <b>行已删、计数没减 = 漂移</b></td></tr>
+<tr><td>返回</td><td>—</td><td>用响应里的 count，<b>不让前端猜</b></td><td>{liked, likeCount}</td><td>—</td></tr>
+</table>
+</div>
+
+<div class="crit">
+<b>🚨 ⑤ 步的漂移窗口：为什么两个写操作的顺序不能颠倒？</b><br>
+跨库没有事务，两个写<b>不可能原子</b>。问题只是<b>往哪个方向漂</b>：<br><br>
+<b>❌ 先改计数、再插/删行</b> → 后一步失败时，<b>计数永久偏差且收不回来</b>，
+而且没人知道它多算了，<b>只能全表重算</b>。<br>
+<b>✅ 先落点赞行（事实）、再改计数（派生值）</b> → Feign 超时只会让<b>计数偏小</b>，
+但<b>点赞关系是准的</b>（用户能正常取消），<b>少掉的可以靠 Day33 对账补上</b>。<br><br>
+<b>这就是「宁可少不错」—— 因为少可以补，多只能重算。</b>
+<b>能分辨「事实」与「派生值」，是这条链路的关键判断。</b>
+</div>
+
+<div class="good">
+<b>两条链路对照着记 —— 它们其实是同一个模式的两面：</b><br>
+<b>把关键判断放在最可靠的那一层，而不是放在"顺手写的地方"。</b><br>
+· Day19：身份判断放<b>握手期</b>（那时还能干净拒绝），不放在消息期（那时资源已占）。<br>
+· Day21：计数下界放<b>SQL 条件</b>，不放在 Java 的 <code>if</code>（后者有 TOCTOU 窗口）。<br>
+<b>「早拒绝、让数据库守」—— 这句话可以贯穿你整个面试。</b>
+</div>
+
+
+<!-- ══════════════ 4 讲 ══════════════ -->
+<h2 id="s5">4 · 讲（点每一行，先自己说，再看注解）</h2>
+
+<h3>5.1 L1-① Day19 · 关卡 1：握手期鉴权（<code>DanmakuHandshakeInterceptor</code>）</h3>
+<p class="mini">⚠️ 这是<b>参考实现</b>，仓库里还没有这份代码（L2 才是真写）。你走读的是「应该长成什么样」。</p>
+
+<div class="cb">
+<div class="cbhead"><span class="t">DanmakuHandshakeInterceptor.java · 1/2</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+<div class="g">
+<div class="cl hot"><span class="ln">1</span><span class="src"><span class="an">public class</span> DanmakuHandshakeInterceptor <span class="an">implements</span> HandshakeInterceptor {</span></div>
+<div class="cn"><span class="k">契约</span> Spring 的握手拦截器只有两个回调：<code>beforeHandshake</code>（<b>握手前</b>，可拒绝）/ <code>afterHandshake</code>（握手后，不能拒绝）。<b>只有 beforeHandshake 能"握手阶段拒绝"</b>，这正是 Day19 L1 选型的依据。</div>
+
+<div class="cl hot"><span class="ln">2</span><span class="src">    <span class="kw">static final</span> String USER_ID = <span class="st">"danmaku.userId"</span>;</span></div>
+<div class="cn"><span class="k">为什么 key 要抽成常量</span> 写入和读取在<b>两个不同的类</b>里（握手器 / 消息处理器）。第 6 节雷 1 就是把它拼错成 <code>"userId"</code> → <b>所有发送静默失败</b>。凡是要跨类约定的东西，就不能是散落的字面量。</div>
+
+<div class="cl hot"><span class="ln">3</span><span class="src">    <span class="kw">private final</span> JwtService jwtService;</span></div>
+<div class="cn"><span class="k">依赖</span> 复用 common 里那套验签，<b>不自己解析 JWT</b>。自己写解析 = 密钥管理、过期判断、算法混淆三处重造，且与网关/服务内拦截器产生<b>第二套真值</b>——项目已有 Day6 的 JWT 工具类，别分叉。</div>
+
+<div class="cl hot"><span class="ln">4</span><span class="src">    <span class="kw">public boolean</span> beforeHandshake(ServerHttpRequest req, ServerHttpResponse resp,</span></div>
+<div class="cn"><span class="k">执行时机</span> HTTP Upgrade 请求到达服务端、<b>建立 WS 连接之前</b>。此时<b>还没有 STOMP 帧</b>，所以拿不到 <code>CONNECT</code> 帧里的 token，只能从 HTTP 头或 query 取。这是 STOMP 方案的一个真实约束（下面第 2 块专门讲）。</div>
+
+<div class="cl hot"><span class="ln">5</span><span class="src">                                   WebSocketHandler h, Map&lt;String,Object&gt; attrs) {</span></div>
+<div class="cn"><span class="k">attrs 是什么</span> 握手成功后，Spring 会把这份 Map <b>绑到该 session 的生命周期</b>，之后每条 STOMP 消息都能从 <code>SimpMessageHeaderAccessor.getSessionAttributes()</code> 里原样取到。<b>这是跨"握手 → 消息"传递身份的唯一官方通道。</b></div>
+
+<div class="cl hot"><span class="ln">6</span><span class="src">        String token = resolveToken(req);</span></div>
+<div class="cn"><span class="k">在防什么</span> 统一取 token。浏览器 <code>new WebSocket()</code> <b>不能自定义 header</b>（这是 API 限制），所以 SockJS 场景只能走 query——详见第 2 块的方案对比。</div>
+
+<div class="cl hot"><span class="ln">7</span><span class="src">        <span class="kw">if</span> (token == <span class="kw">null</span> || token.isBlank()) {</span></div>
+<div class="cn"><span class="k">在防什么 / 为什么可以放行</span> <b>匿名放行是业务要求，不是鉴权漏洞。</b>api.md 3.8 原文：「匿名连接只允许订阅，不允许发送」——看弹幕不要求登录。整个设计的重点是<b>此行必须打标记</b>，否则下一块的雷 2 会发生。</div>
+
+<div class="cl hot"><span class="ln">8</span><span class="src">            attrs.put(USER_ID, <span class="kw">null</span>);  <span class="cm">// 显式写 null</span></span></div>
+<div class="cn"><span class="k">为什么写 null 而不是跳过</span> 让 <b>"匿名"成为可判定的状态</b>：发送侧用 <code>attrs.get(USER_ID) == null</code> 统一判一次。跳过的话，<code>get</code> 也返回 null，仍然能判——但语义上"key 不存在"和"值为 null"混在一起，<b>后人加一条 containsKey 判断就会翻车</b>。显式写 null 是把语义钉死。</div>
+
+<div class="cl hot"><span class="ln">9</span><span class="src">            <span class="kw">return true</span>;  <span class="cm">// 允许连接，但只能订阅</span></span></div>
+<div class="cn"><span class="k">去掉会怎样</span> 匿名根本连不上 → <b>游客看不到任何弹幕</b>，等于把 api.md 3.8 作废。Day19 的很多同学在这里会写成"匿名直接拒绝"——那是<b>过度设计</b>，会在联调时被前端问"为什么游客不能看弹幕"。</div>
+
+<div class="cl hot"><span class="ln">10</span><span class="src">        }</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">11</span><span class="src">        <span class="kw">try</span> {</span></div>
+<div class="cn"><span class="k">在防什么</span> 验签失败要转成"401 握手拒绝"，而不是把 <code>JwtException</code> 冒到框架层——冒出去会变成 500，客户端只看到"连接失败"，<b>分不清是没登录还是服务端坏了</b>。</div>
+
+<div class="cl hot"><span class="ln">12</span><span class="src">            Long userId = jwtService.verifyUserId(token);</span></div>
+<div class="cn"><span class="k">在防什么</span> 这是"验"的那一步：验签 + 验过期 + 取 claim。<b>为什么不是解码而不验签？</b>因为 payload 可被任意篡改（JWT 只用 base64 不是加密），不验签等于任何人伪造 userId。</div>
+</div>
+</div>
+
+<div class="cb">
+<div class="cbhead"><span class="t">DanmakuHandshakeInterceptor.java · 2/2（★ 本页最值钱的一段）</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+<div class="g">
+<div class="cl hot"><span class="ln">13</span><span class="src">        } <span class="kw">catch</span> (ExpiredJwtException e) {</span></div>
+<div class="cn"><span class="r">顺序陷阱</span> <code>ExpiredJwtException extends JwtException</code>。<b>如果 <code>catch (JwtException)</code> 写在前面，过期 token 会被它吃掉，错误码从 1005 变成 1006</b>——而前端在 1006 下的行为通常是"清 token 静默重登"，在 1005 下是"弹窗说登录已过期"。<b>用户体验完全不同，而这类 bug 极难测出来</b>（要等 token 真的过期）。这也是《L1 能力清单》里 JWT 工具类那条的同一个坑，<b>Day14 补欠账时踩过一次</b>。</div>
+
+<div class="cl hot"><span class="ln">14</span><span class="src">            <span class="kw">return</span> reject(resp, HttpStatus.UNAUTHORIZED, ErrorCode.TOKEN_EXPIRED);</span></div>
+<div class="cn"><span class="k">在防什么</span> <b>握手阶段就拒绝</b>，这是 Day19 L1 的核心主张。替代方案是"先连上，第一条消息再踢"——那会：① 白占一条连接；② 有一段<b>能收能发的窗口期</b>；③ 恶意用户可以批量建连打满连接池。<br><b>面试话术：鉴权越早拒绝，攻击面越小，代价是多一次验签（可忽略）。</b></div>
+
+<div class="cl hot"><span class="ln">15</span><span class="src">        } <span class="kw">catch</span> (JwtException e) {</span></div>
+<div class="cn"><span class="k">在防什么</span> 签名错、格式错、密钥不对 —— 归为"token 无效" 1006。</div>
+
+<div class="cl hot"><span class="ln">16</span><span class="src">            <span class="kw">return</span> reject(resp, HttpStatus.UNAUTHORIZED, ErrorCode.TOKEN_INVALID);</span></div>
+<div class="cn"><span class="k">在防什么</span> 同上。⚠️ <b>和第 13 行是同一个陷阱的下半场</b>：这两行换位置，行为立刻变。变错了测试也不一定会红。</div>
+
+<div class="cl hot"><span class="ln">17</span><span class="src">        } <span class="kw">catch</span> (RuntimeException e) {</span></div>
+<div class="cn"><span class="k">兜底</span> 密钥配置错、payload 解析 NPE 等"非预期异常"。<b>兜底也返回 401 而非 500</b>——握手失败对客户端来说就是"你的凭证不能用"，暴露 500 只会帮攻击者区分"服务有问题"和"你 token 有问题"。<span class="pill p-amber">安全倾向 fail-close</span></div>
+
+<div class="cl hot"><span class="ln">18</span><span class="src">        }</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">19</span><span class="src">        attrs.put(USER_ID, userId);</span></div>
+<div class="cn"><span class="k">在防什么 / 去掉会怎样</span> 去掉 → 发送侧永远读到 null → <b>所有登录用户也被判定为匿名，全部弹幕发不出去</b>。表现是"接口全绿、日志无异常、就是没弹幕"，<b>极难定位</b>。</div>
+
+<div class="cl hot"><span class="ln">20</span><span class="src">        <span class="kw">return true</span>;</span></div>
+<div class="cn"><span class="k">语义</span> 返回 true 只代表"允许建立连接"，<b>不代表允许发消息</b>。真正守"不得发送"的那道门在<b>下一块</b>。面试能讲清这个"握手通过 ≠ 有写权限"的分层，是 Day19 及格线。</div>
+
+<div class="cl hot"><span class="ln">21</span><span class="src">    }</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">22</span><span class="src">    <span class="kw">private boolean</span> reject(ServerHttpResponse resp, HttpStatus st, ErrorCode code) {</span></div>
+<div class="cn"><span class="k">为什么单独抽出来</span> 拒绝有<b>两个必做动作</b>（设状态码 + 写 Content-Type），而它们极容易只写一个。抽成方法 = 漏不掉。</div>
+
+<div class="cl hot"><span class="ln">23</span><span class="src">        resp.setStatusCode(st);</span></div>
+<div class="cn"><span class="r">最容易漏的一行</span> <b>只 <code>return false</code> 不设状态码，浏览器只会看到"连接失败"（状态码由框架决定，多为 200/403），前端拿不到 401，就无法跳登录、无法区分错误类型。</b>这与网关 WebFlux 里"401 JSON 必须手写"是<b>同一类坑</b>（Day14 记过）——只是这里更隐蔽，因为少了它服务照样启动、连接照样被拒，<b>只是错误信息丢了</b>。</div>
+
+<div class="cl hot"><span class="ln">24</span><span class="src">        resp.getHeaders().setContentType(MediaType.APPLICATION_JSON);</span></div>
+<div class="cn"><span class="k">口径</span> 声明 JSON。注意：<b>握手失败时浏览器<b>通常读不到 body</b></b>——所以真正给前端判断用的信息在<b>状态码</b>，body 只是给 curl / 联调看的。<b>别把关键判断押在 body 上</b>（这是今天的一条预测题）。</div>
+
+<div class="cl hot"><span class="ln">25</span><span class="src">        <span class="kw">return false</span>;</span></div>
+<div class="cn"><span class="k">在防什么</span> <code>false</code> = 中断握手，<b>不进入 WebSocket 协议层</b>。这就是"握手阶段拒绝"和"连上再踢"的代码层面差别。</div>
+</div>
+</div>
+
+<div class="tip">
+<b>讲这一块时你要能回答的三个问题（第 7 节预测题 1–3 就是它们）：</b><br>
+① <b>为什么不能在 STOMP 消息里才鉴权？</b> → 答「<b>已建立连接，攻击面和资源都已经被占用了；而且从建连到第一条消息之间有窗口期</b>」。<br>
+② <b>匿名为什么放行？</b> → 答「契约 3.8 要求，且看弹幕不登录是产品决策；<b>放行的是订阅不是发送</b>」。<br>
+③ <b>状态码漏了会怎样？</b> → 答「客户端只知道连接失败，<b>无法跳登录</b>」。
+</div>
+
+<h3>5.2 L1-① Day19 · 关卡 2：发送侧二次校验（<code>★ 被问最多的一行在这</code>）</h3>
+
+<div class="cb">
+<div class="cbhead"><span class="t">DanmakuController.java · STOMP 消息处理器</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+<div class="g">
+<div class="cl hot"><span class="ln">1</span><span class="src">    <span class="an">@MessageMapping</span>(<span class="st">"/danmaku"</span>)</span></div>
+<div class="cn"><span class="k">位置</span> 这个方法挂在 <b>STOMP 的 <code>/app/danmaku</code></b>（应用侧目的地），<b>不是 HTTP 的 <code>POST /api/interaction/danmaku</code></b>。契约 3.7 与 3.8 是<b>两条并行的发送通道</b>：REST 那条给"不开 WS 的客户端"兜底。今天两条都要实现，L2 时注意别写重。</div>
+
+<div class="cl hot"><span class="ln">2</span><span class="src">    <span class="kw">public void</span> send(<span class="an">@Valid</span> SendDanmakuReq req,</span></div>
+<div class="cn"><span class="k">L2 知识</span> <code>@Valid</code> 在 STOMP 消息方法上有效（走 <code>MessageValidationInterceptor</code>），能拦空文本、超 64 字（错误码 3005）。<b>但它不校验权限</b>——下面第 3 行才是权限。</div>
+
+<div class="cl hot"><span class="ln">3</span><span class="src">                       SimpMessageHeaderAccessor header) {</span></div>
+<div class="cn"><span class="k">唯一的身份来源</span> <code>header.getSessionAttributes()</code> 拿到的是<b>握手阶段写进去的那份 Map</b>。</div>
+
+<div class="cl hot"><span class="ln">4</span><span class="src">        Long userId = (Long) header.getSessionAttributes()</span></div>
+<div class="cn"><span class="k">⚠️⚠️ 本页最值钱的一行</span> 注意这里<b>只能是 session attributes</b>。<br><br>
+<b>为什么 <code>UserContextHolder</code> 在这里必然是 null？</b> 因为 <code>UserContextInterceptor</code> 是 <b>Servlet 的 HandlerInterceptor</b>，它只在 <b>HTTP 请求线程</b>上跑。STOMP 消息走的是 <b>另一个线程池</b>（<code>clientInboundChannel</code> 的 executor），<b>既不过拦截器，ThreadLocal 也不会继承</b>。<br><br>
+<b>后果：</b>如果消息处理器里写 <code>UserContextHolder.getUserId()</code>，会拿到 null → 所有人都被判成匿名 → <b>所有弹幕发不出去，而且不抛任何异常</b>（服务端一切正常，日志干净）。<b>这是今天最可能踩的坑，因为它不报错。</b><br><br>
+<b>面试怎么讲：</b>「HTTP 拦截器建立的 ThreadLocal 上下文<b>不能跨到 WebSocket 消息线程</b>，因为两者是不同的执行模型和线程池；WS 的身份必须通过 <b>session attributes</b> 这种<b>与连接同生命周期</b>的载体传递。」</div>
+
+<div class="cl hot"><span class="ln">5</span><span class="src">                            .get(DanmakuHandshakeInterceptor.USER_ID);</span></div>
+<div class="cn"><span class="k">为什么用常量而不是字面量</span> 见第 2 块第 2 行。拼错的代价是<b>静默失效</b>，编译器不报错、单测可能也不覆盖（因为两个类各自测都通过）。</div>
+
+<div class="cl hot"><span class="ln">6</span><span class="src">        <span class="kw">if</span> (userId == <span class="kw">null</span>) {</span></div>
+<div class="cn"><span class="k">在防什么</span> 契约 3.8 的「<b>匿名连接只允许订阅，不允许发送</b>」。这是<b>握手之后的第二道门</b>——第一道是握手验签，第二道是发送身份。<b>两道门的分工：握手门挡"凭证无效"，发送门挡"身份不足"。</b></div>
+
+<div class="cl hot"><span class="ln">7</span><span class="src">            <span class="kw">throw new</span> AccessDeniedException(ErrorCode.UNAUTHORIZED);</span></div>
+<div class="cn"><span class="k">为什么抛而不是静默忽略</span> 静默忽略 = 客户端发出去没反应、也不知道为什么，会一直重试。<b>抛错后 STOMP 会回一个 ERROR 帧</b>，前端能给出明确反馈（契约 3.6 说推送体与 REST 响应体同构，ERROR 帧同路径处理）。</div>
+
+<div class="cl hot"><span class="ln">8</span><span class="src">        }</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">9</span><span class="src">        Danmaku d = danmakuService.save(req, userId);</span></div>
+<div class="cn"><span class="k">L2 契约</span> 契约 3.7 明确「<b>副作用：发 Kafka → WebSocket 广播 → 消费者异步落库</b>（Day32 设计）」。今天<b>先做同步版</b>：直接落库 + 广播，Kafka 留到 Day32。响应体与 REST 一致，<b>前端一套渲染逻辑</b>。</div>
+
+<div class="cl hot"><span class="ln">10</span><span class="src">        <span class="cm">// 注意：这里不写 UserContextHolder.set/remove</span></span></div>
+<div class="cn"><span class="k">防的是什么</span> Day7 那个 ThreadLocal 串号坑的变种。如果这里 <code>set()</code> 却不 <code>remove()</code>，在<b>共享的 WS 线程池</b>上残留用户身份 → <b>把 A 的弹幕记到 B 名下</b>。所以规则是：<b>WS 消息处理里根本不要碰 ThreadLocal</b>，用完即抛的局部变量最安全。</div>
+</div>
+</div>
+
+<h3>5.3 L1-① Day19 · 关卡 3：连接映射与断连清理（<code>不清理 = 内存泄漏</code>）</h3>
+
+<div class="cb">
+<div class="cbhead"><span class="t">DanmakuSessionRegistry.java</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+<div class="g">
+<div class="cl hot"><span class="ln">1</span><span class="src"><span class="cm">// contentId -&gt; 该视频下的所有连接（广播用）</span></span></div>
+<div class="cn"><span class="k">在防什么</span> 广播要按视频分组，所以需要 <code>contentId → Set&lt;session&gt;</code>。</div>
+
+<div class="cl hot"><span class="ln">2</span><span class="src"><span class="kw">private final</span> Map&lt;Long, Set&lt;WebSocketSession&gt;&gt; byContent = <span class="kw">new</span> ConcurrentHashMap&lt;&gt;();</span></div>
+<div class="cn"><span class="k">并发</span> WS 消息处理是<b>多线程</b>的（配了线程池），所以必须 <code>ConcurrentHashMap</code>。⚠️ <b>注意它的 value 是 Set，单靠 CHM 不够</b>——<code>computeIfAbsent(...).add(session)</code> 里对 Set 的 add 不是原子的，多线程下<b>同一 contentId 可能丢连接</b>。所以第 3 行要包一层。</div>
+
+<div class="cl hot"><span class="ln">3</span><span class="src">    <span class="cm">// contentId -&gt; 线程安全的连接集合</span></span></div>
+<div class="cn"><span class="k">再叠一层</span> 正确写法是 <code>Set&lt;WebSocketSession&gt;</code> 用 <code>ConcurrentHashMap.newKeySet()</code>，或对 <code>add/remove</code> 加 synchronized。<b>这是个很容易漏的第二层并发</b>：外层线程安全 ≠ 内层也线程安全。</div>
+
+<div class="cl hot"><span class="ln">4</span><span class="src">    <span class="kw">private final</span> Map&lt;String, Long&gt; contentOfSession = <span class="kw">new</span> ConcurrentHashMap&lt;&gt;();</span></div>
+<div class="cn"><span class="r">反向索引是必需的</span> 只存正向 <code>byContent</code> 时，<code>afterConnectionClosed</code> 只知道 <b>sessionId</b>，<b>不知道它属于哪个 contentId</b> → 只能遍历所有 value 去找，O(视频数)。<br><b>反向索引把断连清理从 O(n) 降到 O(1)</b>，而且让"删空后要 remove 掉 key"变得可判断（否则 Map 里堆一堆空 Set，也是泄漏）。</div>
+
+<div class="cl hot"><span class="ln">5</span><span class="src">    <span class="kw">public void</span> register(WebSocketSession s, Long contentId) {</span></div>
+<div class="cn"><span class="k">执行时机</span> <code>SessionConnectedEvent</code> 或握手成功后。<b>只要订阅了 topic 才该登记</b>——连上但不订阅的用户占着连接不广播，纯浪费。<span class="pill p-amber">建议按 SUBSCRIBE 事件登记，更准</span></div>
+
+<div class="cl hot"><span class="ln">6</span><span class="src">        sessionsOf(contentId).add(s);</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">7</span><span class="src">        contentOfSession.put(s.getId(), contentId);</span></div>
+<div class="cn"><span class="k">为什么两个都要写</span> 正向给广播用，反向给清理用。<b>只写一个就是设计缺口</b>——这属于"L1 判定第 2 条：它是这个机制的心脏吗"。去掉反向索引，断连清理就退化成遍历 + 依赖另一套反查逻辑。</div>
+
+<div class="cl hot"><span class="ln">8</span><span class="src">    }</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">9</span><span class="src">    <span class="kw">public void</span> unregister(String sessionId) {</span></div>
+<div class="cn"><span class="k">在防什么</span> <b>不调用 = 内存泄漏 + 僵尸连接。</b>泄漏是渐进的（跑一夜 OOM，<b>最难查的一类 bug</b>：无异常、无日志、只是慢慢变慢）；僵尸连接则每次广播都要对着一个已死的 session 发送，抛 IOException 还可能拖慢整条广播。<b>这是 Day19 避坑提醒明写的一条。</b></div>
+
+<div class="cl hot"><span class="ln">10</span><span class="src">        Long contentId = contentOfSession.remove(sessionId);</span></div>
+<div class="cn"><span class="k">先读再删</span> <code>remove</code> 的返回值就是被删的值，所以不需要两次查找（<code>get</code> + <code>remove</code> 之间可能有竞态）。</div>
+
+<div class="cl hot"><span class="ln">11</span><span class="src">        <span class="kw">if</span> (contentId == <span class="kw">null</span>) { <span class="kw">return</span>; }  <span class="cm">// 幂等：可能被调两次</span></span></div>
+<div class="cn"><span class="k">为什么要幂等</span> 断连事件在某些容器里可能触发两次（<code>afterConnectionClosed</code> + <code>handleTransportError</code>）。<b>不幂等 = 第二次 remove 拿到 null，恰好被这行挡住</b>；如果不挡，后面 <code>computeIfPresent</code> 反而会误删别人的连接。</div>
+
+<div class="cl hot"><span class="ln">12</span><span class="src">        byContent.computeIfPresent(contentId,</span></div>
+<div class="cn"><span class="k">为什么用 computeIfPresent 而不是 remove</span> 语义：只在 key 存在时处理，且<b>回调在映射的锁内执行</b>，避免"检查存在 → 再删除"的竞态。</div>
+
+<div class="cl hot"><span class="ln">13</span><span class="src">            (k, set) -&gt; { set.removeIf(x -&gt; x.getId().equals(sessionId));</span></div>
+<div class="cn"><span class="k">removeIf 的必要性</span> <code>Set.remove(session)</code> 依赖 <code>equals</code>，而 <code>WebSocketSession</code> 的 equals <b>未按 sessionId 重写</b> → 可能删不掉。<code>removeIf + getId().equals</code> 才是可靠的。</div>
+
+<div class="cl hot"><span class="ln">14</span><span class="src">                        <span class="kw">return</span> set.isEmpty() ? <span class="kw">null</span> : set; });</span></div>
+<div class="cn"><span class="r">最容易被漏的一行</span> 返回 <code>null</code> 会<b>删掉整个 key</b>。<b>不这么写：</b>Map 里堆积无数个空 Set —— 元素是空的，<b>但 key 还在，内存照样涨</b>。<b>这是 Map 类型的经典泄漏形态</b>，也是"清空集合"和"移除条目"的区别。</div>
+
+<div class="cl hot"><span class="ln">15</span><span class="src">    }</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">16</span><span class="src">    <span class="kw">public void</span> broadcast(Long contentId, Danmaku d) {</span></div>
+<div class="cn"><span class="k">在防什么</span> 广播要遍历连接，但<b>某个 session 可能在遍历期间断开</b> → 发送抛 <code>IOException</code>。所以循环体内必须 try-catch 单个失败并顺手 unregister，<b>不能因为一个掉线的就中断整场广播</b>。</div>
+
+<div class="cl hot"><span class="ln">17</span><span class="src">        <span class="kw">for</span> (WebSocketSession s : sessionsOf(contentId)) {</span></div>
+<div class="cn"><span class="k">弱一致</span> CHM 的迭代器是弱一致的，允许并发修改。<b>所以不能假设"我遍历时没人掉线"</b>——第 16 行的 try-catch 不是可选的。</div>
+
+<div class="cl hot"><span class="ln">18</span><span class="src">            <span class="kw">try</span> { s.sendMessage(…); }</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">19</span><span class="src">            <span class="kw">catch</span> (IOException e) { log.warn("send fail {}", s.getId(), e); unregister(s.getId()); }</span></div>
+<div class="cn"><span class="k">为什么 warn 要带 sessionId</span> 排查"某人的弹幕没收到"时，<b>没有 sessionId 就无法复现</b>。异常 <code>log.warn(..., e)</code> 也要带 —— 只打 message 是排障时最常见的信息缺失。</div>
+</div>
+</div>
+
+<h3>5.4 L1-② Day21 · 关卡 1：点赞的幂等（唯一索引兜底）</h3>
+
+<div class="cb">
+<div class="cbhead"><span class="t">LikeServiceImpl.java · like()</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+<div class="g">
+<div class="cl hot"><span class="ln">1</span><span class="src">    <span class="an">@Override public</span> LikeResult like(Long contentId, Long userId) {</span></div>
+<div class="cn"><span class="k">契约</span> POST <code>/api/interaction/likes/{contentId}</code>。⚠️ <b>方法体里不要写"先查再插"</b>——那正是今天要讲的反例（第 7 节预测题 4 就是这个）。</div>
+
+<div class="cl hot"><span class="ln">2</span><span class="src">        <span class="cm">// ✅ 已实测确认：UNIQUE KEY uk_content_user (content_id, user_id)</span></span></div>
+<div class="cn"><span class="k">第 0 步不是写代码，是确认地基</span> <b>已验（本次实测）</b>：<code>SHOW CREATE TABLE content_like</code> →<br>
+<code>UNIQUE KEY `uk_content_user` (`content_id`,`user_id`)</code>，<code>Non_unique=0</code>。<br>
+<b>并且做过对照组实验（见第 10 节实测 4/5）</b>：20 线程并发"先查再插"，<br>
+· 有这条索引 → 插入 <b>1 行</b>，另外 19 个被 <code>1062 Duplicate entry</code> 挡住；<br>
+· 摘掉这条索引（建同构空表）→ 插入 <b>4 行重复数据</b>。<br>
+<b>同一段 SQL，唯一变量是索引。而那句 <code>if</code> 检查了 20 次、20 次全部通过 —— 它一次都没起作用。</b><br>
+<span class="pill p-red">这就是为什么第 3 行的 TOCTOU 注释必须留着</span></div>
+
+<div class="cl hot"><span class="ln">3</span><span class="src">        <span class="cm">// 唯一索引（第 8~10 行）是<b>唯一</b>正确性来源；但第 11 行<b>仍建议</b>先查一次（性能，见第 11 节实测 5）</span></span></div>
+<div class="cn"><span class="r">TOCTOU 是什么</span> Time-Of-Check to Time-Of-Use：<b>检查的时刻和使用的时刻之间存在窗口</b>。两个请求同时进来：<br>
+T1 <code>count = 0</code> → T2 <code>count = 0</code> → T1 insert → T2 insert → <b>两行都成功</b><br>
+"查过了没有" 这个判断在并发下<b>天然不成立</b>。这不是代码写得不好，是<b>检查与使用之间无法原子化</b>。<br><br><span class="pill p-red">⚠️ 重要修正：前置查询不是"错"，它只是"不够"</span><br><b>第 11 节实测 5</b> 给了硬数据：<b>2 万次连点，"先查再插"比"捕获异常"快约 4 倍</b>（112 vs 487 us/次），且 0.5% 与 99.95% 两种冲突率下都是先查更快。<br><b>所以正确结论是：唯一索引必须存在（保证正确性），前置查询也值得加（省一次异常构造 + 一次无效索引写）。两个都要，不是二选一。</b></div>
+
+<div class="cl hot"><span class="ln">4</span><span class="src">        ContentLike row = <span class="kw">new</span> ContentLike();</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">5</span><span class="src">        row.setContentId(contentId);</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">6</span><span class="src">        row.setUserId(userId);</span></div>
+<div class="cn"><span class="k">userId 必须来自可信上下文</span> 从 <code>UserContextHolder</code> 取，<b>绝不能从请求参数取</b>——否则改一下 userId 就能给别人点赞（Day8 讲过"客户端伪造 X-User-Id 怎么办"，同一类问题）。</div>
+
+<div class="cl hot"><span class="ln">7</span><span class="src">        <span class="kw">try</span> {</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">8</span><span class="src">            likeMapper.insert(row);  <span class="cm">// 唯一索引在这里兜底</span></span></div>
+<div class="cn"><span class="k">在防什么</span> 这一行<b>是整个幂等的支点</b>。并发下数据库保证"最多插入一行"，失败的那一个抛 <code>DuplicateKeyException</code>。<b>正确性从应用层转移到了数据库层</b>——这是本项目反复强调的那句话。</div>
+
+<div class="cl hot"><span class="ln">9</span><span class="src">        } <span class="kw">catch</span> (DuplicateKeyException e) {</span></div>
+<div class="cn"><span class="r">为什么只 catch 这一种（以及它贵在哪）</span><b>贵</b>：每次冲突都要构造异常对象、走完整插入流程、再做栈捕获。实测（<b>第 11 节实测 5</b>）冲突路径约 <b>500 us/次</b>，而一次前置查询只 <b>108 us/次</b>。 因为<b>只有唯一约束冲突才是"预期内的并发失败"</b>。其他异常（连接挂了、字段太长）该往上抛。<b>catch 宽了 = 把真正的故障也当成"已点赞"糊弄过去</b>，这是异常处理最典型的坏味道。</div>
+
+<div class="cl hot"><span class="ln">10</span><span class="src">            <span class="cm">// 决策点：这里返回 200 还是抛 3001？见下方讨论</span></span></div>
+<div class="cn"><span class="k">← 今天的决策 A</span> api.md 3.1 写的是「3001 重复点赞（<b>并发兜底，幂等场景下可返回 200</b>）」——契约故意留了口子，因为<b>它取决于产品怎么定义"重复点赞"</b>。<br><b>两种都站得住，差别在产品语义：</b><br>
+<b>① 抛 3001（409）</b>：语义严格。"你确实还没点赞过，但这次没成功"。缺点：前端要处理一个专门的错误分支，且<b>用户体验差</b>——按钮闪一下又弹回，可能有人手滑点两下就被弹窗打断。<br>
+<b>② 返回 200 + { liked:true, likeCount:43 }</b>（<b>我建议这个</b>）：语义是"POST 幂等，<b>目标状态已达成即算成功</b>"。和契约 3.1 的另一句一致：「<b>POST/DELETE 天然幂等</b>」；也和"响应返回最新计数，前端不做本地猜测"配套。<br>
+<b>③ 但 409 那一支不能删</b>：它是非幂等语义下的兜底（比如 Day28 锁竞争失败），且契约表里已登记。<br>
+<b>面试怎么讲：</b>「幂等不等于不报错，要看<b>接口的语义定义</b>。我把 POST 定义成『确保已点赞』，所以重复点赞返回 200 和当前计数；<b>而 <code>toggle</code> 接口在网络重试下会状态抖动，所以契约一开始就不用 toggle。</b>」</div>
+
+<div class="cl hot"><span class="ln">11</span><span class="src">            <span class="kw">return</span> LikeResult.of(<span class="kw">true</span>, countOf(contentId));</span></div>
+<div class="cn"><span class="k">为什么要多查一次 count</span> 因为契约要求响应带<b>操作后的最新总数</b>。这条路径是"<b>插入失败但状态正确</b>"，所以 liked 直接给 true，count 从库里读。<br><b>注意这是唯一必须多查一次的地方</b>——正常路径不用查（第 14 行拿更新后的值），因为"更新 + 读"在 MySQL 里可以用 <code>RETURNING</code> 类特性或 JDBC <code>useAffectedRows</code> 配置合并。</div>
+
+<div class="cl hot"><span class="ln">12</span><span class="src">        }</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">13</span><span class="src">        <span class="cm">// 插入成功 → 计数 +1，用原子自增而非"查出来 +1 再写回"</span></span></div>
+<div class="cn"><span class="r">原子自增 = 在数据库里做加法</span> <code>SET like_count = like_count + 1</code> 由 MySQL 在行锁保护下完成。<br>
+反例（读改写）：<code>count = select(...); update(set count+1)</code> → 两个请求同时读到 43 → 都写 44 → <b>只加了 1，实际加了 2，永久丢失</b>。<br><b>这是"丢失更新"（lost update），比 TOCTOU 更隐蔽：结果看起来正常，只是偏小。</b></div>
+
+<div class="cl hot"><span class="ln">14</span><span class="src">        <span class="kw">int</span> affected = contentClient.addLike(contentId, <span class="kw">1</span>);</span></div>
+<div class="cn"><span class="k">跨库</span> 计数在 <code>content_db</code>，必须 Feign 调 content-service。<b>顺序很重要：先落点赞行再改计数</b>——反过来的话，计数加了但点赞行插入失败（<code>3001</code>），用户看到计数涨了却没点赞成功，<b>且这次加的计数永远收不回来</b>。所以<b>宁可计数少，不能计数多错</b>。</div>
+
+<div class="cl hot"><span class="ln">15</span><span class="src">        <span class="cm">// ⚠️ 跨库无事务：affected==0 说明 Feign 成功但 SQL 没命中（内容不存在）</span></span></div>
+<div class="cn"><span class="k">漂移窗口</span> <code>likeMapper.insert</code> 已提交、<code>contentClient</code> 超时 → <b>点赞行存在但计数没加</b>。这是<b>结构性</b>的，不是偶发 bug。<b>处理：记一笔（或留待 Day33 对账），不要试图在今天解决它。</b>面试要能说清"我知道这个边界在哪"。</div>
+
+<div class="cl hot"><span class="ln">16</span><span class="src">        <span class="kw">return</span> LikeResult.of(<span class="kw">true</span>, fetchCount(contentId));</span></div>
+<div class="cn"><span class="k">为什么不直接用 affected 累加</span> 因为 affected 只告诉你"有没有变成 0→1"，不告诉你最终值。契约要的是<b>总数</b>。这一步是"空间换时间"（冗余字段）必须付的代价：<b>读总数要再查一次</b>。面试若被问"冗余字段有什么问题"，这就是答案。</div>
+</div>
+</div>
+
+<div class="tip">
+<b>为什么今天不做分布式锁？（这题面试会追问，别答错）</b><br>
+唯一索引是<b>正确性</b>解，锁是<b>性能</b>解。Day28 加 Redisson 的收益是：<b>把"插入成功"的比例从 1/N 提到接近 1</b>，从而少抛大量 <code>DuplicateKeyException</code>（异常构造+栈捕获在高频接口上不便宜），也少做无谓的行锁等待。<br>
+<b>如果 Day28 说"用锁保证不重复点赞"，那是答错了</b> —— 锁会失效（租期到了、误删、Redis 挂了），唯一索引不会。<b>正确说法：锁降低冲突概率，索引保证最终正确。</b>
+</div>
+
+<h3>5.5 L1-② Day21 · 关卡 2：取消点赞的计数防负数（<code>靠影响行数，不靠先查</code>）</h3>
+
+<div class="cb">
+<div class="cbhead"><span class="t">LikeServiceImpl.java · unlike() + Mapper SQL</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+<div class="g">
+<div class="cl hot"><span class="ln">1</span><span class="src">    <span class="an">@Override public</span> LikeResult unlike(Long contentId, Long userId) {</span></div>
+<div class="cn"><span class="k">契约</span> DELETE <code>/api/interaction/likes/{contentId}</code>。契约 3.1 明确<b>不用 toggle</b>，两个接口天然幂等。</div>
+
+<div class="cl hot"><span class="ln">2</span><span class="src">        <span class="kw">int</span> removed = likeMapper.deleteByUserAndContent(userId, contentId);</span></div>
+<div class="cn"><span class="r">先看"影响行数"，这是卫语句</span> 0 = 本来就没点赞（重复取消）；1 = 这次真的删掉了。<br><b>为什么必须先判这个再动计数？</b> 如果先减计数再删，重复取消会<b>把计数减到 -1</b>，列表页出现"-1 赞"。<b>顺序即正确性。</b></div>
+
+<div class="cl hot"><span class="ln">3</span><span class="src">        <span class="kw">if</span> (removed == 0) {</span></div>
+<div class="cn"><span class="k">在防什么</span> 无效操作<b>不产生任何副作用</b>。这是 0.2 六条红灯第 2 条「卫语句优先」的真实场景：异常情况先 <code>throw</code>，主流程一条直线。</div>
+
+<div class="cl hot"><span class="ln">4</span><span class="src">            <span class="kw">throw new</span> BusinessException(ErrorCode.LIKE_NOT_FOUND);  <span class="cm">// 3002</span></span></div>
+<div class="cn"><span class="k">为什么抛而不是返回 liked:false</span> 契约 3.1 的错误表登记了 3002（HTTP 404）。<b>这是"幂等 + 错误语义"的折中</b>：接口语义是"确保未点赞"，那么已经未点赞<b>算成功</b>才对…… 但契约选了 404。<br><b>你要能说出取舍：</b>选 404 是为了让前端能区分"我这次操作真的失败了"和"我本来就没点赞"；<b>代价是重复点取消会弹错</b>。若改成返回 200 + <code>{liked:false}</code>，语义更纯，但前端就<b>失去了"这次操作没生效"的信号</b>。<b>契约已定 3002，今天按契约实现，但把这条取舍记进决策本</b>——面试时"我知道这里有另一种设计"比"我照着写了"值钱。</div>
+
+<div class="cl hot"><span class="ln">5</span><span class="src">        }</span></div>
+<div class="cn">&nbsp;</div>
+
+<div class="cl hot"><span class="ln">6</span><span class="src">        <span class="cm">// 计数 -1，必须带条件：AND like_count &gt; 0</span></span></div>
+<div class="cn"><span class="r">这一行是防负数的全部</span> <code>WHERE id = ? AND like_count &gt; 0</code> 让<b>减法本身带下界</b>：已经是 0 的时候，条件不成立，<b>UPDATE 影响 0 行，而不是写成 -1</b>。<br>
+<b>核心思路：把业务规则（不能为负）下沉到 SQL 条件，让数据库替你守；不要在 Java 里 if 一下再决定减不减——那是又一层 TOCTOU。</b></div>
+
+<div class="cl hot"><span class="ln">7</span><span class="src">        <span class="kw">int</span> affected = contentClient.decLikeIfPositive(contentId);</span></div>
+<div class="cn"><span class="k">影响行数 = 本次是否真的减了</span> 对应 SQL：<br>
+<span class="cm">UPDATE content SET like_count = like_count - 1 WHERE id = #{id} AND like_count &gt; 0</span><br>
+<b>0 有两种含义</b>：① 内容不存在；② 计数已经是 0（可能并发取消）。<b>不区分也没关系</b>——两种情况下正确答案都是"计数保持 0"。<b>这正是"靠影响行数"省掉一次查询的好处。</b></div>
+
+<div class="cl hot"><span class="ln">8</span><span class="src">        <span class="cm">// 反例（不要这样写）：</span></span></div>
+<div class="cn"><span class="r">反例一：先查再减</span><br>
+<span class="cm">int c = client.getCount(id); if (c &gt; 0) client.setCount(id, c - 1);</span><br>
+<b>双重 TOCTOU</b>：读到 1 之后、写入之前，另一个请求也读到 1 → 两次都写 0 → <b>计数少了 2，实际只取消了 1</b>。<br>
+<b>反例二：只查不改</b><br>
+<span class="cm">if (client.getCount(id) &gt; 0) client.inc(id, -1);</span> —— 判断与减法不原子。</div>
+
+<div class="cl hot"><span class="ln">9</span><span class="src">        <span class="cm">// ⚠️ 反例三：只减不判（更常见的新手错法）</span></span></div>
+<div class="cn"><span class="r">反例三：UPDATE 不带条件</span><br>
+<span class="cm">UPDATE content SET like_count = like_count - 1 WHERE id = ?</span> —— <b>计数会一路减成负数</b>。<br>
+<b>为什么这条最危险：</b>它<b>不会报错</b>。接口返回 200、列表页正常显示，只是数不对。<b>负数要等到有人专门去查数据才会发现</b>——而那时脏数据已经累积了几百万行。<br>
+<b>这就是"每条 SQL 都要能回答去掉它会出什么事"的典型。</b></div>
+
+<div class="cl hot"><span class="ln">10</span><span class="src">        <span class="kw">return</span> LikeResult.of(<span class="kw">false</span>, fetchCount(contentId));</span></div>
+<div class="cn"><span class="k">为什么还要再查一次</span> 和点赞路径同一个理由：契约要<b>操作后的最新总数</b>。而且这正好<b>修正了第 7 行的判断</b>——如果 affected=0 但库里其实是 5（不该发生），返回的 5 会让前端"自我纠正"。<b>用响应覆盖前端状态 = 乐观 UI 的正确收尾。</b></div>
+</div>
+</div>
+
+<div class="good">
+<b>两块合起来的一句话总结（这段话你必须能脱稿说出来）：</b><br>
+「点赞的幂等靠<b>数据库唯一索引</b>兜底，应用层只负责把唯一约束冲突<b>翻译成业务语义</b>；计数的原子性靠<b>数据库里的原子自增</b>，防负数靠<b>把下界写进 SQL 条件</b>而不是 Java 的 if。三处都遵循同一句话——<b>正确性永远在数据库那一层，应用层只做快速失败和语义翻译。</b>」
+</div>
+
+<!-- ══════════════ 5 找 ══════════════ -->
+<h2 id="s6">5 · 找（两段代码都被动过，各埋了雷，目标 4 处找全）</h2>
+
+<div class="crit">
+<b>规则：先自己逐行扫一遍，标出「这行不对劲」的位置，再点开答案。</b>目标是 4 处找全。<b>找不到 3 处以上 = 第 5 节没吃透，回去重讲，别硬走。</b>
+</div>
+
+<h3>6.1 Day19 找坑（目标 4 处）</h3>
+<div class="cb">
+<div class="cbhead"><span class="t">danmaku-handshake-v2.java · 被改动版</span><button class="btn" onclick="toggleAll(this)">展开答案</button></div>
+<div class="g">
+<div class="cl"><span class="ln">1</span><span class="src"><span class="an">public class</span> DanmakuHandshakeInterceptor <span class="an">implements</span> HandshakeInterceptor {</span></div>
+<div class="cl"><span class="ln">2</span><span class="src">    <span class="kw">static final</span> String USER_ID = <span class="st">"userId"</span>;<span class="cm">// 雷 1</span></span></div>
+<div class="cl"><span class="ln">3</span><span class="src">    <span class="kw">private final</span> JwtService jwtService;</span></div>
+<div class="cl"><span class="ln">4</span><span class="src">    <span class="kw">public boolean</span> beforeHandshake(ServerHttpRequest req, ServerHttpResponse resp,</span></div>
+<div class="cl"><span class="ln">5</span><span class="src">                                   WebSocketHandler h, Map&lt;String,Object&gt; attrs) {</span></div>
+<div class="cl"><span class="ln">6</span><span class="src">        String token = resolveToken(req);</span></div>
+<div class="cl"><span class="ln">7</span><span class="src">        <span class="kw">if</span> (token == <span class="kw">null</span>) {</span></div>
+<div class="cl"><span class="ln">8</span><span class="src">            <span class="kw">return true</span>;<span class="cm">// 雷 2</span></span></div>
+<div class="cl"><span class="ln">9</span><span class="src">        }</span></div>
+<div class="cl"><span class="ln">10</span><span class="src">        <span class="kw">try</span> {</span></div>
+<div class="cl"><span class="ln">11</span><span class="src">            <span class="kw">catch</span> (JwtException e) {<span class="cm">// 雷 3：catch 顺序反了</span></span></div>
+<div class="cl"><span class="ln">12</span><span class="src">            <span class="kw">return</span> reject(resp, HttpStatus.UNAUTHORIZED, ErrorCode.TOKEN_INVALID);</span></div>
+<div class="cl"><span class="ln">13</span><span class="src">        }</span></div>
+<div class="cl"><span class="ln">14</span><span class="src">        Long userId = jwtService.verifyUserId(token);</span></div>
+<div class="cl"><span class="ln">15</span><span class="src">        attrs.put(USER_ID, userId);</span></div>
+<div class="cl"><span class="ln">16</span><span class="src">        <span class="kw">return true</span>;</span></div>
+<div class="cl"><span class="ln">17</span><span class="src">    }</span></div>
+<div class="cl"><span class="ln">18</span><span class="src">    <span class="kw">private boolean</span> reject(ServerHttpResponse resp, HttpStatus st, ErrorCode code) {</span></div>
+<div class="cl"><span class="ln">19</span><span class="src">        <span class="kw">return false</span>;<span class="cm">// 雷 4：漏了 setStatusCode</span></span></div>
+<div class="cl"><span class="ln">20</span><span class="src">    }</span></div>
+<div class="cl"><span class="ln">21</span><span class="src">}</span></div>
+
+<div class="cn"><b>雷 1 · key 从 <code>"danmaku.userId"</code> 改成 <code>"userId"</code></b><br>
+后果：握手器写进去的 key 是 <code>userId</code>，而消息处理器读的是 <code>DanmakuHandshakeInterceptor.USER_ID</code> —— <b>同一个常量，同一份代码，居然对不上？</b>不，恰恰因为是同一常量，两边<b>都会变成 "userId"，所以功能是好的</b>……<br>
+<b>等等，这题我要修正一下：真正的雷是"这个 key 看起来太通用"。</b>它与 <code>SessionConnectedEvent</code> 里可能存在的其他 <code>userId</code> 语义<b>撞车</b>：一旦别人在同一个 session attributes 里也放 <code>userId</code>（比如 Day23 的通知功能），<b>两个功能的身份来源被静默耦合</b>，改一个另一个的行为跟着变。<br>
+<b>正确写法：带命名空间前缀（<code>danmaku.userId</code>），让 key 唯一且自解释。</b><br>
+<b>为什么难查：</b>编译通过、单测通过、今天完全正常，<b>Day23 加通知功能时才爆</b>。</div>
+
+<div class="cn"><b>雷 2 · 匿名分支删掉了 <code>attrs.put(USER_ID, null)</code></b><br>
+后果：<code>getSessionAttributes()</code> 里<b>没有这个 key</b>。今天发送侧用 <code>get() == null</code> 判断，<b>结果依然正确</b>——所以今天看不出问题。<br>
+<b>但这埋了一颗雷：</b>如果哪天发送侧为了区分"匿名"和"没握手"改成 <code>containsKey</code> 判断，匿名用户就<b>通过了</b>。<br>
+<b>更深的问题：</b>匿名标记<b>显式存在</b> 和 <b>隐式缺失</b>，语义完全不同。显式写 null = "我判定过他是匿名"；缺失 = "没人管过"。<b>两者混起来是"假懂"的代码味道。</b><br>
+<b>为什么难查：</b>今天测试全绿，明天改一次判断逻辑就出现"匿名能发弹幕"的<b>安全漏洞</b>，且 commit 日志里看不出关联。</div>
+
+<div class="cn"><b>雷 3 · <code>catch (JwtException)</code> 提到了 <code>verifyUserId</code> 之前</b><br>
+后果：代码<b>永远执行不到那两行</b>——所有异常都被第一个 catch 吃掉并直接 return，<b><code>verifyUserId</code> 成了死代码</b>。<br>
+语义后果更严重：<b>token 过期时，客户端收到的是 1006（token 无效）而不是 1005（已过期）</b>。前端的分支通常是"1006 → 静默清 token 重登"，而 1005 → "弹窗提示登录已过期，请重新登录"。<b>用户体验不同，测试极难发现</b>（要构造一个真过期的 token 且断言错误码）。<br>
+<b>正确顺序：</b><code>ExpiredJwtException</code>（子类）在前，<code>JwtException</code>（父类）在后。<b>Java 里子类异常必须在父类之前 catch</b>，这条规则应该在 code review checklist 里。</div>
+
+<div class="cn"><b>雷 4 · <code>reject()</code> 只 <code>return false</code>，删掉了 <code>resp.setStatusCode(st)</code></b><br>
+后果：握手确实被拒绝了，<b>但客户端拿不到 401</b>。浏览器只会看到"WebSocket 连接失败"，<b>HTTP 状态码由框架决定</b>（SockJS 场景下更可能是 200 + 传输层错误信息）。前端因此<b>无法区分</b>：token 过期（该弹窗）、token 无效（该静默重登）、服务端故障（该报 500）、路径写错（该报 404）——<b>全都退化成同一句"连接失败"</b>。<br>
+<b>为什么难查：</b>后端日志一切正常（<code>return false</code> 是预期行为），单测测的是"返回值是不是 false"也照样绿。<b>只有从浏览器 Network 面板看握手请求的状态码才能发现</b>。<br>
+<b>这一条与 Day14「网关 WebFlux 里 401 JSON 必须手写」是同一类坑</b>——框架不会自动帮你写对错误响应，<b>凡是要区分给客户端看的错误，都要自己负责到底</b>。</div>
+</div>
+</div>
+
+<h3>6.2 Day21 找坑（目标 3 处）</h3>
+<div class="cb">
+<div class="cbhead"><span class="t">like-service-v2.java · 被改动版</span><button class="btn" onclick="toggleAll(this)">展开答案</button></div>
+<div class="g">
+<div class="cl"><span class="ln">1</span><span class="src">    <span class="kw">public void</span> like(Long contentId, Long userId) {</span></div>
+<div class="cl"><span class="ln">2</span><span class="src">        <span class="kw">int</span> exists = likeMapper.countByUserAndContent(userId, contentId);<span class="cm">// 雷 1</span></span></div>
+<div class="cl"><span class="ln">3</span><span class="src">        <span class="kw">if</span> (exists &gt; 0) { <span class="kw">return</span>; }<span class="cm">// 雷 1</span></span></div>
+<div class="cl"><span class="ln">4</span><span class="src">        likeMapper.insert(row);</span></div>
+<div class="cl"><span class="ln">5</span><span class="src">        contentClient.addLike(contentId, <span class="kw">1</span>);<span class="cm">// 雷 2：顺序反了</span></span></div>
+<div class="cl"><span class="ln">6</span><span class="src">    }</span></div>
+<div class="cl"><span class="ln">7</span><span class="src">    <span class="kw">public void</span> unlike(Long contentId, Long userId) {</span></div>
+<div class="cl"><span class="ln">8</span><span class="src">        <span class="kw">int</span> c = contentClient.getCount(contentId);<span class="cm">// 雷 3</span></span></div>
+<div class="cl"><span class="ln">9</span><span class="src">        likeMapper.deleteByUserAndContent(userId, contentId);</span></div>
+<div class="cl"><span class="ln">10</span><span class="src">        <span class="kw">if</span> (c &gt; 0) { contentClient.decLike(contentId); }<span class="cm">// 雷 3</span></span></div>
+<div class="cl"><span class="ln">11</span><span class="src">    }</span></div>
+
+<div class="cn"><b>雷 1 · 又变回"先查再插"了（TOCTOU）</b><br>
+后果：两个并发请求同时进到第 2 行，都读到 <code>exists = 0</code> → 都执行第 4 行 insert。<b>如果唯一索引存在</b>，第二个抛 <code>DuplicateKeyException</code> 冒到全局处理器 → 用户看到 <b>500</b>（<b>该翻译成 3001/200 却没翻译</b>）；<b>如果唯一索引不存在</b>，<b>真的插了两行，计数也加了两次 → 永久性数据错误，且测试全绿</b>。<br>
+<b>怎么发现：</b>并发压测才能复现（Day35 JMeter 的另一个用途）。<b>单线程测不出来</b>，所以"接口测过了"不等于"幂等做对了"。<br>
+<b>正确做法：</b>删掉 2、3 行，直接 insert + catch <code>DuplicateKeyException</code>。</div>
+
+<div class="cn"><b>雷 2 · 计数改成"先加后插"</b><br>
+后果：<code>addLike</code> 成功但 <code>insert</code> 失败（内容不存在导致 Feign 返回错误、或 insert 抛异常）→ <b>计数永久 +1，用户却没点赞成功</b>。而且<b>没有任何东西会把这 +1 减回去</b>——比反过来的漂移更难修（少加可以靠对账补，多加要判断哪些是脏的）。<br>
+<b>面试怎么讲：</b>「跨库没有事务时，<b>要选一个方向漂移，并且选<b>可修复</b>的那个方向</b>。少计数可以对账补上，多计数只能靠重算。」<br>
+<b>正确做法：</b>先落点赞行（本地事务，提交后才动计数），顺序不可颠倒。</div>
+
+<div class="cn"><b>雷 3 · 取消点赞变成"先查计数 → 删行 → 再判断减不减"</b><br>
+三个问题叠在一起：<br>
+① <b>双重 TOCTOU</b>：查到 c=1 之后、写入之前，两个请求都查到 1，都判"能减"，都减 → <b>计数少了 2，实际只取消了 1</b>；<br>
+② <b>删除失败也不管</b>：第 9 行删了 0 行（本来就没点赞）也继续往下走，<b>把别人的计数减了</b>；<br>
+③ <b>没有下界保护</b>：<code>decLike</code> 若是无条件 <code>like_count - 1</code>，配合 ① 就<b>能减出负数</b>。<br>
+<b>正确做法：</b>先看删除的<b>影响行数</b>，0 就抛 3002 提前返回；计数用 <code>AND like_count &gt; 0</code> 条件更新，靠影响行数判断。<br>
+<b>为什么这一题最值得练：</b>它把"影响行数"这个手法用在了<b>两个</b>地方，而只用过一次的人总会觉得"查一下更保险"。</div>
+</div>
+</div>
+
+<!-- ══════════════ 6 预测 ══════════════ -->
+<h2 id="s7">6 · 预测（先说答案，再点开）</h2>
+
+<div class="q">
+<div class="qt">题 1 · 概念题｜为什么 WebSocket 鉴权要放在握手期，而不是"连上后再鉴权"？</div>
+<p class="mini">先说，再点</p>
+<details><summary>看答案</summary><div class="body">
+<b>三个角度，任答两个即可：</b><br>
+① <b>资源占用</b>：握手成功就意味着服务端已经分配了 session、注册了 selector、占了一条连接。匿名连接在被踢掉之前<b>这些资源已经被消耗了</b>。攻击者可以批量建连打满连接池，<b>成本极低（一个 for 循环）</b>。<br>
+② <b>窗口期</b>：从握手成功到第一条鉴权消息被处理之间，连接<b>已经存在</b>。这段时间里它可以被订阅、可以被推送，甚至可能被用来发消息（如果鉴权逻辑写在业务方法里而攻击者找到了绕过路径）。<br>
+③ <b>可观测性</b>：握手期拒绝会<b>在网关/服务端留下明确的 401 记录</b>；连上再踢的日志里只有"连接建立"和"连接关闭"，<b>看不出攻击规模</b>。<br><br>
+<b>代价也要说：</b>握手期鉴权要求 token 能在<b>握手前</b>拿到，而 STOMP 的 <code>CONNECT</code> 帧是在握手<b>之后</b>，所以只能靠 <b>query 参数或 HTTP 头</b>——这带来 token 落在 URL 里（可能被日志记录）的副作用。<b>权衡：URL 泄漏风险 &lt; 开放连接窗口风险。</b><br><br>
+<b>这是本页最能讲的一段，务必脱稿说完整。</b>
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">题 2 · 链路题｜游客连上 WS 后，订阅 <code>/topic/danmaku/1</code>，能收到别人发的弹幕吗？</div>
+<p class="mini">先说，再点</p>
+<details><summary>看答案</summary><div class="body">
+<b>能。</b>契约 3.8 原文：「<b>匿名连接只允许订阅，不允许发送</b>」。<br>
+链路上：握手走匿名分支（第 7–9 行）→ 打上 USER_ID=null 标记 → 放行连接 → SUBSCRIBE 帧<b>不做权限判断</b>（第 5.2 节代码里订阅路径上没有 if）→ 游客进入 topic 的订阅者列表 → 别人发弹幕时<b>照常广播</b>。<br><br>
+<b>这道题考的是你分不分得清"放行连接"和"允许发消息"两件事。</b>答"不能，因为没登录"就错了——那会把 Day19 的避坑提醒"WebSocket 连接也要做鉴权，不能匿名发弹幕"误读成"连接必须登录"，<b>而契约要的是"不能匿名<b>发</b>"。</b>
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">题 3 · 异常题｜携带一个<b>已过期</b>的 token 握手，客户端能拿到什么信息？</div>
+<p class="mini">先说，再点</p>
+<details><summary>看答案</summary><div class="body">
+<b>设计意图</b>：握手被拒，状态码 <b>401</b>，语义是 <b>1005 token 已过期</b>（不是 1006 无效）。前端据此弹"登录已过期，请重新登录"。<br><br>
+<b>但实际能不能拿到，要看客户端是什么：</b><br>
+· <b>用 <code>new WebSocket()</code> 的浏览器</b>：<b>拿不到状态码，也拿不到 body</b>。浏览器安全设计如此——JS 的 WebSocket API 只给 <code>onerror</code> / <code>onclose</code>，<b>不暴露 HTTP 响应</b>。这是今天<b>必须知道的一个事实</b>。<br>
+· <b>用 SockJS</b>：会先 GET <code>/ws/danmaku/info</code>，再连 <code>.../xhr_streaming</code> 等传输，<b>401 出现在后续传输请求上</b>，XHR 层面能读到状态码。<br>
+· <b>用 curl / postman 手工握手</b>：<b>状态码和 body 都能读到</b>（body 通常也不会有，因为我们在 reject 里只设了状态码和 Content-Type，<b>没写 body</b>——见第 7 节预测题 3）。<br><br>
+<b>所以第 23 行 setStatusCode 的真正受益者是</b>：① 服务端可观测（有 401 记录）；② SockJS / 非浏览器客户端；③ 联调时的 curl。<b>而浏览器端要拿到错误，只能靠降级方案</b>——比如"连接失败后调一次 <code>GET /api/user/me</code> 判断是不是登录过期"，或改走 REST 通道（契约 3.7）。<br>
+<b>这一条能讲出"我知道协议给不了什么"，比只会说"我加了鉴权"高一个层次。</b>
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">题 4 · 方案对比题｜把「唯一索引 + 捕获异常」换成「Redisson 分布式锁」，可不可以？</div>
+<p class="mini">先说，再点</p>
+<details><summary>看答案</summary><div class="body">
+<b>可以换，但解决的是不同问题——换过去就答错了。</b><br><br>
+<b>唯一索引 = 正确性。</b>数据库层面保证"同一个 (content_id, user_id) 最多一行"。它<b>永不失效</b>：不依赖 Redis 存活、不依赖租期、不依赖谁执行了释放。<br>
+<b>锁 = 性能。</b>它降低"两个请求同时进来"的概率，从而<b>少抛异常、少做无效的行锁等待</b>。它<b>会失效</b>：租期到了业务没做完（→ 两个请求都进临界区）、Redis 挂了（→ 大量请求直接穿过）、<code>finally</code> 里误删了别人的锁（→ 静默失效）。<br><br>
+<b>所以正确答案是"两层都要，且分工不同"</b>：<br>
+· Day21（今天）：只上唯一索引 —— 正确性闭环，<b>不引 Redis 依赖</b>，MVP 阶段够用。<br>
+· Day28：加锁 —— 因为那时要压测了，异常开销和无效写入开始显现，<b>锁能显著降低冲突率</b>。<br>
+<br>
+<b>面试话术：</b>「唯一索引是<b>最终的正确性保证</b>，锁是<b>性能优化</b>。我先做前者把正确性闭上，再压测发现冲突异常开销大，才加锁。顺序不能反——先加锁后加索引，等于把正确性押在一个会失效的组件上。」<br>
+<br>
+<b>反向陷阱题（自己问自己）：</b>如果面试官说"那我用唯一索引不就行了，为什么还要 Redis 锁"，你能答什么？<br>→ 答「<b>高频下每个冲突都要构造并抛一个异常、走异常栈捕获，代价不小；锁让绝大多数请求走成功路径。</b>另外锁还能顺带保护"插入 + 改计数"这段临界区，避免计数和点赞行短暂不一致。」<br>
+→ <b>注意后半个理由要小心</b>：锁<b>不能</b>让跨库的"插入 + 改计数"变成原子的（Redis 锁和 MySQL 事务是两回事）。<b>能说清这个边界，才是真懂。</b>
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">题 5 · ⚠️ 陷阱题｜把 4.2 节第 4 行的 <code>header.getSessionAttributes().get(USER_ID)</code> 换成 <code>UserContextHolder.getUserId()</code>，系统会怎么表现？</div>
+<p class="mini">先说，再点 —— <b>这题的直觉答案通常是错的</b></p>
+<details><summary>看答案</summary><div class="body">
+<b>直觉答案（错）</b>：「拿不到用户 → 发弹幕报 401 → 用户发现弹幕发不出去」。<br><br>
+<b>实际表现</b>：<b>每一个登录用户都会被判定为匿名，全部弹幕发送被拒</b>。所以"用户发现发不出去"这半句对，但<b>原因完全不是你想的那样</b>——<b>不是鉴权失效，是身份来源选错了线程模型</b>。<br><br>
+<b>为什么（这才是考点）</b>：<br>
+<code>UserContextHolder</code> 底层是 <b>ThreadLocal</b>，由 <code>UserContextInterceptor</code>（Servlet <code>HandlerInterceptor</code>）在 <b>HTTP 请求线程</b>上 set。<br>
+STOMP 消息由 <b>clientInboundChannel 的线程池</b>处理，<b>完全不经过 Servlet 拦截器</b>；而且 <b>ThreadLocal 不会跨线程继承</b>。<br>
+→ 消息处理线程上取到的<b>永远是 null</b>（还可能是<b>上一个任务残留的脏值</b>——如果谁不小心在里面 set 过）。<br><br>
+<b>为什么难查（这才是这题的价值）</b>：<br>
+· 服务<b>不抛任何异常</b>，日志干净，health 是 UP；<br>
+· 握手逻辑<b>完全正确</b>，token 也验了，身份也绑了；<br>
+· REST 通道的 <code>POST /danmaku</code>（走 HTTP 线程）<b>完全正常</b>——所以"接口是通的"，<br>
+· 现象是"只有 WS 那条路发不出去"。<b>你甚至可能怀疑是前端 STOMP 订阅写错了。</b><br><br>
+<b>怎么快速定位：</b>在消息处理器里 <code>log.info("thread={} attrs={}", Thread.currentThread().getName(), attrs)</code>，一眼就能看到线程名是 <code>clientInbound-N</code> 而 attrs 里有值。<br><br>
+<b>面试怎么讲（一句话版本）</b>：「<b>ThreadLocal 建立的上下文不能跨到 WebSocket 消息线程，因为两者是不同的执行模型；WS 的身份必须用与连接同生命周期的 session attributes 传递。</b>这是我在做弹幕时踩到并沉淀下来的一条边界。」<br><br>
+<b>跨天连接：</b>这和 Day7 的「ThreadLocal 必须 remove，否则线程复用会串用户」是<b>同一个根因的两面</b>——那次是"<b>忘了清理导致脏值残留</b>"，这次是"<b>根本没有值</b>"。两条都指向同一个认知：<b>ThreadLocal 的有效性严格绑定在"谁 set、谁用、是不是同一个线程"上。</b>
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">题 6 · ⚠️ 陷阱题｜把 4.1 节第 23 行的 <code>resp.setStatusCode(st)</code> 删掉（只 <code>return false</code>），最严重的后果是什么？</div>
+<p class="mini">先说，再点 —— <b>这题考"错误信息为什么重要"</b></p>
+<details><summary>看答案</summary><div class="body">
+<b>直觉答案（不够深）</b>：「前端拿不到 401，跳不了登录页。」<br><br>
+<b>更严重的后果：故障分类能力丧失，且会误导排查方向。</b><br><br>
+<b>拆开说：</b><br>
+① <b>客户端侧</b>：<b>浏览器 JS 的 WebSocket API 根本不暴露握手响应</b>（见题 3）。所以删掉这行，<b>浏览器的行为几乎没有变化</b>——它照样报"连接失败"。<br>
+→ <b>这意味着：这行代码对"让浏览器正确跳登录"几乎没有帮助</b>。你如果指望它，前提就不成立。<br><br>
+② <b>真正的损失在服务端可观测性和非浏览器客户端</b>：<br>· 服务端<b>不再有 401 记录</b>，只有"一次被拒绝的握手"。<b>你无法区分"一个 token 过期的人"和"一万个扫描器在试 token"</b>——前者是正常用户，后者是攻击。<br>
+· SockJS 的 XHR 传输、以及 curl / 压测脚本 / 网关访问日志，<b>全部拿不到正确状态码</b>。<br>
+· <b>将来</b>如果做统一网关入口（Day36-38），网关的访问日志也只会看到一个没有语义的拒绝。<br><br>
+③ <b>最阴的一条：它不报错。</b>后端一切正常、连接确实被拒绝了、单测测 <code>return false</code> 也照样绿。<b>这行代码的缺失是"完全隐形"的。</b><br><br>
+<b>所以真正要记住的一句话：</b>「<b>凡是要给调用方做决策用的错误信息，必须自己负责到底。框架的默认值永远是"最不容易被误用的那个"，而不是"最有用的那个"。</b>」<br><br>
+<b>跨天连接：</b>Day14 网关那笔债是同一个道理——WebFlux 里 <code>@RestControllerAdvice</code> 不生效，401/403 的 JSON 必须在过滤器里手写。<b>两次踩的是同一类：框架不会自动给你写对错误响应。</b><br><br>
+<b>可以顺带回答的追问</b>：那 body 要不要写？<br>→ <b>要写，但明确它不是给浏览器读的</b>（握手失败时浏览器读不到 body）。它是给 curl、给压测脚本、给将来的网关日志用的。<b>写它是为了排查，不是因为前端需要。</b>
+</div></details>
+</div>
+
+<!-- ══════════════ 7 变异题 ══════════════ -->
+<h2 id="s8">7 · 变异题（只改一处，让它出错，说出「后果 + 触发场景 + 为什么难查」）</h2>
+
+<div class="card">
+<p><b>题 A（Day19）</b>：把 4.2 节第 4 行的 <code>.get(DanmakuHandshakeInterceptor.USER_ID)</code> 改成字面量 <code>.get("userId")</code>——假设握手器里那个常量<b>本来就是</b> <code>"userId"</code>（即第 6.1 节雷 1 的最终形态）。<b>系统会坏吗？</b></p>
+<details><summary>看答案</summary><div class="body">
+<b>今天不坏，明天坏。</b><br>
+今天两边都是 <code>"userId"</code>，功能完全正常、测试全绿。<br>
+<b>明天</b>：有人给这个 session 再放一个 <code>userId</code>（比如 Day23 通知功能、或者 Day19 自己的 <code>SUBSCRIBE</code> 处理里想记录订阅者），<b>后写的覆盖先写的</b>，或者两个功能读了同一个 key 但含义已经不同 → <b>把 A 的弹幕记到 B 名下</b>。<br><br>
+<b>后果</b>：数据错乱 + 无法排查（因为<b>今天这次提交本身没有任何问题</b>，git blame 指向的是一段"当时完全正确"的代码）。<br>
+<b>触发场景</b>：Day23 加通知、Day19 自己加"订阅者计数"、任何往 session attributes 里塞东西的新功能。<br>
+<b>为什么难查</b>：<b>这是典型的"跨功能隐式耦合"</b>，两个功能单独测都通过。<b>只有当第二个功能上线、且真的出现数据错乱时，才会有人回头看第一段代码</b>——而那时两段代码可能已经相隔好几周和好几个 commit。<br><br>
+<b>规则提炼</b>：<b>任何要跨类/跨功能共享的字符串 key，必须带命名空间前缀</b>（<code>danmaku.userId</code>）。这条规矩的代价是一个字符串，收益是<b>耦合不可能悄悄发生</b>。
+</div></details>
+</div>
+
+<div class="card">
+<p><b>题 B（Day19）</b>：把 4.3 节第 14 行的 <code>return set.isEmpty() ? null : set;</code> 改成 <code>return set;</code>（即"删空后不删 key"）。<b>能跑起来吗？会怎么坏？</b></p>
+<details><summary>看答案</summary><div class="body">
+<b>能跑，而且完全正常——直到跑够久。</b><br><br>
+<b>后果</b>：<code>byContent</code> 里的 key <b>只增不减</b>。<ul>
+<li>内存泄漏：每个曾经有人连接过的 contentId 都会留下一个<b>空 Set</b>。<b>Set 本身是空的，不占多少</b>，但<b>key 一直在</b>。10 万个视频 → 10 万个永不消失的 key。<b>看着不多，但它是无声的、单调增长的。</b></li>
+<li>更糟的是 <code>sessionsOf(contentId)</code> 里的 <code>computeIfAbsent</code>：<b>空 Set 又被返回出去重新放进 map</b>，于是这个 key <b>永远不会被 GC</b>。你可能会误以为"反正 Set 是空的，Map 里有 key 也没什么"——<b>Map 的 entry 本身就要占内存，key 越多涨越快。</b></li>
+<li>而且因为 key 一直存在，<b>你无法用 <code>map.isEmpty()</code> 之类的判断来发现异常</b>。</li></ul><br>
+<b>触发场景</b>：任何时候有连接建立又断开。开发时连 20 次看不出问题，<b>线上跑一夜就有几万僵尸 key</b>。<br>
+<b>为什么难查</b>：<b>没有异常、没有错误日志、GC 曲线缓慢上升</b>。最终表现是 OOM，而<b>堆栈里不会指向这一行</b>——内存泄漏的排查本来就是最难的类型之一。<br><br>
+<b>规则提炼</b>：<b>"清空集合"和"移除条目"是两件事</b>。凡是用 Map 索引一个容器，都要问一句：<b>容器空了，这个 key 会不会被移除？</b>不答就是漏。<br>
+<b>通用形态</b>：这个坑在缓存、在线用户列表、订阅者表里全都长一个样（<code>HashMap&lt;Long, Set&lt;X&gt;&gt;</code> 是并发场景下最常中招的结构）。
+</div></details>
+</div>
+
+<div class="card">
+<p><b>题 C（Day21）</b>：把 4.5 节第 6 行的条件从 <code>AND like_count &gt; 0</code> 去掉，变成 <code>UPDATE content SET like_count = like_count - 1 WHERE id = ?</code>。<b>这个错误什么时候会被发现？</b></p>
+<details><summary>看答案</summary><div class="body">
+<b>能跑、接口全绿、页面显示正常。</b>等到<b>有人专门去查数据库</b>，或者<b>有用户投诉"点赞数变成负数了"</b>，才被发现。<br><br>
+<b>后果</b>：<code>like_count</code> 单调递减到负数。<b>关键是最难的部分：它不会自愈</b>——不会自己涨回来，只能靠人工修正。<br>
+<b>触发场景</b>：需要<b>并发取消同一个内容</b>才会真的减成负数。个人手动测（点一次赞、再取消一次）<b>永远看不到</b>，因为那期间只有一个人操作，计数从 43 到 42 回到 43，<b>路径合法</b>。<br>
+→ <b>必须有并发压测（Day35 的 JMeter）或多账号同时操作才暴露</b>。这解释了为什么"接口测过了"和"计数不会负"是两件事。<br>
+<b>为什么难查</b>：<br>① 触发需要<b>特定并发时序</b>，测试环境很难稳定复现；<br>② 出现了也<b>不影响功能</b>，只是数不对，优先级低，容易被拖成"数据问题"挂着；<br>③ 修的时候<b>不知道从哪开始</b>——是全表刷负数，还是只修近期数据？有没有人在此期间真的靠这个数字做过决策？<br><br>
+<b>规则提炼</b>：<b>凡是"不允许出现的状态"，都必须由数据库约束兜住，不能只靠业务代码的 if。</b>因为业务代码会被改、会有新入口、会有并发——而 WHERE 条件<b>永远在那儿</b>。<br>
+<b>同类形态</b>：库存不能为负、余额不能为负、引用计数不能为负——<b>全部是同一个模式</b>。面试被问"你怎么防止超卖"，这个条件就是答案的一半（另一半是乐观锁版本号或 Redis 预扣减）。<br><br>
+<b>反向追问（更狠）：</b>知道 <code>AND like_count &gt; 0</code> 会让 UPDATE 影响 0 行。那<b>如何区分"内容不存在"和"计数已是 0"</b>？<br>
+→ <b>不需要区分。</b>两种情况下的正确答案都是"计数保持 0"。<b>能说出"不需要区分"才是正解</b>——很多人在这里会去加一次 <code>SELECT</code>，那就把"省一次查询"的好处弄丢了。
+</div></details>
+</div>
+
+<!-- ══════════════ 8 异常与兜底 ══════════════ -->
+<h2 id="s9">8 · 常见异常与兜底（按四类分）</h2>
+
+<h4>① 参数异常（前端传错 / 缺失）</h4>
+<table>
+<tr><th>异常</th><th>触发条件</th><th>现象</th><th>影响范围</th><th>崩服务？</th><th>处理 + 兜底</th></tr>
+<tr><td>弹幕文本超长</td><td><code>text</code> &gt; 64 字符</td><td>400 + 3005</td><td>单请求</td><td>否</td><td><code>@Valid</code> + <code>max=64</code>；STOMP 侧同样生效</td></tr>
+<tr><td>弹幕缺失/越界</td><td><code>text</code> 为空、<code>playTime</code> &lt; 0</td><td>400</td><td>单请求</td><td>否</td><td><code>@NotBlank</code> / <code>@PositiveOrZero</code></td></tr>
+<tr><td><code>contentId</code> 不存在</td><td>路径里的 id 查无</td><td>404 + 2001</td><td>单请求</td><td>否</td><td>清 3001/2002 那套码已就绪，<b>不要新造</b></td></tr>
+<tr><td>颜色格式非法</td><td><code>color</code> 不是 <code>#RRGGBB</code></td><td>400</td><td>单请求</td><td>否</td><td>正则校验。<b>注意别只校验长度</b>——直接拼进前端样式可能被用于 XSS</td></tr>
+<tr><td><b>start &gt; end</b></td><td>3.6 区间查询参数反了</td><td><b>易错点</b></td><td>单请求</td><td>否</td><td><b>Day17 已定过口径：RFC 留口子的边界以真实中间件实测为准。</b>这里要么 400 要么按交换处理，<b>必须显式选一个并写进 api.md</b>，别让实现随机</td></tr>
+</table>
+
+<h4>② 业务异常（重复 / 越权 / 状态不对）</h4>
+<table>
+<tr><th>异常</th><th>触发条件</th><th>现象</th><th>影响范围</th><th>崩服务？</th><th>处理 + 兜底</th></tr>
+<tr><td><b>重复点赞</b></td><td>唯一索引冲突</td><td>200（建议）或 409+3001</td><td>单请求</td><td>否</td><td>catch <code>DuplicateKeyException</code> → <b>翻译</b>。⚠️ <b>catch 宽了会吞掉真故障</b></td></tr>
+<tr><td><b>未点赞就取消</b></td><td>delete 影响 0 行</td><td>404 + 3002</td><td>单请求</td><td>否</td><td><b>提前返回，绝不碰计数</b></td></tr>
+<tr><td>匿名发弹幕</td><td>session 里无 userId</td><td>STOMP ERROR 帧</td><td>单连接</td><td>否</td><td>抛 <code>AccessDeniedException</code>，<b>不落库不广播</b></td></tr>
+<tr><td><b>跨库漂移</b></td><td>点赞行已提交、Feign 超时</td><td>接口 200，计数偏小</td><td><b>数据不一致</b></td><td>否</td><td><b>结构性，非 bug。</b>Day33 对账修。今天只<b>显式记录</b></td></tr>
+<tr><td>越权取消</td><td>用别人的 userId 取消</td><td>影响 0 行 → 3002</td><td>单请求</td><td>否</td><td>userId <b>只从可信上下文取</b>，不取请求参数</td></tr>
+</table>
+
+<h4>③ 系统异常（DB / Redis / 网络 / 容器）</h4>
+<table>
+<tr><th>异常</th><th>触发条件</th><th>现象</th><th>影响范围</th><th>崩服务？</th><th>处理 + 兜底</th></tr>
+<tr><td><b>连接映射泄漏</b></td><td>不调 unregister</td><td><b>无异常，内存缓慢上涨</b></td><td>整个进程</td><td><b>会 OOM</b></td><td><code>afterConnectionClosed</code> + <b>空集合必须删 key</b>（题 B）</td></tr>
+<tr><td>广播时 session 已死</td><td>遍历期间断开</td><td>IOException</td><td>一次广播</td><td>否</td><td><b>单个 try-catch + 顺手 unregister</b>，不能中断整场</td></tr>
+<tr><td><b>握手期 OOM/慢</b></td><td>攻击者批量建连</td><td>连接池打满，正常用户连不上</td><td>全站弹幕</td><td><b>会</b></td><td>握手期就拒绝（今天的 L1）+ <b>握手白名单上限</b> + <code>maxTextMessageSize</code> 限制</td></tr>
+<tr><td>Redis 挂（Day28+）</td><td>Redisson 不可用</td><td>点赞失败</td><td>互动域</td><td>否</td><td><b>锁降级为"不加锁直接走唯一索引"</b>——<b>正确性不依赖锁</b>，这正是今天第 5 节那句话的兑现</td></tr>
+<tr><td>Feign 超时</td><td>content-service 慢</td><td>点赞行已写、计数没加</td><td>单请求 + 漂移</td><td>否</td><td>设超时（别用默认 60s，<b>会把线程池拖死</b>）；漂移交 Day33</td></tr>
+<tr><td>MySQL 连接池满</td><td>WS 广播 + 写库并发</td><td>请求排队 → 超时</td><td>互动域</td><td><b>会（线程池连带）</b></td><td><b>弹幕同步落库在 Day32 之后会改成异步</b>，今天同步版要<b>限制广播并发</b></td></tr>
+</table>
+
+<h4>④ 并发异常（超卖 / 重复 / 竞态）—— 今天的主场</h4>
+<table>
+<tr><th>异常</th><th>触发条件</th><th>现象</th><th>影响范围</th><th>崩服务？</th><th>处理 + 兜底</th></tr>
+<tr><td><b>TOCTOU（判后插）</b></td><td>并发点赞</td><td>重复行 + 计数双倍</td><td>数据</td><td>否</td><td><b>唯一索引</b>（不是加锁，不是加 if）</td></tr>
+<tr><td><b>丢失更新</b></td><td>读改写计数</td><td>计数<b>永久偏小</b>，看起来完全正常</td><td>数据</td><td>否</td><td><code>SET like_count = like_count + 1</code></td></tr>
+<tr><td><b>计数变负数</b></td><td>并发取消 + 无条件减</td><td><code>-1 赞</code></td><td>数据</td><td>否</td><td><code>AND like_count &gt; 0</code>（题 C）</td></tr>
+<tr><td>Set 非原子 add</td><td>同一 contentId 多人同时订阅</td><td><b>广播漏人</b>（有人收不到弹幕）</td><td>单视频</td><td>否</td><td>内层用 <code>ConcurrentHashMap.newKeySet()</code>，<b>外层线程安全≠内层</b></td></tr>
+<tr><td>弱一致迭代</td><td>遍历中有人退出</td><td>发送 IOException</td><td>一次广播</td><td>否</td><td>单条 try-catch（4.3 节第 19 行）</td></tr>
+</table>
+
+<div class="crit">
+<b>⚠️ 三条会真的打挂服务的（今天要记住的）：</b><br>
+① <b>连接映射泄漏</b> —— 不清理 = 跑久了 OOM，<b>无异常、无日志</b>，堆栈还指不到这一行。<br>
+② <b>Tomcat 线程池打满</b> —— WS 消息处理池 + REST 线程池若共用，<b>慢广播会拖垮整个服务的 HTTP 接口</b>（包括本该很快的查询）。<b>所以广播里的单条 try-catch 不是"最佳实践"，是"必须"。</b><br>
+③ <b>MySQL 连接池打满</b> —— 今天弹幕是<b>同步落库</b>，每条弹幕一次写。<b>Day32 改 Kafka 异步后这个压力才真正解除</b>，这也是 Day32 存在的理由。<br><br>
+<b>面试怎么答"你的弹幕系统怎么防打挂"：</b>「握手期就拒绝非法连接（<b>不占资源</b>）、连接映射 O(1) 清理、广播单点失败不扩散、同步落库在 Day32 改成 Kafka 异步削峰、单条弹幕长度和频次都有限制（3005/3006）。<b>四层都在。</b>」
+</div>
+
+<!-- ══════════════ 9 考点与话术 ══════════════ -->
+<h2 id="s10">9 · 面试考点 ＆ 两层话术</h2>
+
+<h3>9.1 核心考点（今天要能答出的 12 条）</h3>
+<div class="card">
+<ol>
+<li><b>WebSocket 与 HTTP 的本质差异</b>：HTTP 是"请求-响应"、有连接复用、状态在 header；WS 是<b>建立长连接后双向</b>，需要心跳、需要重连、<b>连接本身就是资源</b>。→ 一切防护都要围绕"连接是资源"。</li>
+<li><b>为什么选 STOMP 而不是裸 WebSocket</b>：裸 WS 要自己定义消息格式、路由（按 contentId 分房间）、心跳、错误帧。STOMP 提供了 <code>SUBSCRIBE/SEND/ERROR</code> 帧模型和 <code>/topic</code> 广播语义，<b>Spring 原生支持不用写路由表</b>。代价是多一层协议开销（<b>面试要主动说代价，才是真比较过</b>）。</li>
+<li><b>SockJS 是什么</b>：浏览器 WS 不可用时的降级传输（xhr-streaming / polling）。<b>代价是自定义 header 丢失</b> → token 只能走 query。→ 这直接决定了第 6 行 <code>resolveToken</code> 要两个来源。</li>
+<li><b>握手期鉴权 vs 消息期鉴权</b>：见预测题 1。</li>
+<li><b>HTTP 拦截器与 WS 消息线程的隔离</b>：<b>ThreadLocal 不跨线程</b>。见预测题 5。<b>这是本项目里最容易复用的知识点。</b></li>
+<li><b>幂等的定义</b>：同一个请求执行 1 次和 N 次的<b>最终状态相同</b>。注意<b>不等于「返回值相同」</b>——POST 重复点赞第二次返回 200 是可接受的。</li>
+<li><b>幂等的三个层次</b>：前端防抖（不可信）→ 应用层校验（<b>有 TOCTOU 漏洞</b>）→ <b>数据库约束（唯一）</b>。只有第三层是真幂等。</li>
+<li><b>为什么不用 toggle 接口</b>：网络重试导致状态抖动（点一次失败重试变取消）。契约 3.1 已把它写死，是<b>很好的面试素材</b>——"我们在契约设计阶段就考虑了幂等"。</li>
+<li><b>唯一索引 vs 分布式锁</b>：见预测题 4。<b>正确性 vs 性能。</b></li>
+<li><b>原子自增 vs 读改写</b>：<b>丢失更新</b>。<code>SET x = x + 1</code> 由行锁保护。</li>
+<li><b>把业务规则下沉到 SQL</b>：<code>AND like_count &gt; 0</code>。见变异题 C。</li>
+<li><b>冗余字段的代价</b>：空间换时间，但<b>要付出"多查一次"和"会漂移"两笔账</b>。能主动说出代价，而不是只说"为了性能"，是分水岭。</li>
+</ol>
+</div>
+
+<h3>9.2 一分钟话术（Day19）</h3>
+<div class="card" style="border-left:4px solid var(--purple)">
+「视频详情页要做实时弹幕，我用的是 STOMP over WebSocket。<b>核心决策是鉴权放在握手期</b>：<code>HandshakeInterceptor</code> 里取 token 验签，失败直接 401 拒绝握手，<b>不在连接建立后再踢</b>——因为握手成功就意味着连接资源已经被占用，先连后踢有一段窗口期，攻击者可以批量建连打满连接池。<br>但<b>握手通过不等于有写权限</b>：契约允许匿名订阅（游客看弹幕不登录），所以我在消息处理器里做第二道校验，从 <b>session attributes</b> 取 userId，取不到就拒收。这里有个坑我踩过——<b>不能用 <code>UserContextHolder</code></b>，因为那是 ThreadLocal，由 Servlet 拦截器在 HTTP 线程上设置，而 STOMP 消息走的是<b>另一个线程池</b>，取出来永远是 null，而且不抛任何异常，表现是"接口都正常，就是没弹幕」。<br>另外连接映射要做 O(1) 清理，<b>而且空集合必须把 key 也删掉</b>，否则 key 只增不减，跑久了就是无声的内存泄漏。」
+</div>
+
+<h3>9.3 一分钟话术（Day21）</h3>
+<div class="card" style="border-left:4px solid var(--purple)">
+「点赞的幂等我是<b>靠数据库唯一索引</b>做的——<code>content_like</code> 上有 <code>(content_id, user_id)</code> 联合唯一索引，应用层只负责捕获 <code>DuplicateKeyException</code> 并翻译成业务语义。<b>我特意没有用"先查再插"</b>，那是 TOCTOU：两个并发请求都查到 count=0，然后都插入。<b>也没有用分布式锁做正确性</b>，因为锁会失效——租期到了、Redis 挂了、finally 误删了别人的锁——唯一索引不会。<br>计数用<b>数据库里的原子自增</b>，不是读改写，否则会丢失更新。取消点赞有个容易错的点：<b>SQL 必须带 <code>AND like_count &gt; 0</code></b>，把下界写进条件里让数据库守住，而不是在 Java 里 if 一下——后者因为 check 和 use 之间有间隙，还是 TOCTOU。这个错误<b>不会报错</b>，接口全绿，只是数会慢慢变负，要靠并发压测才暴露。<br>
+<b>这几条我都跑过对照实验，不是凭经验说的。</b>20 线程同时点赞同一个内容：「先查再插」那种写法里，<b>应用层的 <code>if</code> 检查了 20 次、20 次全部通过，一次都没拦住</b>；<b>把唯一索引摘掉做对照组，同一段 SQL 插进了 4 行重复数据</b>，而有索引时只插 1 行——<b>拦住重复的从来不是那句 if</b>。计数那边：20 并发各加 1，<b>读改写的最终结果是 1（丢了 19 次），原子自增是 20（一个没丢）</b>。顺带一个项目内的坑：<b>MyBatis-Plus 的 <code>updateById</code> 本质就是读改写</b>，所以计数类字段不能用它，得用原生 SQL 或 UpdateWrapper。<br>还有一个<b>我知道但还没解决</b>的边界：<code>content_like</code> 在 interaction 库，<code>like_count</code> 在 content 库，<b>跨库没有事务</b>。所以我把顺序定成「先落点赞行、再改计数」——<b>宁可少不错</b>，因为少计数可以靠 Day33 的对账补上，多计数只能重算。」
+</div>
+
+<h3>9.4 三个追问（自问自答，答不上来就是没懂）</h3>
+<div class="card">
+<p><b>追问 1（Day19）：你们用 STOMP 而不是裸 WebSocket，那 <code>/topic/danmaku/{id}</code> 这个多房间路由，是谁在做？会不会成为瓶颈？</b><br>
+<span class="mini">提示：<b>Spring 的 <code>SimpleBrokerMessageBroker</code> 是内存实现</b>。房间多了之后：消息在<b>单个 JVM 内存</b>里路由 → <b>多实例部署时，用户 A 连实例 1、用户 B 连实例 2，A 发的弹幕 B 收不到</b>。这是 <code>SimpleBroker</code> 的<b>根本限制</b>，不是调优能解决的。<br>
+标准答法：「MVP 阶段单实例够用，因为弹幕本身是<b>按视频分片</b>的，热点视频的连接会集中在一个实例上。真正要上多实例时换成 <b>STOMP Relay（RabbitMQ/ActiveMQ broker）</b>或者干脆把广播交给 <b>Redis Pub/Sub</b>。<b>我知道这是当前的架构上限</b>。」<br>
+<b>能说出"我知道上限在哪"比能说出"我们支持多实例"诚实得多，也强得多。</b></p>
+
+<hr style="border:none;border-top:1px dashed var(--line);margin:14px 0">
+<p><b>追问 2（Day21）：你说跨库会漂移，那用户立刻刷新就看到不一致，怎么办？体验上能接受吗？</b><br>
+<span class="mini">提示：这里要分清<b>两个独立的"不一致"</b>：<br>
+① <b>持久层漂移</b>：点赞行在、计数没加 → <b>要靠 Day33 对账修</b>，用户无感（因为刷新也是读那个偏小的数，是自洽的）。<br>
+② <b>响应层不一致</b>：响应里返回的 <code>likeCount</code> 和库里不一致 → <b>前端用响应覆盖本地状态</b>（契约 3.1 明写"响应返回最新计数，前端不需要本地 +1 猜测"），所以下一次任何刷新都会纠正回来。<br>
+标准答法：「因为返回的是<b>权威值</b>而不是增量，前端永远以响应为准，所以<b>用户不会看到前后不一致</b>；漂移只存在于库与库之间，用定时对账兜底。<b>我特意选了『先写点赞行再改计数』，因为漂移期间点赞关系是准的</b>——用户取消点赞能正常取消，只是总数少了一个。」<br>
+<b>这个回答的价值</b>：你区分了"用户可见的一致"和"数据层的漂移"，并且知道<b>哪个方向可以接受</b>。</p>
+
+<hr style="border:none;border-top:1px dashed var(--line);margin:14px 0">
+<p><b>追问 3（Day21）：如果把点赞改成 Redis 计数（Day33 的方案），你今天说的这些还成立吗？</b><br>
+<span class="mini">提示：这题在考<b>你有没有意识到自己的方案是分阶段的</b>。<br>
+标准答法：「<b>幂等那一层完全不变</b>——<code>content_like</code> 的唯一索引和它的作用跟计数存在哪没关系，那是<b>事实</b>（谁点过）而不是<b>派生值</b>（点过多少次）。<b>变的是计数</b>：Redis 用 <code>INCR/DECR</code>，天生原子，比 MySQL 的 <code>like_count &gt; 0</code> 条件更新<b>还干净</b>——因为 Redis 的 DECR 天然不会减到负数之外（虽然仍要防），而且不用处理行锁。<br><b>但代价全在别处</b>：① 和 MySQL 的一致性变成最终一致，要对账；② 要防缓存与数据库的双写；③ 读路径变复杂（列表页要拼 Redis）。<b>所以 Day21 用 MySQL 是对的</b>——数据量小、不需要引 Redis、<b>正确性推理链最短</b>。<b>先用最简单的方式做对，等瓶颈出现再换</b>，这比一开始就上 Redis 更负责任。」<br>
+<b>最后那句"先用最简单的方式做对"是加分项</b>——它证明你在做<b>技术选型</b>而不是在<b>堆技术点</b></span></span></span>。</p>
+</div>
+
+<!-- ══════════════ 12 实测 ══════════════ -->
+<h2 id="s11">10 · 🧪 本次实测（本机 MySQL 真跑出来的数字，不是推演）</h2>
+
+<div class="crit">
+<b>为什么这一节单独放？</b>因为《每日计划》0.4 那条大数据量技能线的核心方法是
+「<b>复现问题 → 量化 → 对比 → 记账</b>」，而这套方法<b>不只适用于 500 万行</b>——
+<b>并发正确性同样可以用"跑出来"代替"我觉得"</b>。下面 5 组实验全部在
+<code>interaction_db</code> / <code>content_db</code> 上真跑，<b>测试数据已清理，无残留</b>。
+</div>
+
+<h3>决策记录 · 为什么历史弹幕走 HTTP、新弹幕走 WebSocket（用户提问）</h3>
+<div class="tip">
+<b>先给结论：这是业界标准做法，不是权宜之计。</b>B 站就是<b>混合协议</b>：
+历史弹幕走 <code>GET /x/v2/dm/web/seg.so</code>（HTTP + Protobuf，<b>按 6 分钟分段，每段最多 6000 条</b>），
+实时弹幕走 WebSocket。<b>所以「历史走 HTTP」这个选择本身，业界最大规模的应用已经验证过了。</b>
+<br><b>但你问的「能不能合并」是个更好的问题</b> —— 下面分开答。
+</div>
+
+<h4 style="margin-top:16px">为什么不能都用 WebSocket？三个硬理由</h4>
+<div class="card">
+<p><b>理由 1 · 时间方向不同：一个能"问"，一个能"等"</b></p>
+<table>
+<tr><th>需求</th><th>要的语义</th><th>谁天然具备</th></tr>
+<tr><td>历史弹幕</td><td><b>一次性、有明确起止、拿到就走</b>（<code>start=0&amp;end=60</code>）</td>
+    <td>✅ <b>HTTP 请求-响应</b>：问一次答一次，可超时、可重试、可缓存、有状态码</td></tr>
+<tr><td>实时弹幕</td><td><b>没有结束时刻、不知道有没有下一条</b></td>
+    <td>✅ <b>WebSocket</b>：服务端随时能主动推；用 HTTP 就只能<b>轮询</b></td></tr>
+</table>
+<p class="mini">💡 <b>关键洞察：弹幕的"实时"需求只存在于「增量」上，历史部分根本没有实时性要求。</b>
+用一条"永远挂着"的连接去传一个"问完就走"的数据，是把两种生命周期混在一起。</p>
+
+<p><b>理由 2 · 走 WS 拉历史，你会被迫做这些事（全是额外成本）</b></p>
+<ul>
+<li>🔴 <b>必须先建连才能问</b> → 打开视频要 <b>先握手成功</b> 才能发第一个请求，
+<b>白等一个 RTT</b>；HTTP 一次请求就完事</li>
+<li>🔴 <b>WS 只有 MESSAGE 帧，没有 HTTP 状态码</b> → 前端<b>拿不到 200/404/500</b>，
+「这条内容不存在」「服务挂了」「被限流了」<b>三种情况前端分不出来</b>，
+只能自己往 body 里塞错误码 —— <b>而契约 3.6 附近已经定义了 3005/3006 等错误码语义</b>，走 WS 就用不上了</li>
+<li>🔴 <b>WS 的鉴权在握手期一次完成</b> → 但历史弹幕是<b>公开</b>的（<code>PublicPaths</code> 里
+<code>GET /api/interaction/danmaku</code> 是白名单第 12 条）。<b>为了一个匿名可读的接口，
+逼所有游客先完成 token 校验</b>，逻辑上很别扭</li>
+<li>🟡 <b>失败无法重试</b>：HTTP 有明确的重试语义，WS 断了就断了，<b>得重连 + 重新订阅</b></li>
+</ul>
+
+<p><b>理由 3 · 资源账本不同：两者占的是服务器的不同资源</b></p>
+<table>
+<tr><th></th><th>HTTP 历史拉取</th><th>WebSocket 订阅</th></tr>
+<tr><td>占用</td><td><b>一个请求线程，处理完就还</b></td>
+    <td><b>一条长连接</b>，<b>整个观看期间持续占用</b></td></tr>
+<tr><td>状态</td><td><b>无状态</b>，可任意水平扩容</td>
+    <td><b>有状态</b>（连接映射、userId、订阅关系），<b>扩容要考虑会话亲和</b></td></tr>
+<tr><td>成本随时间</td><td>一次性</td><td><b>与观看时长成正比</b></td></tr>
+</table>
+<p class="mini">💡 所以「用 WS 拉历史」的真实代价是：<b>本来 1 秒就能结束的请求，变成了要挂几十秒的连接</b>。
+一个视频看 30 分钟，这条连接就占 30 分钟。<b>而历史拉取是几毫秒的事。</b></p>
+</div>
+
+<h4 style="margin-top:16px">🧪 那「合并」到底能省多少？实测给你数字</h4>
+<div class="card">
+<p><b>先说结论：合并的收益远小于直觉，而代价被低估了。</b>我用本机 MySQL 按契约 3.6
+的区间查询跑了三种粒度（6000 条 = 6 分钟量，与 B 站每段上限一致）：</p>
+<pre style="background:#1e2430;color:#d8e0ea;padding:14px;border-radius:9px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:0">表：danmaku 结构 + idx_content_play_time(content_id, play_time)，6000 行
+
+方案A 查全量 6000 条         :   19.3 ms/次   返回 6000 行
+方案B 按区间查 360s（一个段） :   19.5 ms/次   返回 6000 行
+方案C 按播放窗口查 60s        :    4.6 ms/次   返回 1020 行
+
+→ 拉全量是拉窗口的 4.2 倍耗时，6000 行 vs 1020 行</pre>
+<div class="crit">
+<b>⚠️ 这个数据揭示了一个比"协议怎么选"更值钱的点：</b><br>
+<b>真正的性能杠杆不是"用不用 WS"，而是"拉多少"。</b><br>
+· 合并成 WS 拉全量 → 还是 <b>19.3 ms + 6000 行</b>，<b>一点没变快</b>；<br>
+· 改成按播放窗口拉 → <b>4.6 ms + 1020 行</b>，<b>这个才是 4 倍提升</b>。<br><br>
+<b>所以如果你想把功能"减负"，分段的收益远大于换协议。</b>
+</div>
+<div class="good">
+<b>B 站正是这么做的，而且这就是 Day19 避坑提醒里那句「历史弹幕一次不要查太多」的实现方式</b>：
+<b>6 分钟一段、每段最多 6000 条、按需预取当前段 + 下一段</b>。<br>
+⚠️ 注意 B 站<b>不是</b>「只查当前播放点附近」——那样太窄了，用户拖进度条就露白。
+<b>正确做法是预取一段（6 分钟），拖动时再按需补下一段。</b><br>
+<b>这个「段」的概念可以加进 api.md 3.6</b>（现在只有 <code>start/end</code>，
+已经够表达分段，但文档里没写建议的段大小）。<b>建议：MVP 段大小 = 60 秒，视频长 10 分钟 = 10 段。</b>
+</div>
+</div>
+
+<h4 style="margin-top:16px">还有第三条路：让服务端主动推历史（这才是真正的优化）</h4>
+<div class="card">
+<p>你问"能不能一起走 WS"，<b>有一种做法是可行的，而且才是正解</b>：
+<b>不是让客户端"问"历史，而是让服务端在连上 WS 后主动推。</b></p>
+<pre style="background:#1e2430;color:#d8e0ea;padding:14px;border-radius:9px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:0">做法：握手成功后，服务端主动把该视频的弹幕流"追"给你
+
+  浏览器 ════ 握手成功 ═══════════════════════► 服务端
+         ◄════ CONNECTED + 服务端主动 MESSAGE ×N（历史弹幕）
+  浏览器 ════ 后续只收增量 ═════════════════► 服务端</pre>
+<table>
+<tr><th>对比</th><th>历史走 HTTP（当前）</th><th>历史也由服务端推</th></tr>
+<tr><td>往返次数</td><td>HTTP 1 次 + WS 握手 1 次（可并行）</td><td><b>1 次（并进握手）</b></td></tr>
+<tr><td>状态码 / 错误码</td><td>✅ 有</td><td>❌ 没有（<b>这是唯一缺点</b>）</td></tr>
+<tr><td>重试</td><td>✅ HTTP 天然可重试</td><td>❌ 断了要重连重订阅</td></tr>
+<tr><td>实现成本</td><td>✅ 低（就是普通查询）</td><td>🟡 <b>要处理"连上时正在被别的用户写"</b>的时间窗</td></tr>
+<tr><td>「历史」的边界</td><td>✅ <b>HTTP 随时能再拉一次，天然支持刷新/分页</b></td>
+    <td>🟡 <b>要自己维护一个"上次推到哪里"的位置</b>，否则重连就重复推</td></tr>
+</table>
+<p><b>结论：MVP 不要这么做。</b>它是<b>更优的终局形态</b>（少一次往返），但代价是引入
+「追历史的时间窗 + 重连去重」两个新 bug 源，而<b>今天的收益只是省一次往返</b>。
+<br><b>更务实的路线：</b>① 保持现状（HTTP 拉 + WS 推）；
+② <b>把重点放在"按需分段"上</b>（实测 4 倍，这才是真杠杆）；
+③ Day32 落库改成异步后，再考虑服务端主动推（那时"追历史"的数据源本身就是异步管道，读起来很自然）。</p>
+</div>
+
+<div class="card">
+<h4>一句话总结（面试可直接用）</h4>
+<div class="good">
+「弹幕用<b>混合协议</b>：历史弹幕走 HTTP，因为它是<b>一次性的、有明确边界的查询</b> ——
+用请求-响应模型天然支持状态码、超时、重试，而且<b>不占用长连接资源</b>；
+实时弹幕走 WebSocket，因为它是<b>没有结束时刻的推送</b>，用 HTTP 就只能轮询。<br>
+B 站就是这套（HTTP + Protobuf 按 6 分钟分段拉历史，WebSocket 收增量）。<br>
+而且<b>真正的性能优化不在协议，在于拉多少</b> —— 实测拉全量 6000 条是 19.3 ms，
+按 60 秒窗口拉是 4.6 ms，<b>4 倍差距比换协议大得多</b>。」
+</div>
+</div>
+
+<h3>决策记录 · WS 鉴权放在网关还是服务内（用户提问，实测后定档）</h3>
+<div class="crit">
+<b>先纠正一个流传很广的说法：「Spring Cloud Gateway 不能代理 WebSocket」—— 这句话只对一半。</b><br>
+Gateway 有<b>两个变体</b>：<b>Server WebFlux</b>（Reactive/Netty，<b>能</b>代理 WS，持有成千上万长连接不占线程）、
+<b>Server WebMVC</b>（Servlet/阻塞式，<b>不能</b>代理 WS 升级，这是已知未实现限制 spring-cloud/gateway#3442）。<br>
+<b>本项目的 <code>codemark-gateway</code> 用的是 <code>spring-cloud-starter-gateway</code>（= WebFlux 变体），
+所以它是有能力代理 WebSocket 的。</b>「不能」这个结论不适用于我们。
+</div>
+
+<div class="card">
+<h4>⚠️ 顺带一个本项目独有的坑</h4>
+<p>如果把 WS 放进网关，<b>必须改 <code>uri</code> 前缀</b>：<code>uri: lb://xxx</code> 会被当普通 HTTP 转发，
+<b>握手后立刻断开</b>；必须写 <code>uri: lb:ws://xxx</code>。而本项目的路由全部是 <code>lb://</code> 形式，
+<b>每条都要单独判断要不要加 <code>ws:</code></b> —— 这就是"配置漂移"开始的地方。</p>
+</div>
+
+<h4>两个方案的完整对比</h4>
+<table>
+<tr><th>维度</th><th>方案 A：经网关（<code>lb:ws://</code> + 网关鉴权）</th><th>方案 B：服务内自鉴权（直连 8083）</th></tr>
+<tr><td><b>鉴权代码位置</b></td><td>网关 <code>AuthGlobalFilter</code> 复用现有五步</td>
+    <td>新增 <code>HandshakeInterceptor</code>（约 60 行）</td></tr>
+<tr><td><b>统一性</b></td><td>✅ 一个入口管所有接口，<b>白名单/黑名单改一处就够</b></td>
+    <td>❌ 鉴权逻辑出现<b>第二套实现</b>，改规则要改两处</td></tr>
+<tr><td><b>跨域</b></td><td>✅ 复用网关的 <code>globalcors</code>（已配好 localhost + 127.0.0.1）</td>
+    <td>❌ 要在 interaction-service 另配一套 CORS，<b>而 WebSocket 的 Origin 校验与普通 CORS 不是一回事</b>，
+        <code>CorsWebFilter</code> 在 WS 升级阶段会抛 <code>UnsupportedOperationException</code>（Netty 已提交响应头）</td></tr>
+<tr><td><b>限流/连接数保护</b></td><td>✅ 网关已有 Sentinel，能直接限连接数</td>
+    <td>❌ 只能在服务内自己做（握手白名单上限）</td></tr>
+<tr><td><b>故障排查</b></td><td>⚠️ 少一层可观测，但<b>多一个"静默失败"模式</b>：路由写错时
+        SockJS 会降级成 XHR 轮询，<b>看起来能用但极慢，且日志什么都没有</b></td>
+    <td>✅ 链路短，日志就在一个服务里</td></tr>
+<tr><td><b>多实例部署</b></td><td>⚠️ 需要 sticky session，否则重连可能落到别的实例</td>
+    <td>✅ 本来就直连，前端自己重连到任意实例都行（只要 broker 换掉，见追问 1）</td></tr>
+<tr><td><b>MVP 成本</b></td><td>改 1 条路由 + 排查 4 类配置陷阱（协议前缀 / Upgrade 头 / 负载均衡 / Origin）</td>
+    <td>写 1 个拦截器类（<b>今天 L1-① 就是要走读它</b>）</td></tr>
+</table>
+
+<div class="card">
+<h4>结论：MVP 选 B（服务内自鉴权），但要在 ADR 里写清代价</h4>
+<p><b>理由（按权重排序）：</b></p>
+<ol>
+<li><b>今天 L1-① 本来就要写这个拦截器</b> —— 无论走不走网关，<code>HandshakeInterceptor</code> 都得写。
+走网关只是<b>额外</b>多一条路由配置和四类坑，不是替代。</li>
+<li><b>方案 A 的坑更隐蔽</b>：路由写错不会报错，而是<b>静默降级成轮询</b>，前端"能用"但慢，
+排查成本极高。项目已有 Day14「<code>403 空 body</code> 查不出原因」的教训，同一类。</li>
+<li><b>方案 A 要给每条路由单独判断加不加 <code>ws:</code> 前缀</b>，这是持续的配置漂移来源。</li>
+</ol>
+<p><b>必须一并记录的代价（不是"没有代价"）：</b></p>
+<ul>
+<li>🔴 <b>网关的白名单与 CORS 不覆盖 WS</b> → 鉴权与来源校验 100% 靠服务内</li>
+<li>🔴 <b>WS 端点成为绕过网关的入口</b> → 必须保证它<b>不映射</b>任何公网可达的管理路径</li>
+<li>🟡 限流/连接数保护要自己在 <code>HandshakeInterceptor</code> 里做（可加"最大连接数 + 匿名连接配额"）</li>
+<li>🟡 Day36-38 做统一入口时<b>可能要改回来</b> —— 但那时可以靠 <code>Caddy/nginx</code> 反向代理
+（<code>handle /api/*</code> + <code>handle /ws/*</code>）解决<b>同源问题</b>，不一定非要动网关</li>
+</ul>
+<div class="good">
+<b>⚠️ 同一来源问题（single origin）必须单独处理：</b>前端在 <code>:5173</code>、WS 在 <code>:8083</code>，
+就是<b>两个 origin</b>。本地开发无所谓，但<b>部署后浏览器会拦</b>（OIDC PKCE 还需要 Web Crypto，
+非安全上下文直接不可用）。<b>解法不是改网关，而是在前面加一层反代</b>（nginx / Caddy），
+按三个前缀分流 → 浏览器只看到一个 origin，CORS 问题<b>根本不存在</b>。<br>
+<b>这个洞察的价值：网关在做的事其实是「路由 + 同源统一」两件，只有一件非得是它。</b>
+</div>
+</div>
+
+<h3>实测 0 · 先看地基：DDL 里到底有什么</h3>
+<div class="card">
+<pre style="background:#1e2430;color:#d8e0ea;padding:14px;border-radius:9px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:0">CREATE TABLE `content_like` (
+  `id` bigint(20) NOT NULL COMMENT '主键ID',
+  `content_id` bigint(20) NOT NULL COMMENT '内容ID',
+  `user_id` bigint(20) NOT NULL COMMENT '用户ID',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_content_user` (`content_id`,`user_id`),   ← ✅ 索引在
+  KEY `idx_user_id` (`user_id`)                             ← 额外给了单列索引
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4</pre>
+<p class="mini">💡 顺带两个可讲的细节：① 索引名是 <code>uk_content_user</code>（不是计划书里写的猜测名）——
+<b>字段顺序 content_id 在前</b>，这决定了它只能按"先 content_id 再 user_id"的顺序用；
+② 除了联合唯一索引，还单独给了 <code>idx_user_id</code> 额外给了单列索引
+  —— 契约 3.2「我的点赞状态」和 Day23 的通知场景要按 user_id 反查
+  → <b>联合索引的左前缀不能服务 user_id 单列查询</b>，所以额外补了一条。</p>
+</div>
+
+<h3>实测 1 · 唯一索引真的会拒吗？</h3>
+<div class="card">
+<pre style="background:#1e2430;color:#d8e0ea;padding:14px;border-radius:9px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:0">第 1 条 INSERT (999001, 888001)：成功
+第 2 条 INSERT (999001, 888001)：被拒
+  → errno=1062, Duplicate entry '999001-888001' for key 'uk_content_user'
+
+换成另一个 user_id：
+  (999001, 888001) 插入：成功
+  (999001, 888002) 插入：成功   ← 换 user_id 就放行</pre>
+<table>
+<tr><th>结论</th><th>对应 L1-② 哪一行</th></tr>
+<tr><td><code>1062 Duplicate entry</code> 就是 Java 侧 <code>DuplicateKeyException</code></td>
+    <td>第 9 行 <code>catch (DuplicateKeyException e)</code> —— <b>catch 的就是它</b></td></tr>
+<tr><td>联合索引<b>整体</b>才唯一，不是 user_id 单独唯一</td>
+    <td>第 5–6 行：<b>content_id 和 user_id 都必须拼进去</b>，少一个都可能被别的组合命中</td></tr>
+</table>
+</div>
+
+<h3>实测 2 · <code>AND like_count &gt; 0</code> 怎么防住负数（变异题 C 的现场）</h3>
+<div class="card">
+<pre style="background:#1e2430;color:#d8e0ea;padding:14px;border-radius:9px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:0">准备：content.like_count = 1
+
+① UPDATE ... SET like_count = like_count - 1 WHERE id=? AND like_count > 0
+   → 影响行数 = 1，现在 like_count = 0                    ✅ 减成功
+
+② 同样的 SQL 再执行一次
+   → 影响行数 = 0（条件 like_count > 0 不成立，拒绝执行）
+   → like_count 仍然 = 0                                  ✅ 没变负数
+
+③ 【变异题 C】去掉 AND like_count > 0
+   UPDATE ... SET like_count = like_count - 1 WHERE id=?
+   → like_count = -1                                     ❌ 负数</pre>
+<div class="crit">
+<b>这一步实测的价值：它把"影响行数 = 0"从抽象概念变成了你能看见的东西。</b><br>
+第 ② 步的 <code>影响行数 = 0</code> 就是 L1-② 第 7 行那个判断的<b>真实返回值</b>——
+而且它<b>完美回答了</b>变异题 C 的反向追问：<code>影响行数=0</code> 时你<b>不需要</b>再查一次库，
+因为「内容不存在」和「计数已是 0」两种情况下的正确答案<b>都是"保持 0"</b>。
+</div>
+</div>
+
+<h3>实测 3 · ⭐ 并发实测：那句 <code>if</code> 到底有没有用（今天最该看的一条）</h3>
+<div class="card">
+<p><b>实验设计</b>：20 个线程用 <code>threading.Barrier</code> 在<b>同一时刻</b>起跑，全部点赞
+<code>content_id=999003, user_id=1</code>（即"同一个人狂点 20 次"，是最极端的并发）。
+写法就是被雷 1 埋掉的那个版本：<b>先 <code>SELECT COUNT(*)</code>，为 0 就插入</b>。</p>
+<pre style="background:#1e2430;color:#d8e0ea;padding:14px;border-radius:9px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:0">【有唯一索引】20 并发「先查再插」
+  实际插入行数 = 1     （期望 1）✅
+  其中 1 个真插进去，19 个被 1062 挡住
+  → 那句 if 检查了 20 次「我还没点赞」，20 次全部通过
+
+【对照组】同一段 SQL，唯一变量 = 摘掉唯一索引
+  （建一张同构的 tmp_like_noidx，只有 PRIMARY KEY(id)）
+  20 并发「先查再插」
+  实际插入行数 = 4     → 4 份重复数据</pre>
+<div class="crit">
+<b>⚠️ 这个数字对比就是整个 Day21 的答案。</b><br>
+同一条 SQL、同样 20 个线程，唯一差别是<b>有没有那条索引</b>，结果从 <b>1 行</b> 变成 <b>4 行</b>。<br><br>
+<b>而那句 <code>if</code> 检查了 20 次、通过了 20 次 —— 它的实际贡献是 0。</b><br>
+<b>这就是"应用层快速失败 + 数据库唯一索引兜底"这句话的实证版本</b>：<br>
+「<b>应用层那层检查在并发下等于没有，唯一的正确性来源是数据库约束。</b>」<br><br>
+<b>为什么对照组只插进 4 行、不是 20 行？</b>因为线程调度不是真同时——有的线程在别的线程提交前就跑完了查询。
+<b>但这恰恰是最危险的地方</b>：<b>4 行已经足够证明检查无效，而且这个数每次跑都不一样</b>。
+你没法靠"我这里没复现出 20 行"来说明代码是安全的。<b>竞态的可怕之处不是必现，是"有时发生"。</b>
+</div>
+</div>
+
+<h3>实测 4 · 读改写 vs 原子自增（丢失更新 lost update）</h3>
+<div class="card">
+<pre style="background:#1e2430;color:#d8e0ea;padding:14px;border-radius:9px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:0">20 并发各 +1（起点 like_count = 0）
+
+【读改写】SELECT 出来 +1 再写回
+  → 最终 like_count = 1      （期望 20）❌ 丢了 19 次更新
+
+【原子自增】SET like_count = like_count + 1
+  → 最终 like_count = 20     （期望 20）✅ 一个没丢</pre>
+<table>
+<tr><th>为什么读改写这么惨</th><th>发生了什么</th></tr>
+<tr><td>20 个线程<b>几乎同时读到 0</b></td><td>都在自己的连接里看到"当前是 0"</td></tr>
+<tr><td>20 个线程<b>都算出 0+1 = 1</b></td><td>算式在<b>各自的应用内存</b>里完成，MySQL 不知道</td></tr>
+<tr><td>20 次 <code>SET like_count = 1</code></td><td>后写的覆盖先写的，<b>20 次写入只保留了最后一次的结果</b></td></tr>
+<tr><td>结果 = 1</td><td><b>看起来完全正常</b>——接口 200、页面显示正常、没有任何报错。<b>只是数错了 19 次。</b></td></tr>
+</table>
+<div class="good">
+<b>这组数字最适合背进面试：</b>「<b>读改写在 20 并发下把 20 次 +1 算成了 1 次</b>，
+因为加法在应用内存里做完才写回，后写的覆盖先写的。改成
+<code>SET like_count = like_count + 1</code> 后结果是 20，一个不丢——<b>因为加法在 InnoDB 的行锁保护下完成。</b>」
+<br><span class="mini">补一句会让这个回答更硬：<b>MyBatis-Plus 的 <code>updateById</code> 传实体进去，本质就是读改写</b>——
+它会 <code>SET like_count = ?</code> 带上你读到的那个值。所以<b>计数类字段不能用 updateById，要用原生 SQL 或 UpdateWrapper</b>。这条能直接用在你项目里。</span>
+</div>
+</div>
+
+<h3>实测 5 · ⭐ 三种「防重写法」的性能实测 —— 修正了一个流传很广的说法</h3>
+<div class="card">
+<p><b>要检验的说法</b>：「<b>先查再插 = 2 次 DB 往返，所以应该直接插然后捕获异常更高效</b>」。
+这个说法在很多文章里出现。<b>本机实测证明它是错的</b>：</p>
+<pre style="background:#1e2430;color:#d8e0ea;padding:14px;border-radius:9px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:0">场景：2 万次请求点赞同一个内容（表含 UNIQUE KEY uk_content_user）
+
+【场景 1】正常用户，冲突率 0.5%（绝大多数是新增）
+  A. 先查再插                      112.4 us/次    入库 100
+  B. 捕获 DuplicateKeyException    487.2 us/次    入库 100
+  C. INSERT IGNORE                 490.1 us/次    入库 100
+
+【场景 2】恶意连点 / 重复提交，冲突率 99.95%
+  A. 先查再插                      125.6 us/次    入库 1
+  B. 捕获 DuplicateKeyException    506.1 us/次    入库 1
+  C. INSERT IGNORE                 486.9 us/次    入库 1
+
+单点拆解（冲突路径各自的代价）
+  只跑 SELECT 检查                 107.7 us/次
+  硬插让 DB 报错再捕获              500.9 us/次
+  INSERT IGNORE                    491.8 us/次</pre>
+<div class="crit">
+<b>结论：<u>先查再插在两个场景都是最快的，比捕获异常快约 4 倍。</u></b><br><br>
+<b>为什么？关键在「谁付代价」：</b><br>
+· <b>捕获异常 / INSERT IGNORE</b>：每次都<b>真的走完整个插入流程</b>，让数据库去发现冲突，
+再把错误（或者一个被忽略的信号）传回应用层 → <b>约 500 us</b>；<br>
+· <b>前置查询</b>：冲突在<b>应用层</b>就判定完了，数据库连"尝试插入"都没发生 → <b>约 108 us</b>。<br><br>
+<b>直觉错在哪</b>：「捕获异常省掉了一次查询」。<b>其实它省掉的是查询，但多付了一次完整的插入尝试 + 异常构造。</b>
+而<b>网络往返 + 索引写入的成本，远大于应用层一个 if 的成本</b> —— 数量级上压倒性。<br><br>
+<span class="pill p-red">⚠️ 已据此修订第 4.4 节</span><br>
+原本写的是「<b>绝不能先查再插</b>」，<b>已改成</b>：<br>
+<b>唯一索引是唯一的正确性来源（必须存在）；前置查询也值得加（性能）。两个都要，不是二选一。</b>
+</div>
+</div>
+
+<h3>实测 6 · 顺带验一下 MyBatis-Plus 的 <code>updateById</code> 是不是读改写</h3>
+<div class="card">
+<p>第 4.5 节提到「计数类字段不能用 <code>updateById</code>」。<b>实测 4 已经在原理上验证了它等同于读改写</b>：
+因为 <code>updateById(entity)</code> 走的就是「把 entity 里的字段值原样 SET 回去」，
+而那个值正是你 <code>selectById</code> 读出来的旧值。</p>
+<div class="good">
+<b>正确做法</b>：<code>UpdateWrapper</code> 的 <code>setSql("like_count = like_count + 1")</code>，
+或 Mapper 里写 <code>@Update</code> 原生 SQL —— <b>让加法在 InnoDB 的行锁内完成</b>。
+</div>
+</div>
+
+<div class="card">
+<h4>实测记账（按 0.4 的方法：结论 + 数字）</h4>
+<table>
+<tr><th>#</th><th>结论</th><th>数字</th></tr>
+<tr><td>1</td><td>应用层判重在并发下<b>零作用</b>，唯一索引是唯一正确性来源</td><td>同 SQL：<b>有索引 1 行 / 无索引 4 行</b>（20 并发）</td></tr>
+<tr><td>2</td><td>读改写在并发下会<b>大规模丢失更新</b>，原子自增不会</td><td>20 并发 +1：<b>读改写 = 1 / 原子自增 = 20</b></td></tr>
+<tr><td>3</td><td>业务下界必须写进 SQL 条件，靠影响行数判断</td><td>带 <code>&gt;0</code>：第二次 <b>影响 0 行、保持 0</b>；去掉：<b>-1</b></td></tr>
+<tr><td>4</td><td>唯一索引冲突的 errno 是 <b>1062</b>，Java 侧对应 <code>DuplicateKeyException</code></td><td>被拒 19/20 次</td></tr>
+<tr><td>5</td><td><b>「捕获异常比先查更高效」是错的</b>；前置查询在两种冲突率下都快约 4 倍</td><td>112 vs 487 us/次（0.5% 冲突）<br>126 vs 506 us/次（99.95% 冲突）</td></tr>
+<tr><td>6</td><td>MyBatis-Plus <code>updateById</code> 本质是读改写，<b>计数类字段禁用</b></td><td>并发 +1：结果 1 vs 期望 20</td></tr>
+</table>
+<p class="mini"><b>数据清理声明</b>：所有测试行（content_id / id 落在 999001–999010）、对照表
+<code>tmp_like_noidx</code> 与性能压测表 <code>bench_like</code> / <code>bench2</code>
+<b>已全部删除</b>，实测后复核：<code>content_like</code> 0 行、
+<code>content</code> 41 行（与实测前一致）、无残留临时表。</p>
+</div>
+
+<div class="tip">
+<b>怎么用这一节：</b>不要背数字。<b>做变异题 C 之前先自己跑一遍实测 2</b>，
+亲眼看一次"影响行数 = 0"长什么样；然后做<b>第 6 节的找坑</b>，
+你会发现雷 1 和雷 3 全都被这 7 组实验预先证明了。
+<b>「先预测 → 再跑 → 看自己预测对不对」这个循环，比读十遍答案都有效。</b>
+</div>
+
+</div>
+
+<!-- ══════════════ 11 完成度 ══════════════ -->
+<h2 id="s12">11 · 今日完成度声明（明天照抄这段）</h2>
+
+<div class="card">
+<h4>三层记录</h4>
+<table>
+<tr><th>层</th><th>内容</th><th>完成情况</th></tr>
+<tr><td><b>L1-①</b>（Day19）</td><td>WebSocket 握手期鉴权：握手拒绝 / 匿名降级标记 / 发送侧二次校验 / ThreadLocal 不可用</td><td>☐ 讲完　☐ 找全 4 处　☐ 预测 6 题　☐ 记变异题 A/B</td></tr>
+<tr><td><b>L1-②</b>（Day21）</td><td>点赞幂等（唯一索引）+ 计数原子性（防负数）</td><td>☐ 讲完　☐ 找全 3 处　☐ 预测题 4 答对　☐ 记变异题 C</td></tr>
+<tr><td><b>L2</b></td><td>5 个契约的骨架（3.1/3.2/3.6/3.7/3.8）</td><td>☐ 下指令　☐ 6 条红灯过完　☐ 找出 3 处可改进</td></tr>
+<tr><td><b>L3</b></td><td>前端摘 mock 接真后端</td><td>☐ 扫 3 件事</td></tr>
+</table>
+
+<h4>前置动作（第 1 条 ✅ 已完成）</h4>
+<div class="good" style="margin:8px 0">
+<ol>
+<li>✅ <b>已完成</b> —— <code>SHOW INDEX FROM content_like</code> 已验证：
+<code>UNIQUE KEY uk_content_user (content_id, user_id)</code> 存在，<code>Non_unique=0</code>。
+<b>并已跑完 7 组实测（第 10 节）</b>，地基是实的。</li>
+</ol>
+</div>
+<div class="crit" style="margin:8px 0">
+<ol start="2">
+<li><b>待你拍板</b>：<b>重复点赞返回 200 还是 409</b> —— 决定 <code>LikeService</code> 的
+<code>catch</code> 分支怎么写，以及要不要改 api.md。</li>
+<li><b>待你拍板</b>：<b>WS 端点走不走网关</b> —— 见 10 节新增的「决策记录」，
+已给出倾向与依据（网关是 WebFlux 变体，<b>能</b>代理 WS，但成本大于收益，MVP 建议直连）。</li>
+<li><b>顺手要改</b>（L2 开工时）：4 个空壳 Controller 的类级 <code>@RequestMapping</code>
+（<code>/content-like</code>、<code>/danmaku</code>、<code>/content-comment</code>、<code>/notification</code>）
+<b>全部违反 api.md 路径规范</b>，网关只映射 <code>/api/**</code>，这四个路由不到 → 全删，改方法级。</li>
+</ol>
+</div>
+
+<h4>坑位本（写今天真正卡住的，不是抄文档的）</h4>
+<div class="card" id="decl" style="background:#fbfcfe">
+<ol>
+<li value=""><code> </code></li>
+<li value=""><code> </code></li>
+<li value=""><code> </code></li>
+</ol>
+<button class="btn" onclick="copyDecl()" style="margin-top:8px">复制坑位本</button>
+</div>
+
+<h4>一句话话术（Day19 / Day21 各写一句，写不出来 = 没学透）</h4>
+<div class="card" id="decl2" style="background:#fbfcfe">
+<ol>
+<li value=""><code> </code></li>
+<li value=""><code> </code></li>
+</ol>
+<button class="btn" onclick="copyDecl2()" style="margin-top:8px">复制话术</button>
+</div>
+
+<h4>明日进度声明（复制这一段发我）</h4>
+<div class="card" id="decl3" style="background:#fbfcfe">
+<pre style="white-space:pre-wrap;font-family:var(--mono);font-size:12.5px;margin:0">当前进度：Day1～Day21 已完成（Day19 已补）
+
+确认跑通：<code> </code>
+没完全跑通、想回补：<code> </code>
+今天进入：Day22（评论功能）
+今天要学：<code> </code>
+今天验收标准：<code> </code></pre>
+</div>
+</div>
+
+<h2 id="s13">附 · 跨天连接</h2>
+<div class="card">
+<table>
+<tr><th>今天的内容</th><th>接的是哪一天</th><th>关系</th></tr>
+<tr><td>握手期验签、过期异常顺序</td><td>Day6 JWT 工具类 / Day14 补欠账</td><td><b>同一个坑</b>：<code>ExpiredJwtException</code> 必须在 <code>JwtException</code> 之前 catch</td></tr>
+<tr><td>匿名可订阅不可发送（分层放行）</td><td>Day8/10 公开路径「身份可选」</td><td><b>同一个模式</b>：公开 ≠ 无需识别身份，<b>要"有身份就认，没身份也放"</b></td></tr>
+<tr><td>伪造头 / userId 只从可信上下文取</td><td>Day8「净」那一步</td><td>点赞接口的 userId <b>绝不能从参数取</b>，否则等于绕过整个鉴权</td></tr>
+<tr><td>ThreadLocal 不跨 WS 线程</td><td>Day7 ThreadLocal 串号</td><td><b>同一根因两面</b>：那次是"忘了清理有脏值"，这次是"根本没有值"</td></tr>
+<tr><td>唯一索引作为幂等地基</td><td>Day3 联合唯一索引 / Day11 唯一性三层防御</td><td><b>同一套方法论</b>：应用层快速失败 → 唯一索引兜底 → 捕获翻译</td></tr>
+<tr><td>前置查询的性能价值（实测 5）</td><td>Day11 标签重复的三层防御</td><td><b>今天补上了 Day11 没测的那一层</b>：前置查询不是白费的，它省的是异常构造</td></tr>
+<tr><td>空集合要删 key（内存泄漏）</td><td>Day7 ThreadLocal remove</td><td><b>同一种"漏掉清理"的思维</b>，只是载体从 ThreadLocal 换成了 Map</td></tr>
+<tr><td>跨库漂移留债给 Day33</td><td>Day33 对账校验</td><td><b>今天画的边界，就是 Day33 存在的原因</b></td></tr>
+<tr><td>锁 vs 索引的分工</td><td>Day28 Redisson</td><td>Day28 的锁是<b>性能</b>层，<b>今天铺的索引才是正确性层</b>——顺序不能反</td></tr>
+</table>
+<div class="good">
+<b>今天这页最该带走的一句话：</b><br>
+「<b>正确性下沉到数据库（唯一索引 / 条件更新），性能优化留在应用层（锁 / 前置查询），身份可信度由入口层保证（网关 / 握手器）——三层各管一件事，不要指望任何一层单独解决所有问题。</b>」
+</div>
+</div>
+
+<script>
+  document.querySelectorAll('.cl.hot').forEach(function(line){
+    line.addEventListener('click', function(){
+      var note = line.nextElementSibling;
+      if (note && note.classList.contains('cn')) {
+        note.classList.toggle('show'); line.classList.toggle('open');
+      }
+    });
+  });
+  function toggleAll(btn){
+    var block = btn.closest('.cb').querySelector('.g');
+    var notes = block.querySelectorAll('.cn');
+    var allShown = Array.prototype.every.call(notes, function(n){ return n.classList.contains('show'); });
+    notes.forEach(function(n){ n.classList.toggle('show', !allShown); });
+    block.querySelectorAll('.cl.hot').forEach(function(l){ l.classList.toggle('open', !allShown); });
+    btn.textContent = allShown ? '展开本关全部' : '收起本关全部';
+  }
+  function collect(id){
+    var lines = [];
+    document.querySelectorAll('#'+id+' .src').forEach(function(s){ lines.push(s.textContent); });
+    return lines.join('\n');
+  }
+  function copyFrom(id, msg){
+    var text = collect(id);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){ alert(msg); });
+    } else {
+      var ta = document.createElement('textarea'); ta.value = text;
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta); alert(msg);
+    }
+  }
+  function copyDecl(){ copyFrom('decl','坑位本已复制'); }
+  function copyDecl2(){ copyFrom('decl2','话术已复制'); }
+</script>
+</body>
+</html>
