@@ -22,3 +22,6 @@ Thumbs.db
 
 # 本机环境配置（含密码，不进库；模板见 .env.example）
 .env
+
+# 本地构建/联调日志
+*.log
