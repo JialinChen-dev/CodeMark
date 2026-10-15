@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 
 import { formatRelativeTime } from '@/utils/time'
+import { nicknameInitial, nicknameOf } from '@/utils/nickname'
+import { hasReplyTarget as replyTargetShown } from '@/utils/commentReply'
 import type { Comment } from '@/api/types'
 
 /**
@@ -78,12 +80,47 @@ const canRemove = computed(() => {
  * （一个正方块里孤零零一个字，还会和紧跟其后的昵称首字重复），
  * 英文用户名取首字母才符合这个模式的原始意图。
  */
-const fallbackMark = computed(() => {
-  const nickname = props.comment.user.nickname
-  return /^[A-Za-z]/.test(nickname) ? nickname.slice(0, 1).toUpperCase() : '·'
-})
+const authorName = computed(() => nicknameOf(props.comment.user, props.comment.user?.id))
+const authorInitial = computed(() => nicknameInitial(authorName.value))
 
 const replyCount = computed(() => props.comment.replyCount ?? 0)
+
+/**
+ * 是否显示「→ @某人」这一段。
+ *
+ * ⚠️ **判据是 replyUserId，不是 replyUserNickname。**
+ *
+ * 这是 Day27 修的一个真实 bug：原来写的是 `v-if="comment.replyUserNickname"`，
+ * 于是当被回复者的昵称为空时，**箭头整块消失** —— 而这条明明回复了人。
+ * 现象极具迷惑性：回复昵称正常的人时箭头在，回复那几个早期注册、
+ * 没填昵称的账号（test / test2 / test4）时箭头不在，看起来像随机 bug。
+ *
+ * 根因是把「**有没有回复目标**」（业务事实，存了 replyUserId 就一定存在）
+ * 交给了「**昵称能不能显示**」（展示字段，可能为空）来判断。
+ * 前者是事实，后者是事实的一个可能失败的渲染 —— 用后者推断前者，
+ * 就等于让一个可选字段决定一条业务信息的存在与否。
+ *
+ * 判据放在 `utils/commentReply.ts` 而不是内联，是为了让它**可测**：
+ * vitest 是 `environment: 'node'`，挂不了组件；而且内联写一份、
+ * 测试里复制一份，两份逻辑必然漂移（Day22 的两份 toVO 就是这么出的事）。
+ */
+const hasReplyTarget = computed(() =>
+  replyTargetShown(props.comment.replyUserId, props.depth === 0),
+)
+
+/**
+ * 被回复者显示名。
+ *
+ * 这里仍要兜底：replyUserNickname 来自对端，前端不能假设它非空
+ * （降级路径 / 前后端分批部署都可能给出 null）。复用 nicknameOf 是为了
+ * 遵守「一个字段有多处消费就只在一处兜底」——散着写 `?? ''` 漏一处又崩一次。
+ */
+const replyTargetName = computed(() =>
+  nicknameOf(
+    { nickname: props.comment.replyUserNickname },
+    props.comment.replyUserId,
+  ),
+)
 </script>
 
 <template>
@@ -92,23 +129,24 @@ const replyCount = computed(() => props.comment.replyCount ?? 0)
       v-if="comment.user.avatar"
       class="cmt__avatar"
       :src="comment.user.avatar"
-      :alt="`${comment.user.nickname} 的头像`"
+      :alt="`${authorName} 的头像`"
       loading="lazy"
     />
     <span v-else class="cmt__avatar cmt__avatar--fallback" aria-hidden="true">
-      {{ fallbackMark }}
+      {{ authorInitial }}
     </span>
 
     <div class="cmt__body">
       <header class="cmt__head">
-        <span class="cmt__author">{{ comment.user.nickname }}</span>
+        <span class="cmt__author">{{ authorName }}</span>
         <span v-if="isMine" class="cmt__badge cm-mono">我</span>
 
         <!-- 回复某人的标记。这是"最多 2 层"方案里的关键信息：
-             结构上只有两级，但用户仍能看出这条在回复谁 -->
-        <template v-if="!isRoot && comment.replyUserNickname">
+             结构上只有两级，但用户仍能看出这条在回复谁。
+             ⚠️ 判据是 hasReplyTarget（基于 replyUserId），不是昵称是否有值 -->
+        <template v-if="hasReplyTarget">
           <span class="cmt__arrow" aria-hidden="true">→</span>
-          <span class="cmt__reply-to">{{ comment.replyUserNickname }}</span>
+          <span class="cmt__reply-to">{{ replyTargetName }}</span>
         </template>
 
         <time class="cmt__time cm-mono">

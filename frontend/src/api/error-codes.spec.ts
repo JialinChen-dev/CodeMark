@@ -73,3 +73,52 @@ describe('isAuthError', () => {
     expect(isAuthError(ErrorCode.SERVER_ERROR)).toBe(false)
   })
 })
+
+/* ==================================================================
+   Day24 后台接口的错误码（后端已实现，这里补齐前端这一半）
+   ==================================================================
+
+   写这组测试的原因是一个已经真实发生过的断裂：
+   后端 ErrorCode.FORBIDDEN 是 **4003**（业务码），
+   而前端 ErrorCode.FORBIDDEN 是 **403**（HTTP 状态码）。
+   两者名字相同、数字不同，而后端返回的是 body 里的 `code` 字段。
+   结果：管理员点「禁用自己」，后端回 `{code: 4003}`，
+   前端 `messageOf(4003)` 查不到 → 落到兜底「操作失败了，请稍后重试」。
+
+   这个断裂的性质是**静默**：接口返回 200/403 都对，页面也不崩，
+   只是错误提示变得毫无意义。要抓它只能靠这张表和后端表逐项对齐。
+   ================================================================== */
+describe('Day24 后台错误码', () => {
+  it('4003 操作不被允许（禁自己 / 禁其他管理员）', () => {
+    expect(messageOf(ErrorCode.ADMIN_OPERATION_FORBIDDEN)).toBe(
+      '不能对自己或其他管理员执行这个操作。',
+    )
+  })
+
+  it('4001 乐观锁冲突要提示刷新，而不是通用失败', () => {
+    // 409 的语义是"请求没问题，但现在这个状态做不了"——
+    // 文案必须引导用户刷新，否则管理员会以为审核没成功而反复点
+    expect(messageOf(ErrorCode.CONCURRENT_MODIFICATION)).toBe(
+      '这条数据刚被其他人改过，请刷新后重试。',
+    )
+  })
+
+  it('4002 参数校验失败', () => {
+    expect(messageOf(ErrorCode.VALIDATION_ERROR)).toBe('提交的内容有误，请检查后重试。')
+  })
+
+  it('⚠️ 4003 与 403 是两个不同的码：不能把业务码复用成 HTTP 码', () => {
+    // 403 在本项目里只作为「HTTP 状态码」出现在网关层，
+    // body 的 code 永远是业务码。前端两个都留着，但不能互相替代。
+    expect(ErrorCode.ADMIN_OPERATION_FORBIDDEN).toBe(4003)
+    expect(ErrorCode.FORBIDDEN).toBe(403)
+  })
+
+  it('4001/4002/4003 都不触发重新登录', () => {
+    // 判错的后果很实际：用户会被反复弹到登录页，
+    // 而管理员无论登录多少次都还是进不去
+    expect(isAuthError(ErrorCode.CONCURRENT_MODIFICATION)).toBe(false)
+    expect(isAuthError(ErrorCode.VALIDATION_ERROR)).toBe(false)
+    expect(isAuthError(ErrorCode.ADMIN_OPERATION_FORBIDDEN)).toBe(false)
+  })
+})

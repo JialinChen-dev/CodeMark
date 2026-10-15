@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
@@ -8,6 +8,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useComments } from '@/composables/useComments'
 import { useInteractionFeedback } from '@/composables/useInteractionFeedback'
 import type { Comment, ID } from '@/api/types'
+import { nicknameOf } from '@/utils/nickname'
 
 /**
  * 评论区
@@ -57,6 +58,12 @@ const {
 
 /** 正在回复的目标。null 表示发表根评论 */
 const replyingTo = ref<Comment | null>(null)
+
+/** 被回复者昵称。走 nicknameOf 而不是直接读 user.nickname ——
+ *  null 昵称会让「回复XXX」的占位符显示成空白，而回复对象认不出来是功能问题 */
+const replyTargetName = computed(() =>
+  nicknameOf(replyingTo.value?.user, replyingTo.value?.user?.id),
+)
 const draft = ref('')
 /** 回复框的草稿，与根评论草稿分开，避免互相覆盖 */
 const replyDraft = ref('')
@@ -249,7 +256,7 @@ defineExpose({
     <div v-if="replyingTo" class="cs__reply">
       <p class="cs__reply-target cm-meta">
         正在回复
-        <span class="cs__reply-name">{{ replyingTo.user.nickname }}</span>
+        <span class="cs__reply-name">{{ replyTargetName }}</span>
         <button type="button" class="cs__reply-cancel" @click="replyingTo = null">
           取消
         </button>
@@ -260,7 +267,7 @@ defineExpose({
         :rows="2"
         :maxlength="MAX_LENGTH"
         show-word-limit
-        :placeholder="`回复 ${replyingTo.user.nickname}`"
+        :placeholder="`回复 ${replyTargetName}`"
         @keydown.ctrl.enter="submitReply"
         @keydown.meta.enter="submitReply"
       />
@@ -271,7 +278,7 @@ defineExpose({
         <ElButton
           type="primary"
           size="small"
-          :loading="comments.submitting.value"
+          :loading="submitting"
           :disabled="!replyDraft.trim()"
           @click="submitReply"
         >

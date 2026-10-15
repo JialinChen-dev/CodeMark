@@ -73,4 +73,24 @@ public class ContentController {
     public Result<ContentDetailVO> detail(@PathVariable("contentId") Long contentId) {
         return Result.success(contentService.getDetail(contentId, UserContextHolder.get()));
     }
+
+    /**
+     * 2.10 搜索内容（公开接口，身份可选）。
+     *
+     * <h3>⚠️ 为什么 keyword 用 {@code required = false} 而不是默认的必填</h3>
+     * <p>必填（不写 {@code required}）会让「参数完全没传」抛
+     * {@code MissingServletRequestParameterException} → 400，这条对。
+     * 但「传了、值是空白」能通过必填校验，契约要求那<b>也</b>是 400。
+     * 两种缺参形态要凑成同一个结果，就得自己收下再判 ——
+     * 所以这里 {@code required = false} + 交给 Service 的卫语句。</p>
+     *
+     * <p>page/size 沿用列表接口那套 String 接参归一化：
+     * 非法值当未传，绝不 400（契约 0.3 只要求 keyword 必填）。</p>
+     */
+    @GetMapping("/api/content/contents/search")
+    public Result<PageVO<ContentBriefVO>> search(@RequestParam(name = "keyword", required = false) String keyword,
+                                                 @RequestParam(name = "page", required = false) String page,
+                                                 @RequestParam(name = "size", required = false) String size) {
+        return Result.success(contentService.searchBriefs(PageParams.of(page, size), keyword));
+    }
 }

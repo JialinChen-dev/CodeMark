@@ -15,9 +15,11 @@ import { likeContent, unlikeContent } from '@/api/interaction'
 import { BusinessError } from '@/api/http'
 import { ErrorCode } from '@/api/error-codes'
 import { useAuthStore } from '@/stores/auth'
+import { useBufferOverlay } from '@/composables/useBufferOverlay'
 import { useDanmakuPlayback } from '@/composables/useDanmakuPlayback'
 import { useInteractionFeedback } from '@/composables/useInteractionFeedback'
 import { formatCount, formatDuration, formatRelativeTime } from '@/utils/time'
+import { nicknameOf } from '@/utils/nickname'
 import {
   MODE_LABEL,
   SEND_COLORS,
@@ -49,6 +51,9 @@ const { refreshBadge } = useInteractionFeedback()
 const contentId = computed(() => String(route.params.contentId))
 
 const detail = ref<ContentDetail | null>(null)
+
+/** 作者昵称，null 时兜底（见 utils/nickname.ts） */
+const authorName = computed(() => nicknameOf(detail.value?.author, detail.value?.author?.id))
 const loading = ref(true)
 const notFound = ref(false)
 const failure = ref<{ title: string; detail: string } | null>(null)
@@ -190,10 +195,24 @@ const videoPaused = ref(true)
 const droppedCount = ref(0)
 /** 播放器是否已就绪（拿到 metadata）。未就绪时发送栏不可用 */
 const playerReady = ref(false)
-/** 播放器是否在缓冲。用于叠一层 loading 提示（Day18 避坑要求） */
-const buffering = ref(false)
-/** 播放失败。视频源失效、格式不支持、解码失败都会走到这里 */
+/** 播放失败。视频源失效、格式不支持、解码失败都会走到这里。
+ *  声明在 useBufferOverlay 之前 —— 它的 onTimeout 回调要用到，
+ *  虽然回调是延迟执行（运行时没问题），但读代码时能直接看到依赖方向。 */
 const playerError = ref(false)
+/** 播放器是否在缓冲。用于叠一层 loading 提示（Day18 避坑要求）。
+ *  状态机本体在 useBufferOverlay 里 —— 2026-10-05 的卡死 bug 就出在
+ *  "复位条件寄生在 play 上"，而 play 在暂停态拖动时永不触发。
+ */
+const { buffering, timedOut: bufferTimedOut, enter: enterBuffering, exit: exitBuffering, reset: resetBuffering } =
+  useBufferOverlay({
+    // 兜底超时后除了撤遮罩，还要把「播放失败」置起来 —— 否则遮罩撤了、
+    // 画面冻着、什么都不显示，用户面对的是一个"卡住但没提示"的播放器，
+    // 比原来那个卡死还难判断发生了什么。
+    onTimeout: () => {
+      playerError.value = true
+    },
+  })
+
 /** 播放器读到的真实时长。优先于详情接口的 duration —— 那是客户端上报的，不可信 */
 const realDuration = ref(0)
 
@@ -312,9 +331,36 @@ const danmakuPlaceholder = '发一条弹幕，回车发送'
 function onPlayerLoaded(duration: number): void {
   playerReady.value = true
   playerError.value = false
+  exitBuffering()
   // 元数据里没有时长（某些流媒体源）时保留 0，
   // 由 shownDuration 回退到详情接口的值
   if (duration > 0) realDuration.value = duration
+}
+
+/**
+ * 播放失败：视频源失效、格式不支持、解码失败都会走到这里。
+ *
+ * 走统一入口清掉缓冲遮罩 —— 否则「先缓冲 → 缓冲失败 → 错误」这条路径上
+ * 会同时挂着两层提示（缓冲中 + 播放不了），而缓冲层 z-index 更低，
+ * 用户看到的是"永远在缓冲"，完全不知道真实原因是源坏了。
+ */
+function onPlayerError(): void {
+  exitBuffering()
+  playerError.value = true
+}
+
+/**
+ * 播放器换了源。清掉所有与旧源绑定的状态。
+ *
+ * 与 watch([contentId, isVideo]) 里的清理是幂等重复的两道闸：
+ * 那一处在**数据层**变化时跑（切内容），这一处在**播放器层**变化时跑
+ * （src 变了但 contentId 可能没变，例如同一集换了清晰度源）。
+ * 漏掉任一条都会出现"新源能播但顶着旧源的失败遮罩"。
+ */
+function onPlayerSourceChange(): void {
+  resetBuffering()
+  playerError.value = false
+  playerReady.value = false
 }
 
 function onVideoTimeUpdate(time: number): void {
@@ -327,7 +373,8 @@ function onVideoTimeUpdate(time: number): void {
 
 function onVideoPlay(): void {
   videoPaused.value = false
-  buffering.value = false
+  // playerError 只在换源时清：一次瞬时缓冲失败不该永久挂上"播放不了"
+  exitBuffering()
   danmakuLayerRef.value?.setPaused?.(false)
 }
 
@@ -344,6 +391,9 @@ function onVideoSeeking(): void {
 
 /** 拖动结束：按新位置重新定位，只补补紧邻的一小段 */
 function onVideoSeeked(time: number): void {
+  // 拖动结束 = 遮罩必须撤。这条是 2026-10-05 那个死锁的关键补丁：
+  // 拖动全程视频是暂停的，play 永不触发，只有 seeked 一定会到。
+  exitBuffering()
   danmakuLayerRef.value?.clearAll()
   droppedCount.value = 0
   currentTime.value = time
@@ -395,11 +445,17 @@ watch(
   ([id, video]) => {
     if (video) {
       void danmaku.load(id)
+      // 换源（同为视频、但 id 变了）时也要清。
+      // VideoPlayer 的 watch 会调 player.src() 重新加载，旧源的失败状态
+      // 不该带过去 —— 否则新视频明明能播，却顶着一个"播放不了"的遮罩。
+      resetBuffering()
+      playerError.value = false
+      playerReady.value = false
     } else {
       // 切走时重置播放器状态，否则从图文切回视频会看到一个
       // "缓冲中"的遮罩挂在已经能播的画面上
       playerReady.value = false
-      buffering.value = false
+      resetBuffering()
       playerError.value = false
       realDuration.value = 0
     }
@@ -439,6 +495,8 @@ watch(
 onBeforeUnmount(() => {
   stageObserver?.disconnect()
   stageObserver = null
+  // 缓冲状态机的定时器由 useBufferOverlay 自己的 onBeforeUnmount 清 ——
+  // 它是 composable，清理必须跟着它的生命周期走，不能散落在调用方。
 })
 </script>
 
@@ -484,7 +542,7 @@ onBeforeUnmount(() => {
           <h1 class="detail__title">{{ detail.title }}</h1>
 
           <div class="detail__meta">
-            <span class="detail__author">{{ detail.author.nickname }}</span>
+            <span class="detail__author">{{ authorName }}</span>
             <span class="detail__dot" aria-hidden="true">·</span>
             <time class="cm-mono">{{ formatRelativeTime(detail.createdAt) }}</time>
             <span class="detail__dot" aria-hidden="true">·</span>
@@ -520,12 +578,21 @@ onBeforeUnmount(() => {
                 @play="onVideoPlay"
                 @pause="onVideoPause"
                 @loadedmetadata="onPlayerLoaded"
-                @waiting="buffering = true"
-                @error="playerError = true"
+                @waiting="enterBuffering"
+                @canplay="exitBuffering"
+                @playing="exitBuffering"
+                @sourcechange="onPlayerSourceChange"
+                @error="onPlayerError"
               />
 
               <!-- 缓冲提示。用 waiting 事件驱动而不是定时器：
-                   播放器内部的 readyState 判定比自己算准得多 -->
+                   播放器内部的 readyState 判定比自己算准得多。
+
+                   ⚠️ 但 waiting 单独用不够（2026-10-05 实测的卡死）：
+                   它只在「开始缓冲」时可靠，「缓冲结束」没有对应事件，
+                   而拖动进度条时视频是暂停的、play 永不触发。所以复位
+                   交给 canplay / playing / seeked，再加一层超时兜底 ——
+                   保证遮罩不会盖住控制条（唯一能回拉的控件）太久。 -->
               <div v-if="buffering && !playerError" class="stage__buffering">
                 <span class="stage__spinner" aria-hidden="true" />
                 <span class="cm-mono">缓冲中</span>
@@ -534,8 +601,11 @@ onBeforeUnmount(() => {
               <!-- 播放失败：给出可行动的建议，而不是空白黑屏 -->
               <div v-if="playerError" class="stage__failed">
                 <p class="stage__failed-title">这个视频播放不了</p>
-                <p class="stage__failed-detail">
+                <p v-if="!bufferTimedOut" class="stage__failed-detail">
                   可能是文件已被清理，或浏览器不支持它的编码格式。
+                </p>
+                <p v-else class="stage__failed-detail">
+                  缓冲了很久都没能恢复。可以拖动进度条重试，或刷新页面。
                 </p>
               </div>
 
@@ -1023,13 +1093,39 @@ onBeforeUnmount(() => {
 /* ---------- 缓冲 / 失败态 ---------- */
 
 /*
- * 两层都绝对定位在画面正中，且都在弹幕层之下（z-index 4 < 5）。
- * 顺序不能反：缓冲提示压在弹幕上会让人以为"弹幕卡住了"。
+ * ⚠️ 这里的 `inset` 曾经写成 `0`，结果把**控制条也罩住了** ——
+ * 而控制条是用户缓冲时唯一的退出方式（用户想回拉就得点它）。
+ *
+ * 死锁链路（2026-10-05 实测，必现于「快速拖动进度条」）：
+ *   1. 快速拖动 → 浏览器 abort 旧 Range、发新 Range → 触发 waiting
+ *   2. @waiting 落下遮罩，z-index 4 > 控制条 2，且没写 pointer-events
+ *   3. buffering 只在 play / 切走内容时被清，而**拖动时视频是暂停的**，
+ *      play 永不触发 → 遮罩永不消失
+ *   4. 用户点不到进度条 → 只能刷新页面
+ *
+ * 为什么"快速拖必现、慢慢看正常"：preload 是 'metadata'，整个视频从没被
+ * 缓冲过，所以快速拖动的每个落点都是未命中区间，waiting 必触发。
+ * 而慢慢看时缓冲早已就绪，waiting 根本不触发。
+ * **触发条件恰好等于"用户最想用播放器的场景"。**
+ *
+ * 两道保险，缺一不可：
+ *   ① bottom 留出控制条高度 —— 视觉上控制条不被压暗
+ *   ② pointer-events: none —— 即使高度估错，鼠标依然能穿透到控制条
+ * ②比①更重要：①依赖对 video.js 内部尺寸的估计，②不依赖任何估计。
+ * 宁可样式 imperfect，也不能让提示挡住逃生通道。
  */
+.stage__viewport {
+  --cm-vjs-bar-h: 30px; /* video.js 控制条默认 3em，实测 30px；换皮肤需同步 */
+}
+
 .stage__buffering,
 .stage__failed {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  /* 只盖画面，不盖控制条 */
+  bottom: var(--cm-vjs-bar-h);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1038,6 +1134,12 @@ onBeforeUnmount(() => {
   background: rgba(0, 0, 0, 0.45);
   color: rgba(255, 255, 255, 0.85);
   font-size: var(--cm-text-meta);
+  /*
+   * 纯提示层，绝不拦点击。
+   * 这一条是整个死锁的最终防线：即使用了户看不见控制条（高度估错、
+   * 皮肤换版、控制条自动隐藏），鼠标依然能穿透到下面的真实控件。
+   */
+  pointer-events: none;
 }
 
 .stage__buffering {

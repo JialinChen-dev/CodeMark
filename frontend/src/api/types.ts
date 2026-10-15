@@ -310,6 +310,19 @@ export interface Comment {
   /** 该根评论下的回复总数 */
   replyCount: number
   createdAt: ISODateTime
+  /**
+   * 该根评论下的回复，**后端已内联**（一次 IN 查询捞完本页所有回复）。
+   *
+   * ⚠️ 契约 3.3 的出参表里**没有**这一列，但后端 `CommentVO` 实际填了。
+   * 留着它有两个理由：
+   *   1. 前端直接用它填 replies 字典，用户点「展开」**不必再发一次请求** ——
+   *      而那次请求一旦失败（网络抖动 / 网关超时），界面就是
+   *      「按钮显示『收起回复』但下面空白」，且永远不再重试。
+   *   2. 后端已经为它付了查询成本，不用等于白付。
+   *
+   * 只有根评论有；回复行自身是空数组（最多两层，不再嵌套）。
+   */
+  replies?: Comment[]
 }
 
 export interface CommentListQuery extends PageQuery {

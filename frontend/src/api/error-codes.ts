@@ -62,6 +62,20 @@ export const ErrorCode = {
   /** 网关 9xxx */
   GATEWAY_RATE_LIMITED: 9001,
   SERVICE_UNAVAILABLE: 9002,
+
+  /**
+   * 后台管理 4xxx（Day24）
+   *
+   * ⚠️ 命名刻意**不叫** FORBIDDEN：403 那个名字已经被 HTTP 语义占了
+   * （`FORBIDDEN: 403` 指的是「网关返回的 HTTP 状态码 403」）。
+   * 而这里三个是响应体里的**业务码**。同名会让人在两种东西之间搞混，
+   * 而搞混的后果是「前端查表用 403，后端回 4003」→ 提示落到通用兜底，
+   * 界面不报错、只是提示变得毫无意义 —— 静默失败最难查。
+   */
+  CONCURRENT_MODIFICATION: 4001,
+  VALIDATION_ERROR: 4002,
+  /** 操作不被业务规则允许：禁自己 / 禁其他管理员（只在禁用时生效） */
+  ADMIN_OPERATION_FORBIDDEN: 4003,
 } as const
 
 /**
@@ -112,6 +126,10 @@ const MESSAGES: Record<number, string> = {
 
   [ErrorCode.GATEWAY_RATE_LIMITED]: '当前访问人数较多，请稍后再试。',
   [ErrorCode.SERVICE_UNAVAILABLE]: '服务暂时不可用，请稍后重试。',
+
+  [ErrorCode.CONCURRENT_MODIFICATION]: '这条数据刚被其他人改过，请刷新后重试。',
+  [ErrorCode.VALIDATION_ERROR]: '提交的内容有误，请检查后重试。',
+  [ErrorCode.ADMIN_OPERATION_FORBIDDEN]: '不能对自己或其他管理员执行这个操作。',
 }
 
 /** 把业务码翻译成用户可读文案；未登记的码回退到后端 msg，再回退到通用文案 */

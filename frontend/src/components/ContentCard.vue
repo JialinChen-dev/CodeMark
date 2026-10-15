@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Icon from '@/components/Icon.vue'
 import { formatCount, formatRelativeTime } from '@/utils/time'
+import { nicknameOf } from '@/utils/nickname'
 import type { ContentBrief } from '@/api/types'
 
 /**
@@ -71,6 +72,9 @@ const fauxLines = computed(() => {
 const showImageCover = computed(
   () => isVideo && !!props.content.coverUrl && !coverBroken.value,
 )
+
+/** 作者昵称，null 时兜底（见 utils/nickname.ts 的事故复盘） */
+const authorName = computed(() => nicknameOf(props.content.author, props.content.author?.id))
 </script>
 
 <template>
@@ -119,7 +123,7 @@ const showImageCover = computed(
           class="card__author"
           :to="{ name: 'user-profile', params: { userId: content.author.id } }"
         >
-          {{ content.author.nickname }}
+          {{ authorName }}
         </RouterLink>
         <time class="card__time cm-mono">{{ formatRelativeTime(content.createdAt) }}</time>
 

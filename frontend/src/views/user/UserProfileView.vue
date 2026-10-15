@@ -10,6 +10,7 @@ import { getMyContents } from '@/api/user'
 import { BusinessError } from '@/api/http'
 import { ErrorCode } from '@/api/error-codes'
 import { useAuthStore } from '@/stores/auth'
+import { nicknameInitial, nicknameOf } from '@/utils/nickname'
 import { formatCount } from '@/utils/time'
 import type { ContentBrief, ContentStatus, PublicUser } from '@/api/types'
 
@@ -39,6 +40,10 @@ const isSelf = computed(() => auth.isLoggedIn && auth.userId === userId.value)
 
 const profile = ref<PublicUser | null>(null)
 const profileLoading = ref(true)
+
+/** 展示用昵称。profile.nickname 可能为 null（库里确有没填昵称的账号），
+ *  而模板里原先的 profile.nickname.slice(0,1) 会直接抛错把整页打崩。 */
+const displayName = computed(() => nicknameOf(profile.value, userId.value))
 const notFound = ref(false)
 const profileFailure = ref('')
 
@@ -176,14 +181,14 @@ onMounted(() => {
               v-if="profile.avatar"
               class="profile__avatar-img"
               :src="profile.avatar"
-              :alt="`${profile.nickname} 的头像`"
+              :alt="`${displayName} 的头像`"
             />
-            <template v-else>{{ profile.nickname.slice(0, 1) }}</template>
+            <template v-else>{{ nicknameInitial(displayName) }}</template>
           </span>
 
           <div class="profile__info">
             <h1 class="profile__name">
-              {{ profile.nickname }}
+              {{ displayName }}
               <span v-if="isSelf" class="profile__me">我</span>
             </h1>
 

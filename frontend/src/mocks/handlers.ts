@@ -1,26 +1,12 @@
-import { http, HttpResponse } from 'msw'
+import { http, HttpResponse, type HttpHandler } from 'msw'
 
 import { notImplemented } from './helpers'
-import { likeHandler, unlikeHandler } from './content-handlers'
-import { danmakuListHandler, sendDanmakuHandler } from './danmaku-handlers'
-import {
-  commentListHandler,
-  createCommentHandler,
-  deleteCommentHandler,
-} from './comment-handlers'
 import {
   markAllReadHandler,
   markReadHandler,
   notificationListHandler,
   unreadCountHandler,
 } from './notification-handlers'
-import {
-  adminContentListHandler,
-  adminReviewHandler,
-  adminUserListHandler,
-  adminUserStatusHandler,
-} from './admin-handlers'
-import { searchHandler } from './search-handlers'
 import {
   chunkInitHandler,
   chunkMergeHandler,
@@ -73,7 +59,10 @@ export const chunkMockHandlers = [chunkInitHandler, chunkUploadHandler, chunkMer
  * | 内容列表（2.2） | ✅ 真后端 | **Day14** |
  * | 内容详情（2.3） | ✅ 真后端 | **Day14** |
  * | 搜索（2.10） | ⏳ mock | — |
- * | 互动域（点赞/评论/弹幕/通知） | ⏳ mock | — |
+ * | 点赞（3.1/3.2） | ✅ 真后端 | **Day21** |
+ * | 弹幕（3.6/3.7） | ✅ 真后端 | **Day19** |
+ * | 评论（3.3/3.4/3.5） | ⏳ mock（后端未实现） | — |
+ * | 通知（3.9~3.11） | ⏳ mock（后端未实现） | — |
  * | 管理后台 4 个接口 | ⏳ mock（Day24） | — |
  * | GET /api/user/users/{userId}（1.6） | ✅ 真后端 | **Day15** |
  * | GET /api/user/contents（1.9） | ✅ 真后端 | **Day15** |
@@ -86,6 +75,12 @@ export const chunkMockHandlers = [chunkInitHandler, chunkUploadHandler, chunkMer
  * 摘除时 `publish-handlers.ts` 整个删除，里面的 UPLOAD_LIMITS / validateUpload
  * 搬到 `src/utils/upload-limits.ts`：**它们是前端预校验规则，不是假数据**，
  * 留在 mocks/ 会让生产代码依赖一个随时会被删掉的模块。
+ *
+ * 🔑 **摘之前必须先落数据**（Day19/21 这次踩到的顺序问题）：
+ * 点赞与弹幕摘mock 的同一天，必须先把 `danmaku-handlers.ts` 的 SEEDS 与
+ * `data/likes.ts` 的点赞基线写进 interaction_db，否则真后端返回空列表，
+ * 表现是「弹幕一条都不显示」—— 看起来像功能坏了，其实是**数据没搬**。
+ * 搬运脚本：`.workbuddy/seed_interaction.py`（幂等，见文件内注释）。
  *
  * 后端每实现一个接口，把这里对应的行删掉即可，前端零改动。
  * 未实现清单见 docs/api.md 第 6 节。
@@ -155,36 +150,30 @@ const contentPlaceholders = [
 
 /* ============================================================
    互动域
-   ============================================================ */
-
-const interactionPlaceholders = [
-  // 注意：POST / DELETE /api/interaction/likes/:contentId 已由
-  // content-handlers.ts 提供内存实现（详情页点赞要真的能用），
-  // 只有 GET「查询点赞状态」还是占位 —— 详情接口已内联 liked，
-  // 这个接口只在列表页批量场景才需要。
-  http.get('/api/interaction/likes/:contentId', () =>
-    notImplemented('查询点赞状态'),
-  ),
-
-  // 注意：评论的 GET / POST / DELETE 已由 comment-handlers.ts 提供内存实现
-  // （详情页的评论区要真的能用，含"回复的回复归一到根评论"规则）
-
-  // 注意：弹幕的 GET / POST 已由 danmaku-handlers.ts 提供内存实现
-  // （视频详情页的弹幕要真的能显示和发送）
-
-  // 注意：通知的四个接口已全部由 notification-handlers.ts 提供内存实现
-  // （通知中心要真的能用：未读红点、标记已读、点通知跳内容）
-]
-
-/* ============================================================
-   管理后台
-   ============================================================ */
-
-/* ============================================================
-   管理后台
    ------------------------------------------------------------
-   四个接口全部由 admin-handlers.ts 提供内存实现（含两道鉴权：
-   未登录 401、非管理员 403）。没有剩下的占位。
+   点赞（3.1/3.2）与弹幕（3.6/3.7）已于 Day19/Day21 随后端落地一并摘除。
+   连带删除的文件：danmaku-handlers.ts、content-handlers.ts、data/likes.ts
+   及各自的 spec —— 它们只服务于已摘除的 handler，留着就是死代码。
+
+   剩下的：通知（3.9~3.11）仍由 notification-handlers.ts 提供内存实现。
+   刻意保留 —— Day23 的通知要演示未读红点与类型筛选，用 MSW 假数据
+   切换状态比真后端方便，且真后端的通知要依赖 review/like 动作才产生数据。
+
+   评论（3.3/3.4/3.5）已于 Day25 随后端落地一并摘除。
+   ============================================================ */
+
+const interactionPlaceholders: HttpHandler[] = []
+/* 占位保留：GET /api/interaction/likes/:contentId 已由后端实现并随POST/DELETE
+   一并摘除（3.2 详情接口已内联 liked，此端点只在列表页批量场景用）。*/
+
+/* ============================================================
+   管理后台（Day24 已摘除注册）
+   ------------------------------------------------------------
+   admin-handlers.ts 仍在文件里，保留两个用途：
+     1. 它是 4.1-4.4 契约的「可执行说明书」—— 状态语义、边界、
+        错误码都在里面，改接口时先读它比读文档快；
+     2. 它的 spec 仍然在跑，所以「契约长什么样」这件事始终有测试钉着。
+   但它**不再注册进 handlers** —— 运行时一律走真后端。
    ============================================================ */
 
 /* ============================================================
@@ -202,33 +191,46 @@ export const handlers = [
   // 内容域里「前端在做、后端还没做」的接口：由假数据提供服务。
   // 顺序要求：具体路径在前，占位在后。MSW 按声明顺序匹配，首个命中生效。
   //
-  // ⚠️ searchHandler **必须**排在 contentDetailHandler 之前。
-  // 它是 `/api/content/contents/search`，而详情是 `/api/content/contents/:contentId` ——
-  // MSW 按声明顺序取首个命中，放在后面的话 "search" 会被当成 contentId 吃掉，
-  // 表现为搜索永远返回"内容不存在"。（这个顺序我写反过一次，
-  // 而且是先把警示注释写在正确位置、却把 handler 放在错误位置，e2e 才抓出来。）
+  // ⚠️ searchHandler 已于 Day26 摘除：2.10 搜索后端当天实现，走真后端。
+  //
+  // 摘除前必须先有后端实现 + 13 个集成测试全绿 —— 否则真后端 404，
+  // 搜索页变成「搜不出任何东西」，而那与「真库确实没这条内容」
+  // 在界面上长得一模一样（都是空列表），排查时会怀疑前端而不是缺后端。
+  //
+  // 📌 下面这段排序说明已随摘除变成历史记录，留着是因为它记录了一个真实踩坑：
+  // search(`/contents/search`) 与 detail(`/contents/:contentId`) 路径前缀重叠，
+  // **MSW 按声明顺序取首个命中**，search 放在 detail 后面会被当成 contentId 吃掉。
+  // 现在 mock 里没有这两个 handler，但换个 mock（任何 mock）时这条依然成立 ——
+  // Spring 那侧同样有重叠，靠的是「精确路径优先于变量路径」这条不同的规则。
+  //
   // ⚠️ contentListHandler / contentDetailHandler 已于 Day14 摘除：
   // 内容列表（2.2）与内容详情（2.3）走真后端。
   // 摘除前必须先修好网关 —— 公开路径此前不注入身份头，导致作者本人
   // 看不了自己的待审核稿（403）、详情页 liked 恒 false。
-  searchHandler,
-  likeHandler,
-  unlikeHandler,
-  danmakuListHandler,
-  sendDanmakuHandler,
-  commentListHandler,
-  createCommentHandler,
-  deleteCommentHandler,
+  // ⚠️ likeHandler / unlikeHandler / danmakuListHandler / sendDanmakuHandler
+  // 已于 Day19/Day21 摘除：点赞与弹幕走真后端。
+  // ⚠️ commentListHandler / createCommentHandler / deleteCommentHandler
+  // 已于 Day25 摘除：评论（3.3/3.4/3.5）走真后端。
+  //
+  // 摘除前必须先落库（.workbuddy/seed_comments.py，13 条两层数据）——
+  // 真后端返回空列表时界面一条评论都不显示，看起来像功能坏了，
+  // 实际是「摘 mock 的顺序错了」。
+  //
+  // comment-handlers.ts 保留下来还有两个用途，与 admin-handlers 同理：
+  //   1. 它是 3.3-3.5 契约的「可执行说明书」，normalizeParent 那个纯函数
+  //      把「最多两层」的规则写成了可读代码，改接口时先读它比读文档快；
+  //   2. 它的 spec 仍然在跑（comment-handlers.spec.ts + comment-e2e.spec.ts），
+  //      所以「折叠规则长什么样」这件事始终有测试钉着。
   notificationListHandler,
   unreadCountHandler,
   markAllReadHandler,
   markReadHandler,
 
-  // 管理后台
-  adminContentListHandler,
-  adminReviewHandler,
-  adminUserListHandler,
-  adminUserStatusHandler,
+  // ⚠️ 管理后台四个 handler 已于 Day24 摘除：4.1-4.4 后端已实现，走真后端。
+  // 摘除理由与分片上传一致 —— 后端可用却仍被假数据接管，
+  // 本地测出的「后台正常」就不能证明任何事。
+  // 四个 handler 本身（admin-handlers.ts）保留：它同时是契约的
+  // 「可执行说明书」，改接口时先看它怎么写，比看文档快。
 
   /*
    * 分片上传 3 端点（2.9.2，契约见 docs/api.md）

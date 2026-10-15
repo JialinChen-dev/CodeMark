@@ -72,6 +72,32 @@ export function useComments(contentId: () => ID) {
       roots.value = reset
         ? result.records
         : [...roots.value, ...result.records]
+
+      // ⚠️ 后端在根评论列表里**已经内联了** replies（一次 IN 查询捞完本页所有回复），
+      // 前端必须把它用起来，而不是等用户点「展开」再请求一次。
+      //
+      // 为什么这条很重要：那次「再请求一次」一旦失败（网络抖动、网关超时），
+      // expanded 已经置位而 replies 还是空 → 界面就是「按钮显示『收起回复』
+      // 但下面空白」，而且 toggleReplies 见到 expanded 有值就直接 return，
+      // **永远不再重试**，用户只能刷新页面。
+      //
+      // ⚠️ 必须写 `replies !== undefined` 而不是 `replies?.length`：
+      // 空数组是「后端明确告诉我这条根评论 0 条回复」，
+    // 与 undefined（「后端没内联这个字段」）是**不同的信息**，
+    // 前者不该再发请求，后者才需要兜底去查。
+      if (reset) {
+        const collected: Record<string, Comment[]> = {}
+        for (const root of result.records) {
+          if (root.replies !== undefined) {
+            collected[root.id] = root.replies
+          }
+        }
+        // 只覆盖被内联的那几个 key —— 分页追加（reset=false）时保留已加载的回复
+        for (const [id, list] of Object.entries(collected)) {
+          replies.value = { ...replies.value, [id]: list }
+        }
+      }
+
       total.value = result.total
       pages.value = result.pages
       loadFailed.value = false
@@ -90,11 +116,35 @@ export function useComments(contentId: () => ID) {
     void load(false)
   }
 
-  /** 加载某个根评论下的回复 */
+  /**
+   * 加载某个根评论下的回复。
+   *
+   * ⚠️ 这里的合并不是「多余的保险」，而是修一个具体的丢数据 bug：
+   * 请求在途时用户可能已经提交了新回复（{@link submit} 会往
+   * {@code replies[rootId]} 里本地插入一条）。响应回来后如果直接
+   * `replies[rootId] = result.records`，那条刚发的回复就被冲掉了 ——
+   * 表现是「提示已发布，但回复不显示，刷新才出来」。
+   *
+   * <p>也不能改成「不覆盖，只在首次加载时赋值」：那样展开时
+   * 之前删掉的回复会残留。所以正确做法是<b>以服务端为准 + 并上本地新增</b>。
+   * 用 id 去重，顺序按服务端在前（本地新增的一定是最新的，理应排最后）。
+   *
+   * <h3>关于「在途时删除的回复会被快照复活」</h3>
+   * <p>理论上存在：响应是请求发出那一刻的快照，若它到达时用户已删了一条，
+   * 那条会重新出现。</p>
+   * <p><b>但当前实现下这条路走不通</b>：{@link toggleReplies} 有「已加载就不重复请求」
+   * 的保护，所以发请求的前提正是 {@code replies[rootId]} 为空 ——
+   * 那一刻没有任何本地条目可删。</p>
+   * <p>写在这里是因为：如果将来去掉那层保护（比如加了「刷新回复」按钮），
+   * 这条限制就会显现。不写下来的话，下一个人看到「删了又出现」
+   * 会当成新 bug 查很久。</p>
+   */
   async function loadReplies(rootId: ID): Promise<void> {
     if (repliesLoading.value.has(rootId)) return
 
     repliesLoading.value = new Set([...repliesLoading.value, rootId])
+    // 记下请求发出时本地已有哪些回复，返回时才知道哪些是「期间新增的」
+    const knownBefore = new Set((replies.value[rootId] ?? []).map((c) => c.id))
     try {
       const result = await listComments({
         contentId: contentId(),
@@ -102,7 +152,18 @@ export function useComments(contentId: () => ID) {
         page: 1,
         size: 50,
       })
-      replies.value = { ...replies.value, [rootId]: result.records }
+      const addedWhileLoading = (replies.value[rootId] ?? []).filter(
+        (c) => !knownBefore.has(c.id),
+      )
+      const serverIds = new Set(result.records.map((c) => c.id))
+      replies.value = {
+        ...replies.value,
+        [rootId]: [
+          ...result.records,
+          // 服务端已经返回的（极小概率：请求发出后才落库）不重复插
+          ...addedWhileLoading.filter((c) => !serverIds.has(c.id)),
+        ],
+      }
       expanded.value = new Set([...expanded.value, rootId])
     } catch {
       // 回复加载失败不该影响根评论列表；展开状态不置位，用户可再点一次重试
