@@ -358,19 +358,24 @@ export function setUserEnabled(
     return { ok: false, code: ErrorCode.USER_NOT_FOUND, message: '用户不存在' }
   }
 
-  // 只有"禁用"才需要检查锁死风险
+  // 只有"禁用"才需要检查锁死风险。
+  // ⚠️ 这里是 ADMIN_OPERATION_FORBIDDEN(4003) 而不是 FORBIDDEN(403)：
+  // 真实后端 ErrorCode.FORBIDDEN 的值是 4003（Day24 定的业务码），
+  // 403 那个名字在本项目里指的是「网关返回的 HTTP 状态码 403」，
+  // 两者不是同一个东西。mock 曾经写 403，与后端漂移了 ——
+  // 因为 Day24 之后 mock 已摘除，运行时不再触发，但留着会误导下一个人。
   if (status === 1) {
     if (userId === adminId) {
       return {
         ok: false,
-        code: ErrorCode.FORBIDDEN,
+        code: ErrorCode.ADMIN_OPERATION_FORBIDDEN,
         message: '不能禁用自己',
       }
     }
     if (target.role === 'admin') {
       return {
         ok: false,
-        code: ErrorCode.FORBIDDEN,
+        code: ErrorCode.ADMIN_OPERATION_FORBIDDEN,
         message: '不能禁用其他管理员',
       }
     }

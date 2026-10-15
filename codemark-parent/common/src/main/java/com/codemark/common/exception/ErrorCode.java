@@ -61,6 +61,23 @@ public enum ErrorCode {
     REPLY_TARGET_NOT_FOUND(3008, "要回复的评论不存在或已被删除", HttpStatus.NOT_FOUND),
     CANNOT_REPLY_SELF(3009, "不能回复自己的评论", HttpStatus.BAD_REQUEST),
 
+    // ---------- 4xxx 后台管理域（Day24） ----------
+    //
+    // ⚠️ 刻意用 4xxx 而不是「复用通用码 400/403」：
+    // 通用码里 PARAM_INVALID(400) 的文案是「参数不合法」，
+    // 而「两个管理员在同一条内容上同时点审核」不是参数问题，是并发冲突 ——
+    // 用 400 的话前端只能弹「参数不合法，请检查」，管理员会一直重试，
+    // 而正确引导是「刷新后重试」。
+    // 另一侧「不能禁用自己」用 403 也不对：403 的文案是「没有权限」，
+    // 而管理员本人是有权限的，只是这个操作不被允许。
+    //
+    // 换句话说：<b>这四个码的可观察行为都与原通用码不同，
+    // 所以不能合并</b>。业务码与 HTTP 码同名（403/400）是最容易埋的坑，
+    // 前端拿到 4003 时如果按 HTTP 码去查表会查不到文案。
+    CONCURRENT_MODIFICATION(4001, "内容状态已被他人修改，请刷新后重试", HttpStatus.CONFLICT),
+    VALIDATION_ERROR(4002, "参数校验失败", HttpStatus.BAD_REQUEST),
+    FORBIDDEN(4003, "该操作不被允许", HttpStatus.FORBIDDEN),
+
     // ---------- 9xxx 网关 ----------
     GATEWAY_RATE_LIMITED(9001, "网关限流", HttpStatus.TOO_MANY_REQUESTS),
     DOWNSTREAM_UNAVAILABLE(9002, "下游服务不可用", HttpStatus.SERVICE_UNAVAILABLE);

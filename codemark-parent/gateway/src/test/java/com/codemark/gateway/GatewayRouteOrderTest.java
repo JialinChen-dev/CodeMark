@@ -64,4 +64,79 @@ class GatewayRouteOrderTest {
     private static Optional<RouteDefinition> findById(List<RouteDefinition> routes, String id) {
         return routes.stream().filter(r -> id.equals(r.getId())).findFirst();
     }
+
+    // ==================================================================
+    // Day26：/api/admin/** 被整段指向 user-service，导致审核列表 404
+    // ==================================================================
+
+    /**
+     * 🔴 后台三个管理模块不是同一个服务承载的：
+     * 4.1/4.2 内容审核在 <b>content-service</b>，4.3/4.4 用户管理在 <b>user-service</b>。
+     *
+     * <p>Day26 的症状极具误导性：用户列表 200（有数据），审核列表 404「接口不存在」。
+     * 看着像「前端没接」或「后端没实现」，实际只是那条
+     * {@code Path=/api/admin/**} 把两个服务混成了一条 ——
+     * 审核请求被送去 user-service，那边没有这个 Controller，于是 404。</p>
+     *
+     * <p>⚠️ 与本类上面的 1.9 是<b>同一个坑</b>：都是「兜底路由吃掉了更具体的路由」。
+     * 差别只在这次是 Path 前缀不够具体，所以必须拆成两条。</p>
+     */
+    @Test
+    @DisplayName("🔴 /api/admin/contents/** 路由到 content-service（审核列表不在 user-service 上）")
+    void adminContentsRouteTargetsContentService() {
+        List<RouteDefinition> routes = routeDefinitionLocator.getRouteDefinitions()
+                .collectList().block();
+
+        RouteDefinition adminContents = findById(routes, "admin-content").orElseThrow(
+                () -> new AssertionError(
+                        "缺少 id=admin-content 的路由 —— 审核列表会被送进 user-service，"
+                                + "表现为 404「接口不存在」"));
+
+        assertThat(adminContents.getUri().toString())
+                .as("4.1/4.2 内容审核由 content-service 承载（契约 2.x 同域）")
+                .isEqualTo("lb://content-service");
+        assertThat(pathOf(adminContents))
+                .as("Path 必须是 /api/admin/contents/**，写窄了才会被下面的兜底吃掉")
+                .contains("/api/admin/contents");
+    }
+
+    @Test
+    @DisplayName("🔴 /api/admin/users/** 路由到 user-service")
+    void adminUsersRouteTargetsUserService() {
+        List<RouteDefinition> routes = routeDefinitionLocator.getRouteDefinitions()
+                .collectList().block();
+
+        RouteDefinition adminUsers = findById(routes, "admin-user").orElseThrow(
+                () -> new AssertionError("缺少 id=admin-user 的路由"));
+
+        assertThat(adminUsers.getUri().toString()).isEqualTo("lb://user-service");
+        assertThat(pathOf(adminUsers)).contains("/api/admin/users");
+    }
+
+    @Test
+    @DisplayName("🔴 两条具体路由的优先级都必须高于 /api/admin/** 兜底")
+    void specificAdminRoutesWinOverCatchAll() {
+        List<RouteDefinition> routes = routeDefinitionLocator.getRouteDefinitions()
+                .collectList().block();
+
+        RouteDefinition catchAll = findById(routes, "admin-service").orElseThrow(
+                () -> new AssertionError("缺少 id=admin-service 的兜底路由"));
+
+        for (String id : List.of("admin-content", "admin-user")) {
+            RouteDefinition specific = findById(routes, id).orElseThrow();
+            assertThat(specific.getOrder())
+                    .as(id + " 的优先级必须高于 /api/admin/** 兜底，"
+                            + "否则请求会被整段吃掉（症状是 404 而不是 500）")
+                    .isLessThan(catchAll.getOrder());
+        }
+    }
+
+    private static String pathOf(RouteDefinition route) {
+        return route.getPredicates()
+                .stream()
+                .filter(p -> "Path".equals(p.getName()))
+                .map(p -> p.getArgs().values().toString())
+                .findFirst()
+                .orElse("");
+    }
 }

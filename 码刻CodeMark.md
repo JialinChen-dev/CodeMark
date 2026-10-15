@@ -263,13 +263,20 @@
 | 字段名        | 类型         | 备注                | 索引     |
 | ------------- | ------------ | ------------------- | -------- |
 | id            | bigint       | 主键ID              | 主键     |
-| content_id    | bigint       | 内容ID              | 普通索引 |
+| content_id    | bigint       | 内容ID              | 联合索引 |
 | user_id       | bigint       | 评论用户ID          | -        |
 | parent_id     | bigint       | 父评论ID，0为根评论 | -        |
 | reply_user_id | bigint       | 回复目标用户ID      | -        |
 | content       | varchar(512) | 评论内容            | -        |
 | status        | tinyint      | 状态：0正常 1删除   | -        |
 | created_at    | datetime     | 创建时间            | -        |
+
+> **Day22 定稿**：`parent_id` 为 `NOT NULL DEFAULT 0`，`0` = 根评论（哨兵值，不是 NULL）。
+> 联合索引 `(content_id, status, created_at)` 服务契约 3.3 的「按内容查 + 按时间倒序」。
+>
+> **两层回复的折叠规则**：回复 B 时，`parent_id` 存 B 的**根评论 id**（不是 B 的 id），
+> `reply_user_id` 仍存 B 的作者。`reply_user_id` 告诉前端"@谁"，`parent_id` 决定"挂在哪"。
+> 若 `parent_id` 存 B 的 id，回复就会变成第三层，页面结构塌掉。
 
 ### 3.3 弹幕表 `danmaku`
 
@@ -286,15 +293,48 @@
 
 ### 3.4 系统通知表 `notification`
 
-| 字段名      | 类型         | 备注                        | 索引     |
-| ----------- | ------------ | --------------------------- | -------- |
-| id          | bigint       | 主键ID                      | 主键     |
-| receiver_id | bigint       | 接收用户ID                  | 普通索引 |
-| type        | tinyint      | 通知类型：1点赞 2评论 3系统 | -        |
-| content     | varchar(255) | 通知内容                    | -        |
-| related_id  | bigint       | 关联业务ID                  | -        |
-| is_read     | tinyint      | 是否已读：0否 1是           | 普通索引 |
-| created_at  | datetime     | 创建时间                    | -        |
+| 字段名      | 类型         | 备注                                  | 索引     |
+| ----------- | ------------ | ------------------------------------- | -------- |
+| id          | bigint       | 主键ID                                | 主键     |
+| receiver_id | bigint       | 接收用户ID                            | 联合索引 |
+| type        | tinyint      | 通知类型：1点赞 2评论 3系统           | 联合索引 |
+| content     | varchar(255) | 通知内容                              | -        |
+| related_id  | bigint       | 关联业务ID（内容ID/评论ID），0=无关联  | 联合索引 |
+| actor_id    | bigint       | 触发者用户ID，0=系统通知（无触发者）  | 联合索引 |
+| is_read     | tinyint      | 是否已读：0否 1是                     | 联合索引 |
+| created_at  | datetime     | 创建时间                              | 联合索引 |
+
+> **Day23 定稿**：新增 `actor_id` 列，并把 `related_id` 从可空改为 `NOT NULL DEFAULT 0`。
+>
+> **唯一索引** `uk_receiver_type_biz_actor (receiver_id, type, related_id, actor_id)`
+> —— **索引的列集合就是业务上「同一件事」的定义**。
+> 少一列会漏通知：`actor_id` 缺失时「我先点赞占位 → 别人点赞我收不到」（单测抓不到，必须两人互动）。
+> 多一列会刷屏：多带 `created_at` 则每次点赞都是"新的一件事"。
+>
+> **⚠️ 唯一索引的列必须 `NOT NULL`**，因为 **MySQL 不认为两个 NULL 互为重复**
+> （`NULL != NULL` 恒成立）。所以系统通知统一用 `actor_id = 0`、`related_id = 0` 作哨兵值。
+> 这个坑在 `tag.deleted_at`（Day11）与本表（Day23）各踩过一次。
+>
+> **列表索引** `(receiver_id, is_read, created_at)`：契约 3.9 要按 `receiver_id + is_read`
+> 过滤并按 `created_at` 倒序，原来的 `(receiver_id, is_read)` 服务不了排序，通知量上来会回表排序。
+
+### 3.5 内容审核审计表 `content_review_log`（content_db）
+
+| 字段名      | 类型         | 备注                                  | 索引     |
+| ----------- | ------------ | ------------------------------------- | -------- |
+| id          | bigint       | 主键ID（雪花ID，应用生成）            | 主键     |
+| content_id  | bigint       | 内容ID                                | 普通索引 |
+| from_status | tinyint      | 变更前状态：0待审 1已发布 2已下架     | -        |
+| to_status   | tinyint      | 变更后状态：0待审 1已发布 2已下架     | -        |
+| reason      | varchar(512) | 操作原因                              | -        |
+| operator_id | bigint       | 操作人ID，0=系统自动                  | 普通索引 |
+| created_at  | datetime     | 操作时间                              | 普通索引 |
+
+> **Day24 定稿**：审核动作的追溯能力。**审计写入必须与状态变更同一个事务** ——
+> 分两个事务会出现「状态改了但没有审计行」，事后无法解释这次改动。
+>
+> `from_status` 与 `to_status` 都存：只存目标状态就看不出"从哪来的"，
+> 而**非法流转恰恰是排查的重点**。追加写入，不 UPDATE 不 DELETE。
 
 ------
 

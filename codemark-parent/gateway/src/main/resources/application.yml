@@ -45,9 +45,34 @@ spring:
           predicates:
             - Path=/api/interaction/**
         # 管理后台接口（Day24）。命中后由 AuthGlobalFilter 走查库二次校验，
-        # 未通过根本到不了这里。后续审核类接口拆到 content-service 时改这一条即可。
+        # 未通过根本到不了这里。
+        #
+        # ⚠️ `/api/admin/**` **不能**整段路由到一个服务 —— 4.1/4.2（内容审核）在
+        # content-service，4.3/4.4（用户管理）在 user-service，两边都有。
+        # Day26 实测的症状：整段指向 user-service 时，用户列表正常返回 200，
+        # 而审核列表 404「接口不存在」—— 很容易被误判成「前端没接」或「后端没实现」，
+        # 实际上只是这条断言把两个服务混成了一条。
+        # ⚠️ 顺序要求：**更具体的 Path 必须排在前面**。
+        # 这里用**显式 order**而不是「放在文件前面」——
+        # 依赖声明顺序等于依赖一行注释和每个改这个文件的人的注意力；
+        # order 是随路由走的意图声明，有人把这段挪到文件末尾也不会失效。
+        # order 值越小越优先：-3/-2 在兜底之前，0 给兜底。
+        - id: admin-content
+          uri: lb://content-service
+          order: -3
+          predicates:
+            - Path=/api/admin/contents/**
+        - id: admin-user
+          uri: lb://user-service
+          order: -2
+          predicates:
+            - Path=/api/admin/users/**
+        # 兜底仍留给 user-service：将来新增 admin 接口若忘了加路由，
+        # 到这里能拿到 user-service 自己的 404（带服务名），而不是网关的
+        # 「no route matched」，后者看不出请求去了哪个服务。
         - id: admin-service
           uri: lb://user-service
+          order: 0
           predicates:
             - Path=/api/admin/**
 

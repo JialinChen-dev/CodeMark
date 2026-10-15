@@ -1,11 +1,13 @@
 package com.codemark.content.service;
 
+import com.codemark.common.feign.ContentCountRow;
 import com.codemark.common.feign.ContentStatsVO;
 import com.codemark.common.result.PageVO;
 import com.codemark.common.utils.UserContext;
 import com.codemark.content.dto.ContentCreateDTO;
 import com.codemark.content.dto.ContentListQuery;
 import com.codemark.content.dto.MineContentsQuery;
+import com.codemark.content.dto.AdminContentQuery;
 import com.codemark.content.dto.PageParams;
 import com.codemark.content.entity.Content;
 import com.codemark.content.vo.ContentBriefVO;
@@ -45,6 +47,25 @@ public interface ContentService extends IService<Content> {
     PageVO<ContentBriefVO> listBriefs(PageParams params, ContentListQuery query);
 
     /**
+     * 内容搜索（公开接口，契约 api.md 2.10）。
+     *
+     * <h3>⚠️ 为什么 keyword 校验在这里，而不在 Controller 的 {@code @RequestParam}</h3>
+     * <p>契约要求「keyword 为空 → <b>400</b>，不是 200 + 空结果」。
+     * 两者对前端的含义完全不同：400 是「请提示用户输入」，
+     * 空结果是「搜了但没找到，显示空态」。混成一种，界面就分不清这两件事。</p>
+     *
+     * <p>而 {@code @RequestParam} 只能表达「必填」，表达不了「trim 后非空、且 ≤32 字」——
+     * {@code ?keyword=   }（全空白）能通过必填校验。所以校验放这里，
+     * 用参数层的通用码 {@link com.codemark.common.exception.ErrorCode#PARAM_INVALID}（400）
+     * 而不是业务码：api.md 0.3 明确「参数层错误一律 400，不新造业务码」。</p>
+     *
+     * @param params  归一化后的分页参数（非法值当未传回退，与列表同一套）
+     * @param keyword 原始关键词；null / 空白 / 超长都抛 {@code PARAM_INVALID}
+     * @throws com.codemark.common.exception.BusinessException keyword 不合法时
+     */
+    PageVO<ContentBriefVO> searchBriefs(PageParams params, String keyword);
+
+    /**
      * 内容详情（公开接口，身份可选）
      *
      * @param contentId 内容 ID
@@ -58,6 +79,27 @@ public interface ContentService extends IService<Content> {
      * @param userIds 用户ID列表，null 或空返回空列表
      */
     List<ContentStatsVO> statsByUserIds(List<Long> userIds);
+
+    /**
+     * 各用户的<b>全部</b>内容数（契约 4.3，后台用户列表用）。
+     *
+     * <h3>⚠️ 与 {@link #statsByUserIds} 的区别是<b>两个维度</b>，不是同一个数</h3>
+     * <table border="1">
+     *   <caption>同一条内容，两个数字</caption>
+     *   <tr><th></th><th>statsByUserIds</th><th>本方法</th></tr>
+     *   <tr><td>口径</td><td>仅 status=1（已发布）</td><td><b>全部</b>（含待审与已下架）</td></tr>
+     *   <tr><td>无内容的用户</td><td>返回 0 值行</td><td><b>不出现在结果里</b></td></tr>
+     * </table>
+     *
+     * <p>为什么不能复用 {@link #statsByUserIds}：一个发了 50 条、47 条被下架的用户，
+     * 用它算出来是「3 条」。管理员据此判断「这人没产出」，
+     * 而实际上他刷了 50 条 —— 正好与后台要抓的行为相反。</p>
+     *
+     * <p>「无内容不出现在结果里」这个约定写在
+     * {@link ContentCountRow} 的类注释里，两边都要看 ——
+     * 混用两种约定会让调用方错补或漏补，且都不报错。</p>
+     */
+    List<ContentCountRow> countAllByUserIds(List<Long> userIds);
 
     /**
      * 原子自增点赞数，返回自增后的最新值（Day21，ADR-018 决策 B）。
@@ -85,6 +127,19 @@ public interface ContentService extends IService<Content> {
     boolean exists(Long id);
 
     /**
+     * 内容作者 id；内容不存在返回 {@code null}。
+     *
+     * <p>供 interaction-service 算「内容作者也能删/清理评论区」这类权限，
+     * 以及给内容作者发评论通知。<b>null 必须被调用方显式判</b> ——
+     * 「用 null 冒充作者」是这条链路上最容易埋的洞（见
+     * {@code ContentCommentServiceImpl.canDelete}）。</p>
+     *
+     * <p>⚠️ 不要用 {@link #statsByUserIds} 顶替：那条的入参是 userIds，
+     * 返回的 userId 是入参回显，不是这条内容的作者。参数类型相同不等于口径相同。</p>
+     */
+    Long findAuthorId(Long id);
+
+    /**
      * 个人主页内容列表（契约 1.9）。
      *
      * <p>入参是<b>已判定过</b>的 {@link MineContentsQuery}：谁是作者、能看哪些状态，
@@ -92,4 +147,19 @@ public interface ContentService extends IService<Content> {
      * 再来一遍 —— 它拿到的 status 就是那个要进 WHERE 的值。</p>
      */
     PageVO<ContentBriefVO> pageMineContents(PageParams params, MineContentsQuery query);
+
+    /**
+     * 后台审核列表（契约 4.1）。
+     *
+     * <h3>⚠️ 本方法<b>不判权限</b>，它假定调用方已经是管理员</h3>
+     * <p>两道门都在别处：网关按 {@code /api/admin/**} 查库判 admin（fail-close），
+     * {@code UserContextInterceptor} 再判一次 {@code X-Roles-Verified=true} + admin。
+     * 这里再判一遍等于出现三个可能不一致的判定点。</p>
+     *
+     * <p>与 {@link #pageMineContents} 的区别正是「谁来判」：
+     * 那个方法的入参带 authorId，因为「能看谁的内容」必须由判定层定；
+     * 这个方法的筛选条件与用户身份无关（审核队列跨作者），
+     * 所以入参只有一个已归一化的 {@link AdminContentQuery}。</p>
+     */
+    PageVO<ContentBriefVO> pageAdminContents(PageParams params, AdminContentQuery query);
 }

@@ -80,6 +80,22 @@ public class GlobalExceptionHandler {
      * <p>返回**具体哪个字段错了**，而不是笼统一句"参数校验异常"——
      * 前端据此把错误挂在对应输入框下面；笼统文案会让用户不知道该改哪个框。</p>
      */
+    /**
+     * {@code @Valid} 校验失败 → <b>400</b>。
+     *
+     * <p>⚠️ 这里一度被改成 4002（理由是「前端只登记了 4xxx」），<b>已回退</b>：
+     * 契约 0.5 的错误码表把「参数校验失败」明确登记为 {@code 400}，
+     * 并注明触发场景是「{@code @Valid} 不通过、必填缺失、长度越界」——
+     * 与本方法一字对应。改它等于让实现偏离契约。</p>
+     *
+     * <p><b>那前端查不到文案怎么办？</b>答案是去前端补一条 400 的文案，
+     * 而不是改后端的码 —— 后端码是契约的一部分，改它影响所有接口；
+     * 前端文案表是本项目内部的事，缺一条文案影响面小得多。</p>
+     *
+     * <p>这也解释了为什么「审核没填理由」返回 4002 是<b>对的</b>：
+     * 那条校验写在 Service 里、依据的是契约 4.2 的业务规则（trim 后非空），
+     * 而不是 {@code @Valid} 的字段级约束。两条路径、两类语义、不同码。</p>
+     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Result<?>> handleMethodArgumentNotValidException(MethodArgumentNotValidException e) {
         String msg = e.getBindingResult().getFieldErrors().stream()

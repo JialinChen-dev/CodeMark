@@ -72,3 +72,26 @@ CREATE TABLE IF NOT EXISTS video_meta (
     created_at DATETIME,
     updated_at DATETIME
 );
+
+-- 审核审计表（Day24，契约 4.2）。结构与生产 DDL 一致：
+-- interaction-service/src/main/resources/db/notification-admin-mysql.sql
+--
+-- ⚠️ reason 这里是 VARCHAR(512) 而生产也是 512，
+-- 但 Service 的 REASON_MAX_LENGTH = 255（对齐 notification.content 的列宽）。
+-- 两个上限不一致本身是有意的：审计存完整理由（作者申诉时要看到），
+-- 通知发不出去时宁可丢通知也不能丢审核结果。详见 ContentReviewServiceImpl 注释。
+CREATE TABLE IF NOT EXISTS content_review_log (
+    id          BIGINT      NOT NULL,
+    content_id  BIGINT      NOT NULL,
+    from_status TINYINT     NOT NULL,
+    to_status   TINYINT     NOT NULL,
+    reason      VARCHAR(512),
+    operator_id BIGINT      NOT NULL DEFAULT 0,
+    created_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+);
+-- ⚠️ 故意**不建** idx_content_id / idx_operator_id：
+-- H2 测试库里数据量是两条，索引不会带来任何收益，
+-- 而生产建索引的理由（按内容查历史 / 按人查操作）在测试里验不到。
+-- 测试 schema 与生产 DDL 的差异必须是「测试不需要的」，
+-- 不能是「忘了写的」—— 后者会让某个只在生产暴露的性能问题在测试里隐形。

@@ -439,14 +439,17 @@ describe('setUserEnabled：启用 / 禁用用户', () => {
     const result = setUserEnabled(ADMIN, ADMIN, 1)
 
     expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.code).toBe(ErrorCode.FORBIDDEN)
+    // 4003（ADMIN_OPERATION_FORBIDDEN）而不是 403：
+    // 403 在本项目里是「网关的 HTTP 状态码」，与这里的业务码不是同一个东西。
+    // Day24 之前这条断言写的是 403，与真实后端漂移了。
+    if (!result.ok) expect(result.code).toBe(ErrorCode.ADMIN_OPERATION_FORBIDDEN)
   })
 
   it('⚠️ 不能禁用其他管理员（防止管理员互相锁死）', () => {
     const result = setUserEnabled(OTHER_ADMIN_ID, ADMIN, 1)
 
     expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.code).toBe(ErrorCode.FORBIDDEN)
+    if (!result.ok) expect(result.code).toBe(ErrorCode.ADMIN_OPERATION_FORBIDDEN)
     expect(userStatusOf(OTHER_ADMIN_ID)).toBe(0)
   })
 

@@ -334,6 +334,11 @@ class AuthGlobalFilterTest {
     @Test
     @DisplayName("有效 token 放行，并注入网关解析出的 userId")
     void should_forward_with_real_user_id() {
+        // ⚠️ 这条初版不需要 stub —— 那时普通路径完全不查库。
+        // Day24 起普通路径会查一次库验「没被禁用」，所以要显式 stub。
+        // 刻意写出来而不是靠 setUp 统一 stub：被 stub 的前置条件应该看得见。
+        when(roleVerifier.load(USER_A))
+                .thenReturn(Mono.just(snapshot(USER_A, List.of("user"), true)));
         String token = jwtUtils.generateToken(USER_A, List.of("user"));
         MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me", token, null);
 
@@ -347,13 +352,15 @@ class AuthGlobalFilterTest {
     @Test
     @DisplayName("客户端伪造 X-User-Id / X-User-Role 必须被覆写，不能透传给下游")
     void should_overwrite_forged_identity_headers() {
+        when(roleVerifier.load(USER_A))
+                .thenReturn(Mono.just(snapshot(USER_A, List.of("user"), true)));
         String token = jwtUtils.generateToken(USER_A, List.of("user"));
         MockServerHttpRequest.BaseBuilder<?> builder = MockServerHttpRequest.get("/api/user/me")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header(AuthHeaders.X_USER_ID, "9999")
                 .header("X-Uid", "9999")
                 .header("X-User-Role", "admin")
-                .header("X-Roles-Verified", "true");
+                .header(AuthHeaders.X_ROLES_VERIFIED, "true");
         MockServerWebExchange exchange = MockServerWebExchange.from(builder.build());
 
         filter.filter(exchange, capturingChain()).block();
@@ -370,6 +377,10 @@ class AuthGlobalFilterTest {
     @Test
     @DisplayName("两个账号各拿各的 token，不会串号（单账号测试是假通过）")
     void should_not_mix_up_users() {
+        when(roleVerifier.load(USER_A))
+                .thenReturn(Mono.just(snapshot(USER_A, List.of("user"), true)));
+        when(roleVerifier.load(USER_B))
+                .thenReturn(Mono.just(snapshot(USER_B, List.of("user"), true)));
         MockServerWebExchange exchangeA = exchange(HttpMethod.GET, "/api/user/me",
                 jwtUtils.generateToken(USER_A, List.of("user")), null);
         MockServerWebExchange exchangeB = exchange(HttpMethod.GET, "/api/user/me",
@@ -384,15 +395,91 @@ class AuthGlobalFilterTest {
                 .isEqualTo(String.valueOf(USER_B));
     }
 
+    /**
+     * ⚠️ 这条测试的<b>结论在今天被推翻了</b>，原因值得留着。
+     *
+     * <p>初版写的是「普通接口不查库，避免每个请求都打数据库」——
+     * 那时它是对的：非后台路径不需要角色，token 里的声明够用，
+     * 每个请求打一次库纯粹是浪费。</p>
+     *
+     * <p>但 Day24 加了「禁用用户」之后，这个前提塌了：
+     * 契约 4.4 第 8 条要求禁用立刻生效，而「不查库」意味着
+     * <b>管理员点了禁用，被禁用用户的旧 token 还能再活 2 小时</b>
+     * （JWT 有效期到点为止）。管理员界面全绿，人还在用，
+     * 而且没有任何日志 —— 这类「静默的假成功」比崩溃更难发现。</p>
+     *
+     * <p>所以现在普通接口也要查一次库，但<b>只用来验 status</b>：
+     * 角色仍然信任 token 声明（省掉的不只是数据库，还有降权即时生效那个已
+     * 有的 admin 路径逻辑）。也就是说这是一次「窄查」，
+     * 不是把 admin 路径的整套判定搬过来。</p>
+     */
     @Test
-    @DisplayName("普通接口不查库，避免每个请求都打数据库")
-    void should_not_query_db_for_normal_paths() {
+    @DisplayName("普通接口也要查库验 status —— 禁用后旧 token 必须立刻失效")
+    void normalPathStillChecksDisabledStatus() {
+        when(roleVerifier.load(USER_A))
+                .thenReturn(Mono.just(snapshot(USER_A, List.of("user"), false)));
+
         MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me",
                 jwtUtils.generateToken(USER_A, List.of("user")), null);
 
         filter.filter(exchange, capturingChain()).block();
 
-        verify(roleVerifier, never()).load(anyLong());
+        // 被禁用 → 401，且请求绝不能到达下游
+        assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(401);
+        verify(roleVerifier).load(USER_A);
+    }
+
+    /**
+     * 反面对照：<b>没被禁用</b>时必须正常放行，且身份照常注入。
+     *
+     * <p>没有这条，上面那条可能因为「一律拒绝」而通过 ——
+     * 那等于把所有用户都踢下线，比原 bug 更糟。</p>
+     */
+    @Test
+    @DisplayName("普通接口：账号正常 → 放行，身份照常注入（不是一律拒绝）")
+    void normalPathPassesWhenEnabled() {
+        when(roleVerifier.load(USER_A))
+                .thenReturn(Mono.just(snapshot(USER_A, List.of("user"), true)));
+
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me",
+                jwtUtils.generateToken(USER_A, List.of("user")), null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        assertThat(forwarded).as("正常用户必须真的到达下游").hasSize(1);
+        assertThat(forwarded.get(0).getRequest().getHeaders().getFirst(AuthHeaders.X_USER_ID))
+                .isEqualTo(String.valueOf(USER_A));
+    }
+
+    /**
+     * ⚠️ 查库失败时的行为必须<b>明确钉住</b>，不能靠猜。
+     *
+     * <p>后台路径是 fail-close（查不到就 403），因为放行等于越权。
+     * 普通路径不一样：user-service 抖一下就把所有在线用户踢下线，
+     * 代价太大。所以这里选 <b>fail-open：查库失败照常放行</b>，
+     * 只在日志里 warn。</p>
+     *
+     * <p>这个不对称是刻意的，理由是<b>失效方向不同</b>：
+     * 管理员路径 fail-open 的后果是「越权访问」；
+     * 普通路径 fail-open 的后果是「被禁用的人多能用一会儿」——
+     * 前者直接是安全问题，后者是体验问题。
+     * 让安全问题与体验问题用同一套降级策略，才是真正的错。</p>
+     */
+    @Test
+    @DisplayName("普通接口：查库失败 → 放行（fail-open），只记日志不踢人")
+    void normalPathFailsOpenWhenVerifierUnavailable() {
+        when(roleVerifier.load(USER_A))
+                .thenReturn(Mono.error(new RuntimeException("user-service 不可用")));
+
+        MockServerWebExchange exchange = exchange(HttpMethod.GET, "/api/user/me",
+                jwtUtils.generateToken(USER_A, List.of("user")), null);
+
+        filter.filter(exchange, capturingChain()).block();
+
+        assertThat(forwarded)
+                .as("user-service 抖一下不该把全站在线用户踢下线")
+                .hasSize(1);
     }
 
     // ==================== ⑤ 第二层查库：角色即时生效 ====================

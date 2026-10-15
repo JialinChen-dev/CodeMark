@@ -13,6 +13,7 @@ import {
 import { createTag, deleteTag, listTags, updateTag } from '@/api/content'
 import { BusinessError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+import { nicknameInitial, nicknameOf } from '@/utils/nickname'
 import { formatRelativeTime } from '@/utils/time'
 import type {
   AdminUser,
@@ -212,6 +213,23 @@ function canDisable(user: AdminUser): boolean {
   return true
 }
 
+/**
+ * 用户昵称 / 首字母（模板里用）。
+ *
+ * ⚠️ 这里原本直接写 {@code user.nickname.slice(0, 1)} —— 那正是 Day26 评论页
+ * 整页爆红的同一处写法。库里4 个账号 nickname 为 NULL，
+ * 一旦其中某个出现在用户列表且**没有头像**，后台页面会<b>整个崩掉</b>
+ * （而这条分支恰恰只在「无头像」时才走到，测试很容易漏过）。
+ * 统一走 utils/nickname.ts，别再散着写 slice。
+ */
+function userName(user: AdminUser): string {
+  return nicknameOf(user, user.id)
+}
+
+function userInitial(user: AdminUser): string {
+  return nicknameInitial(userName(user))
+}
+
 function disableReason(user: AdminUser): string {
   if (user.id === auth.userId) return '不能禁用自己'
   if (user.role === 'admin') return '不能禁用其他管理员'
@@ -224,7 +242,7 @@ async function toggleUser(user: AdminUser): Promise<void> {
   if (next === 1) {
     try {
       await ElMessageBox.confirm(
-        `禁用后 ${user.nickname} 将无法登录，且现有登录状态会在下一次请求时失效。`,
+        `禁用后 ${userName(user)} 将无法登录，且现有登录状态会在下一次请求时失效。`,
         '禁用这个账号',
         { type: 'warning', confirmButtonText: '禁用', cancelButtonText: '取消' },
       )
@@ -541,7 +559,7 @@ const reviewEmptyTitle = computed(() =>
                 </RouterLink>
                 <span class="table__id cm-mono">{{ item.id }}</span>
               </td>
-              <td class="table__author">{{ item.author.nickname }}</td>
+              <td class="table__author">{{ nicknameOf(item.author, item.author?.id) }}</td>
               <td class="table__type cm-mono">
                 {{ item.type === 2 ? '视频' : '图文' }}
               </td>
@@ -647,11 +665,11 @@ const reviewEmptyTitle = computed(() =>
                     v-if="user.avatar"
                     class="avatar__img"
                     :src="user.avatar"
-                    :alt="`${user.nickname} 的头像`"
+                    :alt="`${userName(user)} 的头像`"
                   />
-                  <template v-else>{{ user.nickname.slice(0, 1) }}</template>
+                  <template v-else>{{ userInitial(user) }}</template>
                 </span>
-                <span class="table__nickname">{{ user.nickname }}</span>
+                <span class="table__nickname">{{ userName(user) }}</span>
                 <span v-if="user.id === auth.userId" class="me">我</span>
               </td>
               <td class="table__username cm-mono">{{ user.username }}</td>
