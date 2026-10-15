@@ -1,5 +1,6 @@
 package com.codemark.content.controller;
 
+import com.codemark.common.feign.ContentCountRow;
 import com.codemark.common.feign.ContentStatsVO;
 import com.codemark.common.result.Result;
 import com.codemark.content.service.ContentService;
@@ -48,6 +49,32 @@ public class InternalContentController {
     }
 
     /**
+     * 各用户的<b>全部</b>内容数（契约 4.3）。
+     *
+     * <h3>🔴 这条是 Spec 轴 review 抓出来的 P0</h3>
+     * <p>{@code ContentFeignClient.countByUserIds} 从 Day24 就声明了，
+     * 而本 Controller 上<b>没有对应端点</b>。缺口之所以全绿：
+     * {@code UserAdminServiceImpl} 整段被 try-catch 包着（降级是有意的），
+     * Feign 404 被吞成「整列 contentCount = null」，
+     * 而我为「content-service 挂了」写的那条 null 测试<b>恰好把它兜住了</b> ——
+     * 一条正确的降级测试，掩盖了「它一直挂」这个事实。</p>
+     *
+     * <p><b>教训</b>：降级路径的测试只能证明「降级时表现正确」，
+     * 证明不了「降级<b>只是偶尔</b>发生」。后者需要一条不走降级的真实 HTTP 测试。</p>
+     *
+     * <p>⚠️ 与 {@code /stats} 的「无内容返回 0 值行」<b>刻意不同</b>：
+     * 本端点不返回 0 值行，调用方 {@code getOrDefault(id, 0)} 补齐。
+     * 两种约定混用会让调用方错补或漏补，且都不报错。</p>
+     */
+    @Operation(summary = "批量统计用户全部内容",
+            description = "口径含待审核与已下架；无内容的用户不出现在结果里，调用方补 0")
+    @GetMapping("/count-by-users")
+    public Result<List<ContentCountRow>> countByUsers(
+            @RequestParam(value = "userIds", required = false) List<Long> userIds) {
+        return Result.success(contentService.countAllByUserIds(userIds));
+    }
+
+    /**
      * 原子自增点赞数，返回自增后的最新值（Day21）。
      *
      * <p>{@code delta} 放在查询参数而不是请求体：这是一次纯粹的计数变更，
@@ -93,5 +120,29 @@ public class InternalContentController {
     @GetMapping("/{id}/exists")
     public Result<Boolean> exists(@PathVariable("id") Long id) {
         return Result.success(contentService.exists(id));
+    }
+
+    /**
+     * 内容作者 id（Day27 新增，供 interaction-service 算权限与发通知）。
+     *
+     * <h3>🔴 为什么不复用 {@code /stats}</h3>
+     * <p>{@code /stats} 的入参是 <b>userIds</b>，返回的 {@code userId} 是<b>入参回显</b>。
+     * 把它当成「按 contentId 查作者」用，会把 contentId 本身当成作者返回 ——
+     * 而 contentId 是 19 位雪花 id，与任何真实 userId 都不相等，
+     * 于是权限判定恒为 false，且<b>不报任何错</b>。
+     * 两处「拿不到作者就判 false / 返回 null」的处理都是对的，
+     * 所以这个错误可以一直藏着，直到有人发现那条权限从没生效过。
+     *
+     * <p><b>判据</b>：<b>语义不同的查询不能因为参数类型相同就互相顶替</b>。
+     * 「查用户的统计」与「查内容的作者」返回的字段都长得像，
+     * 编译器与 IDE 都不会拦，只能靠读 javadoc。
+     *
+     * <p>不存在返回 {@code null} 而不抛 2001，理由同 {@link #exists}：
+     * 「不存在」是答案不是错误，由调用方决定怎么处理。
+     */
+    @Operation(summary = "内容作者ID", description = "不存在返回 null，不抛异常")
+    @GetMapping("/{id}/author")
+    public Result<Long> author(@PathVariable("id") Long id) {
+        return Result.success(contentService.findAuthorId(id));
     }
 }

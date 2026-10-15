@@ -41,9 +41,28 @@ public class Notification implements Serializable {
     @TableField("content")
     private String content;
 
-    @Schema(description = "关联业务ID")
-    @TableField("related_id")
+    @Schema(description = "关联业务ID（内容ID/评论ID），0=无关联")    @TableField("related_id")
     private Long relatedId;
+
+    /**
+     * 触发者用户ID，<b>0 = 系统通知（无触发者）</b>。
+     *
+     * <p>⚠️ 必须 NOT NULL，且 0 是哨兵值 —— 这是 Day23 的地基：</p>
+     * <ul>
+     *   <li><b>为什么需要这一列</b>：去重键是
+     *       {@code (receiver_id, type, related_id, actor_id)}。少了 actor_id，
+     *       症状是「我先点赞占位 → 别人点赞我收不到」，
+     *       而<b>单测抓不到</b>（必须两个人互动才暴露）。</li>
+     *   <li><b>为什么不能可空</b>：MySQL 唯一索引<b>不认为两个 NULL 互为重复</b>
+     *       （{@code NULL != NULL} 恒成立）。系统通知 actor_id 为 NULL 时，
+     *       同一个人收两次系统通知会插进两行，去重形同虚设。
+     *       这个坑在 {@code tag.deleted_at}（Day11）已踩过一次。</li>
+     * </ul>
+     * <p>业务规定"自己操作自己不产生通知"，所以 0 永远不会真的入库。</p>
+     */
+    @Schema(description = "触发者用户ID，0=系统通知（无触发者）")
+    @TableField("actor_id")
+    private Long actorId;
 
     @Schema(description = "是否已读：0否 1是")
     @TableField("is_read")

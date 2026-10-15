@@ -12,6 +12,8 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /**
  * 点赞实现（Day21 L1）。
  *
@@ -69,6 +71,24 @@ public class ContentLikeServiceImpl extends ServiceImpl<ContentLikeMapper, Conte
     @Override
     public boolean isLiked(Long contentId, Long userId) {
         return countLikeRow(contentId, userId) > 0;
+    }
+
+    /**
+     * 批量查已点赞的 contentId 子集（content-service 填详情 liked 用）。
+     *
+     * <p>空入参短路：{@code IN ()} 是 SQL 语法错误而非「没命中」，
+     * 空集合是正常输入（列表页一页可能全是未登录内容），不该惊动数据库。</p>
+     *
+     * <p>不查库的空集合也顺手把 userId 为 null 挡在外面 —— 未登录的 caller
+     * 应该由 content-service 短路，不该走到这里。</p>
+     */
+    @Override
+    public List<Long> listLikedContentIds(Long userId, List<Long> contentIds) {
+        if (userId == null || contentIds == null || contentIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> liked = baseMapper.selectLikedContentIds(userId, contentIds);
+        return liked == null ? List.of() : liked;
     }
 
     /**

@@ -21,10 +21,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -195,6 +198,44 @@ class ContentLikeServiceImplTest {
         void notLiked() {
             when(contentLikeMapper.selectCount(any())).thenReturn(0L);
             assertThat(service.isLiked(CONTENT_ID, USER_ID)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("批量查已点赞的 contentId（content-service 填详情 liked）")
+    class BatchLikedContentIds {
+
+        @Test
+        @DisplayName("命中 → 返回 Mapper 给的子集")
+        void returnsMapperResult() {
+            when(contentLikeMapper.selectLikedContentIds(USER_ID, List.of(300L, 301L)))
+                    .thenReturn(List.of(300L));
+
+            assertThat(service.listLikedContentIds(USER_ID, List.of(300L, 301L))).containsExactly(300L);
+        }
+
+        @Test
+        @DisplayName("空集合 → 不查库，直接空列表（IN () 是语法错误，不是「没命中」）")
+        void shortCircuitsOnEmptyInput() {
+            assertThat(service.listLikedContentIds(USER_ID, List.of())).isEmpty();
+
+            verify(contentLikeMapper, never()).selectLikedContentIds(anyLong(), anyList());
+        }
+
+        @Test
+        @DisplayName("userId 为 null → 也不查库（未登录应该在调用方就短路）")
+        void shortCircuitsOnNullUser() {
+            assertThat(service.listLikedContentIds(null, List.of(300L))).isEmpty();
+
+            verify(contentLikeMapper, never()).selectLikedContentIds(any(), anyList());
+        }
+
+        @Test
+        @DisplayName("Mapper 返回 null → 归一成空列表，调用方不必判空指针")
+        void normalizesNullToEmpty() {
+            when(contentLikeMapper.selectLikedContentIds(USER_ID, List.of(300L))).thenReturn(null);
+
+            assertThat(service.listLikedContentIds(USER_ID, List.of(300L))).isEmpty();
         }
     }
 

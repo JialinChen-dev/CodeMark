@@ -4,8 +4,10 @@ import com.codemark.interaction.entity.ContentLike;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.codemark.interaction.dto.LikeResultVO;
 
+import java.util.List;
+
 /**
- * 点赞服务（契约 3.1 / 3.2，Day21）。
+ * 点赞服务
  *
  * <p>幂等语义（ADR-018 决策 B）：重复点赞与重复取消都返回 <b>成功</b>，
  * 因为 POST / DELETE 的语义是「确保处于这个状态」而不是「切换状态」。
@@ -28,7 +30,17 @@ public interface ContentLikeService extends IService<ContentLike> {
     LikeResultVO unlike(Long contentId, Long userId);
 
     /**
-     * 我的点赞状态（契约 3.2）。
+     * 我的点赞状态
      */
     boolean isLiked(Long contentId, Long userId);
+
+    /**
+     * 批量查「这些内容里哪些已被该用户点赞」（供 content-service 填详情 {@code liked}）。
+     *
+     * <p>空 contentIds 返回空列表，不查库：{@code IN ()} 是 SQL 语法错误而不是
+     * 「没命中」，必须在卫语句拦下（与 content-service 的 mapTagsByContentIds 同一道防御）。</p>
+     *
+     * @return 已点赞的 contentId 子集；未点赞的不出现在结果里
+     */
+    List<Long> listLikedContentIds(Long userId, List<Long> contentIds);
 }
