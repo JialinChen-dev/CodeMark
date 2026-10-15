@@ -56,6 +56,94 @@
         ORDER BY c.id DESC
     </select>
 
+    <!--
+      后台审核列表（api.md 4.1）。三条与公开列表刻意不同的地方：
+
+      1. **不硬编码 status = 1**。公开列表只出已发布是契约要求；
+         审核队列要能翻 0/1/2 任意状态 —— 管理员要回看「昨天下架了哪些」。
+         复用 selectBriefPage 会让待审内容永远看不见，而那正是它最该显示的。
+      2. **不按 user_id 过滤**。审核队列是跨作者的，没有「当前审核员」维度。
+      3. **排序按 id DESC，等价于契约要求的 createdAt DESC**。
+         雪花 ID 时间有序，所以两者结果一致，但 id DESC 走主键索引、免 filesort。
+         ⚠️ 契约里那句「若需要先来先审，请另加 sort=oldest」是**反向**的：
+         本接口的默认语义是「我最近审了什么」（三个状态标签共用一个倒序），
+         而「先来先审」是那个尚不存在的可选参数，不是现在该做的。
+         写反了会让后来人以为默认排序该是 FIFO 而把它改掉。
+    -->
+    <select id="selectAdminPage" resultType="com.codemark.content.vo.ContentBriefRow">
+        SELECT <include refid="briefColumns"/>
+        FROM content c
+        <where>
+            <if test="status != null">
+                c.status = #{status}
+            </if>
+            <!--
+              ⚠️ 这里**不能**写 AND：<where> 会自动剥掉开头的 AND/OR，
+              而「status 为 null 时第一个条件不成立」的情形下
+              手写的 AND 就变成了 SQL 语法错误（WHERE AND title LIKE ...）。
+              <where> 之所以能替掉 AND，前提就是所有条件都写成裸表达式。
+            -->
+            <if test="keyword != null and keyword != ''">
+                c.title LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+        </where>
+        ORDER BY c.id DESC
+    </select>
+
+    <!--
+      公开搜索（api.md 2.10）。与相邻两条查询的三处刻意不同：
+
+      1. **status = 1 写死成常量**，不是参数。搜索只能看已发布 ——
+         让调用方"记得传 1"是把安全边界交给每个调用点，将来新增入口忘了传，
+         待审核内容就被搜出来了，而这漏没有任何测试会红（除非每个入口都重测一遍）。
+      2. **匹配正文**，不只是标题（契约要求「匹配标题与正文」）。
+         正文在 content_text 里，是大字段；这里用 LIKE 而不是全文索引，
+         契约里写了二期换 Elasticsearch 时路径与响应不变。
+      3. **排序按相关性**：标题命中优先，其次 id DESC（≈ 时间倒序）。
+    -->
+    <select id="selectSearchPage" resultType="com.codemark.content.vo.ContentBriefRow">
+        SELECT <include refid="briefColumns"/>
+        FROM content c
+        WHERE c.status = 1
+          AND (LOWER(c.title) LIKE CONCAT('%', LOWER(#{keyword}), '%')
+               OR LOWER(c.content_text) LIKE CONCAT('%', LOWER(#{keyword}), '%'))
+        <!--
+          标题命中的排前面。用表达式而不是两个 ORDER BY 关键字：
+          一次算出「标题是否命中」，再按 id DESC 兜时间序。
+
+          ⚠️ LOWER 必须出现在 **WHERE 里**（匹配），不只是 ORDER BY 里（排序）。
+          漏了 WHERE 那处的症状很隐蔽：H2 默认区分大小写，
+          用户输 redis 搜不到标题写着 Redis 的内容 —— 而在
+          MySQL 默认排序规则（ci）下同一份代码完全正常，
+          于是「本地/测试过了、生产搜不到」。
+        -->
+        ORDER BY (LOWER(c.title) LIKE CONCAT('%', LOWER(#{keyword}), '%')) DESC, c.id DESC
+    </select>
+
+    <!--
+      ⚠️ 这条 select 是**必需的**，不能靠删掉 ORDER BY 绕过。
+
+      分页插件求总数时会自己拼一条 `SELECT COUNT(*) ... <原查询的 WHERE 和 ORDER BY>`。
+      聚合查询里引用了没有 GROUP BY 的 c.title，数据库直接报语法错 ——
+      实测 H2 报「Column "c.title" must be in the GROUP BY list」，
+      MySQL 在 ONLY_FULL_GROUP_BY 下同样会拒绝（生产库通常开着）。
+
+      开关是 Page#setCountId("selectSearchPage_COUNT")，**不是**「方法名加 _COUNT 后缀」
+      —— 后者试过，count 语句根本没被调用，插件照样自动拼。
+
+      ⚠️ 这里的 WHERE 必须与上面主查询**逐字一致**（含三处 LOWER）：
+      少一个 status = 1 会让 total 把待审核内容算进去，
+      少一个 LOWER 会让「匹配到的条数」与「当页显示的条数」对不上。
+      改一边忘了另一边时 total 会静默偏小 —— 界面表现为「还有更多结果吗？没有」。
+    -->
+    <select id="selectSearchPage_COUNT" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM content c
+        WHERE c.status = 1
+          AND (LOWER(c.title) LIKE CONCAT('%', LOWER(#{keyword}), '%')
+               OR LOWER(c.content_text) LIKE CONCAT('%', LOWER(#{keyword}), '%'))
+    </select>
+
     <!-- 契约 1.6 的统计：只聚合 status=1。COALESCE 兜住 SUM 的 NULL（用户有内容但赞全为 0） -->
     <select id="selectStatsByUserIds" resultType="com.codemark.common.feign.ContentStatsVO">
         SELECT c.user_id        AS userId,

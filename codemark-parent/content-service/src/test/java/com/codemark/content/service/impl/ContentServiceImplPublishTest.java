@@ -61,6 +61,12 @@ class ContentServiceImplPublishTest {
     @Mock
     private com.codemark.content.service.AuthorAssembler authorAssembler;
 
+    @Mock
+    private com.codemark.content.service.LikeStatusAssembler likeStatusAssembler;
+
+    @Mock
+    private com.codemark.content.cache.ContentDetailCache detailCache;
+
     @Captor
     private ArgumentCaptor<List<Long>> tagListCaptor;
 
@@ -73,7 +79,8 @@ class ContentServiceImplPublishTest {
 
     @BeforeEach
     void setUp() {
-        service = new ContentServiceImpl(tagMapper, contentTagRelService, videoMetaService, authorAssembler);
+        service = new ContentServiceImpl(tagMapper, contentTagRelService, videoMetaService,
+                authorAssembler, likeStatusAssembler, detailCache);
         ReflectionTestUtils.setField(service, "baseMapper", contentMapper);
     }
 

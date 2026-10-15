@@ -9,6 +9,7 @@ import com.codemark.content.entity.Tag;
 import com.codemark.content.entity.VideoMeta;
 import com.codemark.content.mapper.ContentMapper;
 import com.codemark.content.service.ContentTagRelService;
+import com.codemark.content.service.LikeStatusAssembler;
 import com.codemark.content.service.VideoMetaService;
 import com.codemark.content.service.AuthorAssembler;
 import com.codemark.content.support.MybatisPlusTestSupport;
@@ -63,6 +64,12 @@ class ContentServiceImplDetailTest {
     @Mock
     private AuthorAssembler authorAssembler;
 
+    @Mock
+    private LikeStatusAssembler likeStatusAssembler;
+
+    @Mock
+    private com.codemark.content.cache.ContentDetailCache detailCache;
+
     private ContentServiceImpl service;
 
     @BeforeAll
@@ -72,7 +79,8 @@ class ContentServiceImplDetailTest {
 
     @BeforeEach
     void setUp() {
-        service = new ContentServiceImpl(null, contentTagRelService, videoMetaService, authorAssembler);
+        service = new ContentServiceImpl(null, contentTagRelService, videoMetaService,
+                authorAssembler, likeStatusAssembler, detailCache);
         ReflectionTestUtils.setField(service, "baseMapper", contentMapper);
     }
 
@@ -202,5 +210,31 @@ class ContentServiceImplDetailTest {
         assertThat(vo.getVideo().getDuration()).isEqualTo(180);
         assertThat(vo.getVideo().getResolution()).isEqualTo("1080p");
         assertThat(vo.getVideo().getFileSize()).isEqualTo(1_048_576);
+    }
+
+    @Test
+    @DisplayName("liked 来自 interaction 查询，不再是写死的 false（回归：离开详情再回来要高亮）")
+    void resolvesLikedFromAssembler() {
+        when(contentMapper.selectById(CONTENT_ID)).thenReturn(content(1, 1));
+        stubAssembly();
+        when(likeStatusAssembler.isLiked(8L, CONTENT_ID)).thenReturn(true);
+
+        ContentDetailVO vo = service.getDetail(CONTENT_ID, requester(8L, "user"));
+
+        // 这条断言就是本次改动的全部意义：以前这里恒为 false
+        assertThat(vo.getLiked()).isTrue();
+    }
+
+    @Test
+    @DisplayName("未登录 → liked=false 且 userId 传 null 下去（前端据此跳登录）")
+    void passesNullUserIdForAnonymous() {
+        when(contentMapper.selectById(CONTENT_ID)).thenReturn(content(1, 1));
+        stubAssembly();
+        when(likeStatusAssembler.isLiked(null, CONTENT_ID)).thenReturn(false);
+
+        ContentDetailVO vo = service.getDetail(CONTENT_ID, null);
+
+        assertThat(vo.getLiked()).isFalse();
+        verify(likeStatusAssembler).isLiked(null, CONTENT_ID);
     }
 }

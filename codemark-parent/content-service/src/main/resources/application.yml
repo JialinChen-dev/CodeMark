@@ -21,6 +21,14 @@ spring:
     nacos:
       discovery:
         server-addr: localhost:8848
+  # Redis（Day26 详情缓存）。⚠️ Boot 3 前缀必须是 spring.data.redis.*，写 spring.redis.*
+  # 会静默回落 localhost；真值在 .env 的 REDIS_HOST/PORT（load-env.sh 映射），超时显式给短值（E7）
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      connect-timeout: 500ms
+      timeout: 500ms
   servlet:
     # 三层大小防线的中间层（Nginx client_max_body_size ≥ 这里 ≥ 业务上限 5MB）：
     # 配得比业务上限低，超限请求就进不了 Controller，返回 500 而不是契约规定的 2007。
@@ -48,6 +56,12 @@ feign:
       user-service:
         connect-timeout: 1000
         read-timeout: 2000
+      # 点赞态（旁路字段）。超时必须短：interaction-service 抖动时
+      # LikeStatusAssembler 会降级成 liked=false，而降级只有在「快速失败」时才有意义 ——
+      # 默认 60s 的话，用户会先看着转圈等到超时，才看到那颗按钮没亮。
+      interaction-service:
+        connect-timeout: 500
+        read-timeout: 1000
 
 # 上传文件落盘根目录（不写死在代码里：换机器 / 换环境 / 换挂载盘都不用重新打包）。
 # ⚠️ 必须与 Nginx 的 `location /media/ { alias <这个目录>; }` 是同一个目录（Day17 已配：D:/codemark-media），
@@ -60,3 +74,9 @@ codemark:
     # 好过悄悄写到当前工作目录（那种问题要等到磁盘满了才发现）。
     chunk-root: D:/codemark-media/chunk
     video-root: D:/codemark-media/video
+  # 详情缓存（Day26）。enabled=false 是逃生阀：一键关缓存，行为与没有缓存时完全一致。
+  cache:
+    content:
+      enabled: true
+      ttl-minutes: 30
+      ttl-jitter-minutes: 3

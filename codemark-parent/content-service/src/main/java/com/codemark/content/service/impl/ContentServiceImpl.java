@@ -9,9 +9,15 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
 import com.codemark.common.auth.AuthHeaders;
+import com.codemark.common.cache.CacheChangeType;
+import com.codemark.common.event.ContentChangedEvent;
+import com.codemark.common.feign.ContentCountRow;
 import com.codemark.common.feign.ContentStatsVO;
 import com.codemark.common.result.PageVO;
 import com.codemark.common.utils.UserContext;
+import com.codemark.content.cache.ContentCachePayload;
+import com.codemark.content.cache.ContentDetailCache;
+import com.codemark.content.dto.AdminContentQuery;
 import com.codemark.content.dto.ContentCreateDTO;
 import com.codemark.content.dto.ContentListQuery;
 import com.codemark.content.dto.MineContentsQuery;
@@ -24,6 +30,7 @@ import com.codemark.content.mapper.TagMapper;
 import com.codemark.content.service.AuthorAssembler;
 import com.codemark.content.service.ContentService;
 import com.codemark.content.service.ContentTagRelService;
+import com.codemark.content.service.LikeStatusAssembler;
 import com.codemark.content.service.VideoMetaService;
 import com.codemark.content.vo.AuthorBriefVO;
 import com.codemark.content.vo.ContentBriefRow;
@@ -33,9 +40,12 @@ import com.codemark.content.vo.ContentPublishVO;
 import com.codemark.content.vo.TagBriefVO;
 import com.codemark.content.vo.VideoMetaVO;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +68,9 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     /** 内容类型：2 = 视频（契约 2.5；1 = 图文）。魔法数字只在这里翻译一次 */
     private static final int TYPE_VIDEO = 2;
 
+    /** 搜索关键词长度上限（契约 2.10：1–32 字符，trim 后计算） */
+    private static final int SEARCH_KEYWORD_MAX = 32;
+
     /**
      * 浏览量自增的专用线程池（Day13 决策 4）：计数是详情读的<b>副作用</b>，
      * 失败不该拖垮主响应，也不该占用业务线程池。daemon 线程随 JVM 退出。
@@ -72,29 +85,47 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     private final ContentTagRelService contentTagRelService;
     private final VideoMetaService videoMetaService;
     private final AuthorAssembler authorAssembler;
+    private final LikeStatusAssembler likeStatusAssembler;
+    private final ContentDetailCache detailCache;
 
+    /** 详情缓存（A5）。测试 {@code new} 时传 mock（get 默认 null = miss） */
     public ContentServiceImpl(TagMapper tagMapper,
-                              ContentTagRelService contentTagRelService,
-                              VideoMetaService videoMetaService,
-                              AuthorAssembler authorAssembler) {
+            ContentTagRelService contentTagRelService,
+            VideoMetaService videoMetaService,
+            AuthorAssembler authorAssembler,
+            LikeStatusAssembler likeStatusAssembler,
+            ContentDetailCache detailCache) {
         this.tagMapper = tagMapper;
         this.contentTagRelService = contentTagRelService;
         this.videoMetaService = videoMetaService;
         this.authorAssembler = authorAssembler;
+        this.likeStatusAssembler = likeStatusAssembler;
+        this.detailCache = detailCache;
     }
+
+    /**
+     * 事件发布器（A9 / A10）：写路径只发失效通知，时机与分级收在监听器。
+     * 走字段注入而非构造参数 —— 测试契约用「固定参数构造 + 反射塞字段」驱动。
+     */
+    @Autowired
+    private ApplicationEventPublisher eventPublisher;
 
     /**
      * 发布内容：content / video_meta（仅视频）/ content_tag_rel 三张表同生共死。
      *
-     * <p>事务边界 = 原子操作的边界（Day12 决策 1）：框住全部写序列，
+     * <p>
+     * 事务边界 = 原子操作的边界（Day12 决策 1）：框住全部写序列，
      * 任一步失败整体回滚 —— 只框 insertContent 的话，绑定标签失败就会留下
      * 「不挂在任何标签下、业务上永远查不到」的静默脏数据。
      * {@code rollbackFor} 必须显式配（决策 2）：Spring 默认只回滚
-     * RuntimeException/Error，受检异常会照常提交，那是最阴的脏数据来源。</p>
+     * RuntimeException/Error，受检异常会照常提交，那是最阴的脏数据来源。
+     * </p>
      *
-     * <p>主流程一行一个动宾短语（AGENT.md 红线 #1 的 5 行上限）；
+     * <p>
+     * 主流程一行一个动宾短语（AGENT.md 红线 #1 的 5 行上限）；
      * 所有失败路径都在写之前被卫语句拦下。事务内禁止 Feign/HTTP 等慢 IO ——
-     * 事务越长连接占用越久，并发下连接池打满即全服务雪崩。</p>
+     * 事务越长连接占用越久，并发下连接池打满即全服务雪崩。
+     * </p>
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -109,9 +140,11 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     /**
      * 内容列表（契约 2.2 + Day13 决策 1/2/3/5）：纯读无事务。
      *
-     * <p>两段式组装 —— 第一段分页查卡片投影（无 content_text），
+     * <p>
+     * 两段式组装 —— 第一段分页查卡片投影（无 content_text），
      * 第二段收集 userIds/contentIds 各发一次批量查询（作者跨库走一次批量 Feign），
-     * 内存 groupingBy 拼装。查询次数与页大小无关，这就是防 N+1。</p>
+     * 内存 groupingBy 拼装。查询次数与页大小无关，这就是防 N+1。
+     * </p>
      */
     @Override
     public PageVO<ContentBriefVO> listBriefs(PageParams params, ContentListQuery query) {
@@ -121,11 +154,65 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     }
 
     /**
+     * 内容搜索（契约 2.10）。取数与组装都复用 {@link #listBriefs} 那套 ——
+     * 搜索结果的卡片字段必须与首页完全一致，否则用户会看到「搜索页的卡片少个标签」。
+     *
+     * <p>
+     * 与列表唯一的差别是<b>排序</b>：列表按时间，搜索按相关性
+     * （标题命中优先，见 {@code selectSearchPage} 的 ORDER BY）。
+     * </p>
+     */
+    @Override
+    public PageVO<ContentBriefVO> searchBriefs(PageParams params, String keyword) {
+        String kw = requireSearchKeyword(keyword);
+        // setCountId 指向 XML 里的独立 count 语句 —— 不设这个，
+        // 插件会把带 ORDER BY 的原查询塞进 SELECT COUNT(*)，直接语法错（实测 H2 报
+        // 「Column "c.title" must be in the GROUP BY list」）。
+        // ⚠️ setCountId 返回 void，不能链式调用；泛型也要显式给，
+        // 否则方法返回 Page 而 Mapper 要 IPage，编译器推不出来。
+        Page<ContentBriefRow> page = Page.of(params.page(), params.size());
+        page.setCountId("selectSearchPage_COUNT");
+        IPage<ContentBriefRow> result = baseMapper.selectSearchPage(page, kw);
+        return PageVO.of(result, assembleBriefs(result.getRecords()));
+    }
+
+    /**
+     * 搜索关键词的卫语句（契约 2.10：1–32 字符，<b>trim 后</b>计算长度）。
+     *
+     * <h3>⚠️ 为什么 trim 要在这里做，而不是让 SQL 自己忽略</h3>
+     * <p>
+     * {@code ?keyword=%20%20} 与 {@code ?keyword=} 对用户是同一件事
+     * ——「他没输入有效内容」。若把空白直接丢给 SQL，LIKE 会匹配到<b>所有</b>内容
+     * （'%' 是通配符，空白 LIKE '% %' 匹配不到什么，但空串 LIKE '%%' 匹配全部），
+     * 于是「没输关键词」会变成「列出全站内容」—— 而契约要求这是 400。
+     * </p>
+     *
+     * <h3>⚠️ 长度按 trim 后算</h3>
+     * <p>
+     * 否则用户粘贴了一段前后带空格的 32 字关键词，会被判成 34 字而 400，
+     * 但内容其实刚好在上限内 —— 契约明确要求按 trim 后算。
+     * </p>
+     */
+    private String requireSearchKeyword(String keyword) {
+        String kw = keyword == null ? "" : keyword.trim();
+        if (kw.isEmpty()) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "搜索关键词不能为空");
+        }
+        if (kw.length() > SEARCH_KEYWORD_MAX) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "搜索关键词不能超过 " + SEARCH_KEYWORD_MAX + " 个字符");
+        }
+        return kw;
+    }
+
+    /**
      * 个人主页内容列表（契约 1.9）。查询次数与页大小无关，同 {@link #listBriefs}。
      *
-     * <p>作者只有一个人，但 {@code ContentBrief} 契约仍要求卡片带 author 字段
+     * <p>
+     * 作者只有一个人，但 {@code ContentBrief} 契约仍要求卡片带 author 字段
      * （前端按契约渲染，不因「整页都是同一作者」而特殊处理），所以照走一次批量补全 ——
-     * 是 1 次，不是 N 次。</p>
+     * 是 1 次，不是 N 次。
+     * </p>
      */
     @Override
     public PageVO<ContentBriefVO> pageMineContents(PageParams params, MineContentsQuery query) {
@@ -135,15 +222,107 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     }
 
     /**
-     * 内容详情（契约 2.3 + Day13 决策 6）：卫语句顺序 2001 → 2002 ——
-     * 不存在就没资格谈可见性；status≠1 时只有作者本人和管理员可见，
-     * 未登录必然非作者（所以是 2002 不是 401）。
+     * 后台审核列表（契约 4.1）。
+     *
+     * <p>
+     * 取数与组装都直接复用公开列表那套，<b>不另建一套</b> ——
+     * 审核员看到的卡片字段与用户在首页看到的一致，这不是巧合而是要求：
+     * 审核员判内容该不该上架，依据的正是用户会看到的东西。
+     * </p>
+     */
+    @Override
+    public PageVO<ContentBriefVO> pageAdminContents(PageParams params, AdminContentQuery query) {
+        IPage<ContentBriefRow> page = baseMapper.selectAdminPage(
+                Page.of(params.page(), params.size()),
+                // Byte → Integer：状态常量在 ContentStatusMachine 里是 byte，
+                // 而 Mapper 的签名收 Integer（与 selectBriefPageByAuthor 保持一致）。
+                // 显式转换而不是改其中一边的类型，是为了「状态是 byte」这个决定
+                // 只在状态机那一处存在 —— 全库状态列都用 byte 存，宽度一致。
+                query.dbStatus() == null ? null : query.dbStatus().intValue(),
+                query.keyword());
+        return PageVO.of(page, assembleBriefs(page.getRecords()));
+    }
+
+    /**
+     * 内容详情（契约 2.3）：读路径 Cache-Aside。
+     * 可见性判定永远执行（E12），命中时只是输入从 DB 行换成缓存载荷；
+     * liked / 作者昵称 / view_count 不进缓存，命中也逐请求取（B7 / E16）。
      */
     @Override
     public ContentDetailVO getDetail(Long contentId, UserContext requester) {
+        ContentCachePayload cached = readCacheQuietly(contentId);
+        return cached == null
+                ? loadDetailFromDb(contentId, requester)
+                : detailFromCache(cached, requester);
+    }
+
+    /** 缓存组件之外的异常同样当 miss（E6） */
+    private ContentCachePayload readCacheQuietly(Long contentId) {
+        try {
+            return detailCache.get(contentId, ContentCachePayload.class);
+        } catch (Exception e) {
+            log.warn("详情缓存读取异常，按 miss 回源 contentId={} reason={}", contentId, e.getMessage());
+            return null;
+        }
+    }
+
+    /** 命中路径：可见性照查（E12），再组装响应 */
+    private ContentDetailVO detailFromCache(ContentCachePayload payload, UserContext requester) {
+        requireVisible(payload, requester);
+        return toDetailFromCache(payload, requester);
+    }
+
+    /** 回源：查 DB → 组装 → 回填。2001 / 2002 都不会走到回填（E4） */
+    private ContentDetailVO loadDetailFromDb(Long contentId, UserContext requester) {
         Content content = requireExisting(contentId);
-        requireVisible(content, requester);
-        return toDetail(content);
+        requireVisible(content.getStatus() == null ? null : content.getStatus().intValue(),
+                content.getUserId(), requester);
+        ContentDetailVO vo = toDetail(content, requester);
+        detailCache.put(contentId, toPayload(content, vo), detailCache.baseTtl());
+        return vo;
+    }
+
+    /** 回填载荷：tags / video 取自已组装的 VO，不二次查库 */
+    private ContentCachePayload toPayload(Content content, ContentDetailVO vo) {
+        ContentCachePayload payload = new ContentCachePayload();
+        payload.setId(content.getId());
+        payload.setUserId(content.getUserId());
+        payload.setTitle(content.getTitle());
+        payload.setType(content.getType() == null ? null : content.getType().intValue());
+        payload.setStatus(content.getStatus() == null ? null : content.getStatus().intValue());
+        payload.setContentText(content.getContentText());
+        payload.setLikeCount(content.getLikeCount());
+        payload.setCommentCount(content.getCommentCount());
+        payload.setCreatedAt(content.getCreatedAt());
+        payload.setCoverUrl(content.getCoverUrl());
+        payload.setTags(vo.getTags());
+        payload.setVideo(vo.getVideo());
+        return payload;
+    }
+
+    /**
+     * 命中组装：content / tag / video 不查（B1），liked 与作者逐请求取（B7），
+     * view_count 仍读 DB（E16），浏览量自增照旧（B4）。
+     */
+    private ContentDetailVO toDetailFromCache(ContentCachePayload payload, UserContext requester) {
+        ContentDetailVO vo = new ContentDetailVO();
+        vo.setId(payload.getId());
+        vo.setTitle(payload.getTitle());
+        vo.setType(payload.getType());
+        vo.setCoverUrl(payload.getCoverUrl());
+        vo.setStatus(payload.getStatus());
+        vo.setViewCount(baseMapper.selectViewCount(payload.getId()));
+        vo.setLikeCount(payload.getLikeCount());
+        vo.setCommentCount(payload.getCommentCount());
+        vo.setCreatedAt(payload.getCreatedAt());
+        vo.setTags(payload.getTags());
+        vo.setAuthor(authorAssembler.byIds(List.of(payload.getUserId())).get(payload.getUserId()));
+        vo.setContentText(payload.getContentText());
+        vo.setVideo(payload.getVideo());
+        vo.setLiked(likeStatusAssembler.isLiked(requester == null ? null : requester.getUserid(), payload.getId()));
+        vo.setAuthorFollowed(false);
+        incrementViewCountAsync(payload.getId());
+        return vo;
     }
 
     /**
@@ -171,11 +350,13 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     /**
      * 标签存在性校验，抛 2008（@Valid 管不了要查库的校验，Day12 决策 4）。
      *
-     * <p>发生在任何写之前 —— 失败要发生在最便宜的时刻：
+     * <p>
+     * 发生在任何写之前 —— 失败要发生在最便宜的时刻：
      * 校验失败时库里一个字节都没动，连回滚都不用。
      * 1 次 IN 批量查 + 计数比对（反 N+1）；distinct 顺手把 [1,1,2] 收敛成 [1,2]，
      * 防 rel 表出现重复关联。bindTags 内部还会再校验一次（它同时服务编辑路径，
-     * 校验不能省）—— 发布侧的预校验换来的是「不进入写路径就失败」。</p>
+     * 校验不能省）—— 发布侧的预校验换来的是「不进入写路径就失败」。
+     * </p>
      */
     private List<Long> requireTagsExist(List<Long> tagIds) {
         if (CollUtil.isEmpty(tagIds)) {
@@ -261,26 +442,68 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         return baseMapper.selectStatsByUserIds(userIds);
     }
 
+    /**
+     * 各用户的全部内容数（契约 4.3）。
+     *
+     * <p>
+     * 口径与 {@link #statsByUserIds} <b>刻意不同</b>（那个只数已发布），
+     * 理由见接口上的注释：后台要看到全部才能判断谁在刷量。
+     * </p>
+     *
+     * <p>
+     * 空入参短路与 {@code statsByUserIds} 同一个理由：
+     * {@code IN ()} 是 SQL 语法错误，而「查 0 个人」是正常输入。
+     * </p>
+     */
+    @Override
+    public List<ContentCountRow> countAllByUserIds(List<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return baseMapper.countAllByUserIds(userIds);
+    }
+
     // ---------- 点赞计数（Day21，ADR-018 决策 B） ----------
 
     @Override
     public int addLikeCount(Long id, int delta) {
-        // 影响行数是判据：0 = 这条内容不存在。不能靠「先查存在再改」——
-        // 那是 TOCTOU，而且一次交互两次 SQL；UPDATE 自己会告诉你有没有命中。
-        if (baseMapper.addLikeCount(id, delta) == 0) {
-            throw new BusinessException(ErrorCode.CONTENT_NOT_FOUND);
-        }
+        requireAffected(baseMapper.addLikeCount(id, delta));
+        // 计数变了必须失效（A10/E1）；只发事件，时机与分级收在监听器
+        publishInvalidation(id, CacheChangeType.LIKE_COUNT);
         return readCountOrZero(id);
     }
 
     @Override
     public int subLikeCount(Long id) {
-        // 影响 0 行有两种可能：内容不存在，或计数已经是 0。
-        // 两者对调用方的意义完全不同（前者 404，后者成功返回 0），所以必须回读一次。
-        if (baseMapper.subLikeCountWherePositive(id) == 0 && !exists(id)) {
+        int affected = baseMapper.subLikeCountWherePositive(id);
+        requireTouched(id, affected);
+        publishIfChanged(id, affected);
+        return readCountOrZero(id);
+    }
+
+    /** 影响行数是判据：0 = 这条内容不存在。不能靠「先查存在再改」—— 那是 TOCTOU，且两次 SQL */
+    private void requireAffected(int affected) {
+        if (affected == 0) {
             throw new BusinessException(ErrorCode.CONTENT_NOT_FOUND);
         }
-        return readCountOrZero(id);
+    }
+
+    /** 影响 0 行有两种可能：内容不存在（404），或计数已经是 0（成功返回 0）—— 必须回读才能区分 */
+    private void requireTouched(Long id, int affected) {
+        if (affected == 0 && !exists(id)) {
+            throw new BusinessException(ErrorCode.CONTENT_NOT_FOUND);
+        }
+    }
+
+    /** 计数没变（影响 0 行 = 本来就是 0）就不发事件：缓存里的值仍然是对的，白删一次只是无谓 miss */
+    private void publishIfChanged(Long id, int affected) {
+        if (affected > 0) {
+            publishInvalidation(id, CacheChangeType.LIKE_COUNT);
+        }
+    }
+
+    private void publishInvalidation(Long contentId, CacheChangeType changeType) {
+        eventPublisher.publishEvent(new ContentChangedEvent(contentId, changeType));
     }
 
     @Override
@@ -293,6 +516,21 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         // 复用 selectLikeCount：它对不存在返回 null，正好就是「存在与否」的判据，
         // 不需要为了这个布尔再写一条 SELECT
         return baseMapper.selectLikeCount(id) != null;
+    }
+
+    /**
+     * 内容作者 id；内容不存在返回 {@code null}。
+     *
+     * <p>
+     * 刻意<b>不抛 CONTENT_NOT_FOUND</b>：调用方是「问一句作者是谁」的旁路查询，
+     * 不是「打开内容详情」。抛异常会让调用方的 try-catch 把「内容不存在」
+     * 与「content-service 挂了」压成同一个结果，而这两件事该走的路不同。
+     * 返回 null 让调用方自己决定 —— 反正权限判定与通知发送都必须显式判 null。
+     * </p>
+     */
+    @Override
+    public Long findAuthorId(Long id) {
+        return id == null ? null : baseMapper.selectAuthorId(id);
     }
 
     /** 计数不存在时给 0 而不是抛异常：只读接口的调用方要数字，不要异常 */
@@ -316,17 +554,17 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     }
 
     private ContentBriefVO toBrief(ContentBriefRow row,
-                                   Map<Long, AuthorBriefVO> authors,
-                                   Map<Long, List<TagBriefVO>> tags) {
+            Map<Long, AuthorBriefVO> authors,
+            Map<Long, List<TagBriefVO>> tags) {
         ContentBriefVO vo = new ContentBriefVO();
         fillBrief(vo, row, authors, tags);
         return vo;
     }
 
     private void fillBrief(ContentBriefVO vo,
-                           ContentBriefRow row,
-                           Map<Long, AuthorBriefVO> authors,
-                           Map<Long, List<TagBriefVO>> tags) {
+            ContentBriefRow row,
+            Map<Long, AuthorBriefVO> authors,
+            Map<Long, List<TagBriefVO>> tags) {
         vo.setId(row.getId());
         vo.setTitle(row.getTitle());
         vo.setType(row.getType());
@@ -353,36 +591,48 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     }
 
     /**
-     * status=1 人人可见；否则仅作者本人/管理员。请求者为 null（未登录）时
-     * 必然非作者 → 2002。管理员用 token 角色提示值（MVP 口径，见 Day13 显式假设；
-     * /api/admin/** 路径才强制查库复核）。
+     * status=1 人人可见；否则仅作者本人/管理员（E12：判定只有一份，
+     * DB 行与缓存载荷两个入口共用，命中路径的 2002 不会与回源漂移）。
      */
     private void requireVisible(Content content, UserContext requester) {
-        if (content.getStatus() == 1) {
+        requireVisible(content.getStatus() == null ? null : content.getStatus().intValue(),
+                content.getUserId(), requester);
+    }
+
+    private void requireVisible(ContentCachePayload payload, UserContext requester) {
+        requireVisible(payload.getStatus(), payload.getUserId(), requester);
+    }
+
+    private void requireVisible(Integer status, Long authorId, UserContext requester) {
+        if (status != null && status == 1) {
             return;
         }
         boolean authorOrAdmin = requester != null
-                && (Objects.equals(requester.getUserid(), content.getUserId())
-                || (requester.getRoles() != null && requester.getRoles().contains(AuthHeaders.ROLE_ADMIN)));
+                && (Objects.equals(requester.getUserid(), authorId)
+                        || (requester.getRoles() != null && requester.getRoles().contains(AuthHeaders.ROLE_ADMIN)));
         if (!authorOrAdmin) {
             throw new BusinessException(ErrorCode.CONTENT_FORBIDDEN);
         }
     }
 
-    private ContentDetailVO toDetail(Content content) {
+    private ContentDetailVO toDetail(Content content, UserContext requester) {
         ContentDetailVO vo = new ContentDetailVO();
         ContentBriefRow row = toRow(content);
         Map<Long, AuthorBriefVO> authors = authorAssembler.byIds(List.of(row.getUserId()));
         Map<Long, List<TagBriefVO>> tags = contentTagRelService.mapTagsByContentIds(List.of(content.getId()));
         fillBrief(vo, row, authors, tags);
-        fillDetailExtras(vo, content);
+        fillDetailExtras(vo, content, requester);
         return vo;
     }
 
-    private void fillDetailExtras(ContentDetailVO vo, Content content) {
+    /**
+     * 详情专属字段。{@code liked} 从「写死 false」改成真查 interaction-service，
+     * {@code authorFollowed} 仍是显式降级位（follow 表还没建，决策③：本次不动它）。
+     */
+    private void fillDetailExtras(ContentDetailVO vo, Content content, UserContext requester) {
         vo.setContentText(content.getContentText());
         vo.setVideo(videoOf(content));
-        vo.setLiked(false);
+        vo.setLiked(likeStatusAssembler.isLiked(requester == null ? null : requester.getUserid(), content.getId()));
         vo.setAuthorFollowed(false);
         incrementViewCountAsync(content.getId());
     }

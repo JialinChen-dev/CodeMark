@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Day26 · Redis 接入与 Cache-Aside 读路径 · 走读（讲 / 找 / 预测）</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --ink:#1f2328; --ink2:#4a5259; --ink3:#7b848c;
+    --line:#e3e6ea;
+    --blue:#2563eb; --blue-bg:#eff4ff;
+    --red:#c0392b; --red-bg:#fdeded;
+    --amber:#b45309; --amber-bg:#fff6e6;
+    --green:#1a7f45; --green-bg:#e9f7ef;
+    --purple:#6d28d9; --purple-bg:#f3edff;
+    --teal:#0f766e; --teal-bg:#e6f6f4;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.75;}
+  .wrap{max-width:1100px;margin:0 auto;padding:28px 20px 90px;}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+  .sub{color:var(--ink3);font-size:13px;margin-bottom:22px}
+  h2{font-size:19px;margin:40px 0 12px;padding-left:11px;border-left:4px solid var(--blue)}
+  h3{font-size:15.5px;margin:24px 0 8px}
+  h4{font-size:14px;margin:16px 0 6px;color:var(--ink2)}
+  p{margin:8px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px;background:var(--card)}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f4f7;font-weight:600;font-size:12.5px;color:var(--ink2)}
+  td code,p code,li code{background:#f0f2f5;padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:12.5px}
+  .danger{background:var(--red-bg)} .warn{background:var(--amber-bg)} .ok{background:var(--green-bg)} .info{background:var(--blue-bg)}
+
+  /* 代码块：深底 + 可点行 */
+  .cb{background:#1e2430;border-radius:10px;padding:14px 16px;margin:12px 0;overflow-x:auto}
+  .cbhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .cbhead .t{color:#9fb0c4;font-size:12px;font-family:var(--mono)}
+  .btn{background:#2b3545;color:#c7d3e3;border:1px solid #3d4a5e;border-radius:6px;
+    padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit}
+  .btn:hover{background:#364154}
+  .cl{display:flex;font-family:var(--mono);font-size:12.8px;line-height:1.65;color:#d8e0ea;white-space:pre;position:relative}
+  .ln{display:inline-block;width:30px;flex:0 0 30px;color:#5a6b80;user-select:none;text-align:right;padding-right:12px}
+  .src{flex:1}
+  .cl.hot{cursor:pointer;border-radius:4px}
+  .cl.hot:hover{background:#2a3444}
+  .cl.hot::after{content:"?";position:absolute;right:2px;top:0;color:#f0b429;font-size:11px;font-weight:700}
+  .cl.hot.open{background:#333f52}
+  .cl.hot.open::after{content:"✓";color:#5ec98a}
+  .cn{display:none;margin:2px 0 6px 42px;background:#f4f7fb;border-left:3px solid var(--blue);
+    border-radius:0 6px 6px 0;padding:8px 12px;font-size:13px;color:var(--ink);white-space:normal;font-family:inherit}
+  .cn.show{display:block}
+  .cn .k{font-weight:700;color:var(--blue);font-size:12px}
+  .cn .r{font-weight:700;color:var(--red);font-size:12px}
+  .kw{color:#c792ea}.st{color:#c3e88d}.cm{color:#62738c;font-style:italic}.nm{color:#f78c6c}
+
+  details{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin:10px 0}
+  details[open]{border-color:#c9d4e4}
+  summary{cursor:pointer;font-weight:600;font-size:14px}
+  summary:hover{color:var(--blue)}
+  details .body{margin-top:10px;font-size:13.5px;border-top:1px dashed var(--line);padding-top:10px}
+  .q{background:var(--purple-bg);border:1px solid #ddd0f7;border-radius:9px;padding:12px 15px;margin:12px 0}
+  .q .qt{font-weight:700;color:var(--purple);font-size:14px;margin-bottom:4px}
+  .flow{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px 16px;
+    font-family:var(--mono);font-size:12.5px;line-height:2;color:var(--ink2);overflow-x:auto;white-space:pre}
+  .pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:600;margin-right:5px}
+  .p-red{background:var(--red-bg);color:var(--red)}
+  .p-blue{background:var(--blue-bg);color:var(--blue)}
+  .p-amber{background:var(--amber-bg);color:var(--amber)}
+  .p-green{background:var(--green-bg);color:var(--green)}
+  .p-teal{background:var(--teal-bg);color:var(--teal)}
+  .p-purple{background:var(--purple-bg);color:var(--purple)}
+  .tip{background:var(--amber-bg);border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  .crit{background:var(--red-bg);border-left:3px solid var(--red);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  .good{background:var(--green-bg);border-left:3px solid var(--green);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  .know{background:var(--blue-bg);border-left:3px solid var(--blue);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  ul,ol{margin:8px 0;padding-left:22px} li{margin:4px 0}
+  .toc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:13px}
+  .toc a{color:var(--blue);text-decoration:none;margin-right:14px;display:inline-block;line-height:2}
+  .toc a:hover{text-decoration:underline}
+  .mini{font-size:12.5px;color:var(--ink3)}
+
+  /* 分层解剖图 */
+  .stack{margin:14px 0}
+  .slayer{display:grid;grid-template-columns:150px 1fr 230px;gap:0;border:1px solid var(--line);
+    border-radius:9px;overflow:hidden;margin-bottom:-1px;background:var(--card)}
+  .slayer > div{padding:10px 13px;border-bottom:1px solid var(--line)}
+  .slayer:last-child > div{border-bottom:none}
+  .sl .lv{font-weight:700;font-size:13px;color:#fff;display:flex;align-items:center}
+  .sl .body-t{font-size:13px;color:var(--ink)}
+  .sl .cls{font-family:var(--mono);font-size:11.8px;color:var(--ink3);line-height:1.7}
+  .l1{background:#1e3a8a}.l2{background:#2563eb}.l3{background:#0f766e}.l4{background:#b45309}.l5{background:#7c2d12}
+
+  /* 时序图 */
+  .seqwrap{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px 10px;margin:14px 0;overflow-x:auto}
+  .seq{min-width:560px}
+  .srow{display:grid;grid-template-columns:34px 1fr;align-items:center;min-height:30px}
+  .srow.head{min-height:38px}
+  .sstep{font-family:var(--mono);font-size:11px;color:var(--ink3);text-align:center}
+  .sgrid{display:grid;grid-template-columns:repeat(var(--n),1fr);position:relative}
+  .swho{text-align:center;font-size:12.5px;font-weight:600;color:var(--ink2);
+    border-bottom:2px solid var(--line);padding-bottom:5px;margin-bottom:2px}
+  .smsg{grid-column:var(--from) / var(--to);position:relative;height:34px}
+  .smsg::before{content:'';position:absolute;top:50%;left:2px;right:2px;height:2px;background:var(--blue);opacity:.75}
+  .smsg::after{content:'';position:absolute;top:50%;right:-1px;transform:translateY(-50%);
+    border-left:7px solid var(--blue);border-top:5px solid transparent;border-bottom:5px solid transparent;opacity:.75}
+  .smsg.back::before{background:var(--teal);opacity:.75}
+  .smsg.back::after{border-left:none;border-right:7px solid var(--teal);right:auto;left:-1px;opacity:.75}
+  .smsg > span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--card);
+    padding:0 7px;font-size:11.5px;color:var(--ink);white-space:nowrap;font-family:var(--mono);z-index:2}
+  .smsg.ret > span{background:#fbf7ec;border:1px solid #f0e2c8;padding:1px 7px;border-radius:9px}
+  .sact{grid-row:var(--r1) / var(--r2);background:rgba(37,99,235,.07);border-left:2px solid rgba(37,99,235,.35);border-right:2px solid rgba(37,99,235,.35)}
+  .ssplit{grid-column:1 / -1;height:6px}
+
+  /* 报文 */
+  .wire{background:#1e2430;color:#d8e0ea;border-radius:9px;padding:12px 15px;margin:12px 0;
+    font-family:var(--mono);font-size:12.5px;line-height:1.85;overflow-x:auto}
+  .wire .esc{color:#f0b429}
+  .wire .tag{color:#7fdbca}
+
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13.5px;margin:8px 0}
+  .kv dt{font-weight:700;color:var(--ink2);white-space:nowrap}
+  .kv dd{margin:0}
+  .ladder{counter-reset:step;list-style:none;padding-left:0}
+  .ladder li{counter-increment:step;position:relative;padding-left:34px;margin:9px 0}
+  .ladder li::before{content:counter(step);position:absolute;left:0;top:2px;width:22px;height:22px;
+    border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:700;
+    display:flex;align-items:center;justify-content:center}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:860px){.two{grid-template-columns:1fr}.slayer{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Day26 · Redis 接入 + Cache-Aside 读路径</h1>
+<div class="sub">码刻 CodeMark ｜ 教学方式：<b>讲 → 找 → 预测</b>（＋变异题）｜ 2026-10-11 ｜ 主题：<b>中间件是怎么跟后端连起来的</b></div>
+
+<div class="toc">
+  <a href="#s0">0 进度对账</a><a href="#s1">1 业务场景定位</a><a href="#s2">2 名词表：先把词认全</a>
+  <a href="#s3">3 中间件怎么接进来的（五层解剖）</a><a href="#s4">4 数据流 / 控制流 + 时序图</a>
+  <a href="#s5">5 讲：逐行走读</a><a href="#s6">6 找</a><a href="#s7">7 预测</a>
+  <a href="#s8">8 变异题</a><a href="#s9">9 异常与兜底</a><a href="#s10">10 话术/考点</a><a href="#s11">11 完成度</a>
+</div>
+
+<div class="know">
+  <b>今天的重点不是 Redis 有多少命令，是你之前没学过的那一层：中间件是怎么跟后端"连上"的。</b><br>
+  具体拆四个问题，每条都对应页面里的一节图：
+  <b>①</b> 中间件是个什么形态的东西（进程 / 端口 / 协议）？
+  <b>②</b> 后端靠什么"传递信息"给 Redis（序列化 + 协议报文）？
+  <b>③</b> 连接是哪一行代码建立的，谁管理的连接池？
+  <b>④</b> 从你的 Service 方法到 Redis 进程之间，穿过了几层、每层哪个类？
+  讲清这四问，<code>RedisTemplate</code> 那几行胶水代码就不重要了——它只是这五层里的一层门面。
+</div>
+
+<!-- ===================== 0 · 进度对账 ===================== -->
+<h2 id="s0">0 · 进度对账 &amp; 今日分层</h2>
+<div class="card">
+<table>
+<tr><th style="width:22%">Day26 前置依赖</th><th style="width:12%">状态</th><th>说明</th></tr>
+<tr><td>Day1–4 Spring Boot 3.2.5 父工程 + common 模块</td><td class="ok">✅</td><td>版本锁定：Boot 3.2.5 / Cloud 2023.0.1 / Alibaba 2023.0.1.0 / MyBatis-Plus 3.5.5 / JDK 17</td></tr>
+<tr><td><code>spring-boot-starter-data-redis</code> 已在 common 引入</td><td class="ok">✅</td><td><code>common/pom.xml:28-31</code>。<b>依赖引了 ≠ 代码写了</b>，今天第一件事就是确认这个区别</td></tr>
+<tr><td>Day12/13 内容主链路（publish / list / detail）</td><td class="ok">✅</td><td>缓存的接入点是 <code>ContentServiceImpl.getDetail</code> / <code>list</code>，链路已跑通</td></tr>
+<tr><td>Day19–25「降级方向」心智模型</td><td class="ok">✅</td><td><code>AuthorAssembler</code> / <code>LikeStatusAssembler</code> 已经把"旁路数据源挂了怎么办"讲透了，<b>今天直接复用这套判断</b></td></tr>
+<tr><td>本机 Redis 实例</td><td class="warn">⏸</td><td>6379 未监听、无 redis-cli。今天的"实测块"被跳过，<b>但安装步骤已写进第 3.7 节</b>，Day27/28 都要用</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h4>今日三层</h4>
+<table>
+<tr><th style="width:14%">层</th><th style="width:36%">内容</th><th>为什么放这层</th></tr>
+<tr><td><b>L1</b><br>讲/找/预测</td><td><b><code>CacheAsideTemplate</code> 读路径模板</b>（泛型方法，30 行）+ <b>key 命名规范</b> + <b>序列化选型</b></td><td>它是"缓存"这件事的心脏，Day27 多级缓存 / Day29 一致性 / Day30 三大问题全都是在改这几行。<b>去掉它这个功能就不成立</b></td></tr>
+<tr><td>L2<br>我 review</td><td><code>RedisConfig</code>（序列化器装配）、<code>application.yml</code> 里的 <code>spring.data.redis.*</code>、内容详情接入</td><td>配置型代码，抄错一个字符就静默失效，但不属于"要背下来"的机制</td></tr>
+<tr><td>L3</td><td>无</td><td>今天纯后端，前端不动</td></tr>
+</table>
+</div>
+
+<div class="tip">
+  <b>今天与前几天的连接（不重复讲，只标位置）：</b><br>
+  ① <b>Day19–25 的降级方向</b> → 今天 Redis 挂了是 fail-open 还是 fail-close？答案<b>反过来</b>：缓存是加速器不是权威源，必须 fail-open。<br>
+  ② <b>Day21 点赞三层</b>（前置查询 / 唯一索引 / 捕获 1062）→ 今天加缓存后，"前置查询"这一层要不要留着？留着就是<b>多一次网络往返</b>。<br>
+  ③ <b>Day13 浏览量原子自增</b> → 详情被缓存后，<code>view_count</code> 读的是缓存里的旧值，<b>用户看不到自己刚产生的 +1</b>。这是个真问题，今天要给它定方向。
+</div>
+
+<!-- ===================== 1 · 业务场景定位 ===================== -->
+<h2 id="s1">1 · 业务场景定位</h2>
+<h4>它在整个系统里处于哪一段？上游是谁？下游是谁？不做会怎样？</h4>
+<div class="flow">浏览器 → 网关(8080) → content-service(8082)
+                              ├─→ Redis(6379)   ← 今天新增的这一条边
+                              └─→ MySQL content_db(3306)
+                                   （author 走 Feign→user-service、liked 走 Feign→interaction-service）</div>
+
+<table>
+<tr><th style="width:18%">维度</th><th>内容</th></tr>
+<tr><td>它解决什么用户问题</td><td>用户视角<b>感知不到</b>——缓存是纯性能手段，不产生新功能。这决定了它的验收标准是"数字"而不是"功能测试通过"</td></tr>
+<tr><td>上游是谁</td><td><code>ContentServiceImpl.list()</code>（Day13 两段式组装）、<code>getDetail()</code>（含作者 Feign + 点赞 Feign 的重查询路径）</td></tr>
+<tr><td>下游是谁</td><td>MySQL 里的 content / tag / video_meta 三张表。Redis 只缓存"从这三张表读出来的事实"</td></tr>
+<tr><td>不做会怎样</td><td>功能完全正常，只是慢。<b>但</b> Day13 已埋的雷会引爆：详情页一次要 <code>1 次 content + 1 次 video_meta + 1 次 tag_rel + 1 次 Feign(user) + 1 次 Feign(interaction)</code> = <b>3 次 SQL + 2 次跨进程 HTTP</b>，热点内容下这个放大倍数就是打挂 MySQL 连接池的那只手</td></tr>
+<tr><td>为什么是 Day26 而不是更早</td><td>Day1 就引依赖不写代码。缓存要等<b>主链路稳定</b>才有意义——缓存一个还在改字段的 VO，等于把每次改字段变成"还要清缓存"。Day13/19-25 把 <code>ContentDetailVO</code> / <code>ContentBriefVO</code> 字段定死，今天才能确定"缓存哪个对象"</td></tr>
+</table>
+
+<h4>主流方案对比（至少两种）</h4>
+<table>
+<tr><th style="width:16%">方案</th><th>怎么做</th><th style="width:22%">优点</th><th style="width:24%">缺点</th><th style="width:16%">适用</th></tr>
+<tr><td><b>A. Spring Cache 注解</b><br><code>@Cacheable</code></td><td>方法上加 <code>@Cacheable(key="#id")</code>，<code>@EnableCaching</code> + <code>RedisCacheManager</code></td><td>零胶水代码；AOP 自动织入，主流程干净</td><td><b>更新路径是 write-through</b>（<code>@CachePut</code> 直接写缓存），并发下会写旧值；默认 <b>不带 TTL</b>；key 表达式不好读；缓存粒度锁死在方法签名上</td><td>读多写少、几乎不改的数据</td></tr>
+<tr><td><b>B. Cache-Aside 手写模板</b> <span class="pill p-green">本项目选它</span></td><td>一个泛型 <code>load(key, loader)</code>：查缓存→未命中回源→回填→返回；写路径一律 <b>删缓存</b></td><td>更新路径可控（删而不是写）；<b>空值回填、TTL、key 命名、降级方向都在一个类里说得清</b>；可读可测</td><td>每个接入点要手写几行；样板代码</td><td>有明确写路径、需要精细控制一致性的业务数据</td></tr>
+<tr><td>C. 写穿透 / 读穿透</td><td>读时同步更新缓存；写时同时更新缓存</td><td>缓存永远新鲜</td><td>写路径多一次失败点（缓存写失败 = 业务失败）；并发写互相覆盖；一般只用于"缓存 miss 概率极高"的数据（如固定维表）</td><td>维表、配置类数据</td></tr>
+</table>
+
+<div class="tip">
+  <b>为什么选 B（这是今天第一个值得记住的决策）：</b><br>
+  本项目的 <code>content</code> 表<b>写路径很频繁</b>（发布、审核上下架、点赞数更新、评论数更新、浏览量更新）。
+  A 方案的 <code>@CachePut</code> 是"改完立刻把新值写进缓存"，两个并发写（审核员下架 + 作者编辑）会按<b>完成顺序</b>覆盖缓存，
+  最后写进去的未必是最后改的 —— 而正确顺序应该由数据库的事务顺序决定，缓存<b>拿不到这个顺序</b>。<br>
+  B 方案的"删缓存"把这个问题彻底绕开：<b>缓存里永远没有"谁先谁后"的问题，因为它只是个待重建的坑，谁来填都可能填成最新值。</b><br>
+  <b>切换触发条件：</b>如果将来内容变成"发布后终身不可变"（不可编辑、不可下架），A 方案的 write-through 才划算——因为它连"删"都省了。
+</div>
+
+<!-- ===================== 2 · 名词表 ===================== -->
+<h2 id="s2">2 · 名词表：先把词认全（不懂词就看不懂后面所有图）</h2>
+
+<p class="mini">这一节是纯名词解释，但后面每一张图都会用到。不背，看不懂图。</p>
+
+<div class="card">
+<h4>2.1 中间件（Middleware）—— 一句话</h4>
+<div class="good"><b>独立进程 + 独立端口 + 只做一件事。</b>
+Redis 是一个跑在你机器（或服务器）上的<b>独立 Java/C 程序</b>，监听 <code>6379</code> 端口。
+你的 Spring Boot 应用是<b>另一个独立进程</b>，两者之间<b>没有共享内存、没有方法调用</b>，
+唯一的交流方式是<b>通过 TCP 连接发字节</b>。这就是"中间件"三个字的分量：
+<b>它是进程外的、只能靠网络消息对话的。</b></div>
+<p class="mini">推论（面试常问）：中间件挂了，你的进程<b>不会</b>跟着挂，只会变慢或报错。所以"Redis 挂掉"永远不是一个 JVM 崩溃问题。</p>
+</div>
+
+<div class="card">
+<h4>2.2 Redis 自身的名词</h4>
+<dl class="kv">
+<dt>Key / Value</dt><dd>全是 <b>字节串</b>（binary-safe）。Redis <b>不知道</b>你的 Value 是 User 对象还是 JSON 文本，它只存字节。这是后面"序列化"存在的全部理由。</dd>
+<dt>过期时间 TTL</dt><dd>Time To Live。key 到点自动消失。<b>不是 Redis 的功能，是 key 的一个属性</b>——你可以给某些 key 设、某些不设。</dd>
+<dt>内存淘汰</dt><dd>内存满了 Redis 会按策略删 key（<code>maxmemory-policy</code>，默认 <code>noeviction</code> = 不删、直接返回 OOM 错误）。<b>本项目必须保持默认</b>，一旦改成 <code>allkeys-lru</code>，缓存被淘汰会静默变成"缓存 miss"，还算能接受；改成 <code>allkeys-ttl</code> 更糟。</dd>
+<dt>单线程</dt><dd>Redis 6.0 之前<b>整个命令执行是单线程</b>；6.0 之后 IO 读写多线程，<b>但命令执行仍是单线程</b>。所以它"快"不是因为多核。</dd>
+<dt>RDB / AOF</dt><dd>持久化。本项目<b>不需要</b>——Redis 全是缓存，丢了从 MySQL 回源即可。持久化反而拖慢写入。</dd>
+</dl>
+</div>
+
+<div class="card">
+<h4>2.3 客户端层：三个容易混的名字</h4>
+<table>
+<tr><th style="width:14%">名字</th><th style="width:12%">角色</th><th>是什么 / 关键点</th></tr>
+<tr><td><b>Lettuce</b> <span class="pill p-green">本项目用</span></td><td>底层驱动</td><td>基于 <b>Netty（NIO，非阻塞）</b>。一个连接内部可以承载<b>大量并发命令</b>，靠"命令队列 + 异步回调"实现，<b>不需要为每个操作独占一条连接</b>。Spring Boot 3.x 的<b>默认</b>客户端。</td></tr>
+<tr><td>Jedis</td><td>底层驱动</td><td>老牌，<b>阻塞 IO</b>，线程安全靠"每次操作从池里借一条连接，用完还回去"。Boot 3 已不是默认。性能与并发模型都劣于 Lettuce，但 API 更直白。</td></tr>
+<tr><td><b>Redisson</b></td><td>上层客户端</td><td><b>Day28 才登场</b>。它不是"另一种驱动"，是建立在 Lettuce 之上的<b>高级客户端</b>，提供分布式锁、信号量、布隆过滤器。它和 Lettuce <b>不是二选一</b>，Day28 会两个都在容器里。</td></tr>
+<tr><td><b>Spring Data Redis</b></td><td>抽象层</td><td><code>RedisTemplate</code> / <code>RedisConnectionFactory</code> / <code>RedisSerializer</code> 全在这一层。它<b>不知道</b>底层是 Lettuce 还是 Jedis。</td></tr>
+<tr><td><b>commons-pool2</b></td><td>连接池实现</td><td><b>默认不在 classpath</b>。没有它 = Lettuce 用"共享单连接"模型。想显式开池必须自己加这个依赖。</td></tr>
+</table>
+<div class="crit"><b>说清"共享单连接" vs "连接池"（面试高频）：</b><br>
+<b>共享单连接</b>（Boot 默认）：整个应用所有 Redis 操作走同一条 TCP 连接。因为 Lettuce 是 NIO，
+命令是"发出去→排队→回调"，所以这条连接能同时服务几百个线程。<b>优点</b>：不会连接数耗尽、无需池管理逻辑。
+<b>缺点</b>：<b>阻塞命令</b>（<code>BLPOP</code>、<code>BRPOP</code>、<code>WAIT</code>）会<b>独占这条连接直到有结果</b>，整个应用全部卡死。
+→ <b>通用规则：本项目只用非阻塞命令，不开池；将来若要用阻塞队列式数据结构（延时队列），必须显式引 commons-pool2 并配置 pool。</b></div>
+</div>
+
+<div class="card">
+<h4>2.4 Spring Data Redis 的四个核心类型（今天后面每个图都会点名）</h4>
+<table>
+<tr><th style="width:24%">类型</th><th style="width:20%">一句话职责</th><th>关键方法 / 类</th></tr>
+<tr><td><code>RedisTemplate&lt;K,V&gt;</code></td><td>门面。你 90% 的代码只跟它打交道</td><td><code>opsForValue()</code>（字符串）、<code>opsForHash()</code>、<code>opsForList()</code>、<code>opsForZSet()</code>、<code>expire()</code>、<code>delete()</code></td></tr>
+<tr><td><code>RedisConnectionFactory</code></td><td>连接工厂。持有配置、创建连接</td><td><code>LettuceConnectionFactory</code> 是唯一实现类</td></tr>
+<tr><td><code>RedisConnection</code></td><td>一条"逻辑连接"，发的是<b>单条命令</b></td><td><code>connection.get(byte[])</code> 返回 <code>byte[]</code>，<b>不负责反序列化</b></td></tr>
+<tr><td><code>RedisSerializer</code></td><td><b>翻译官</b>：Java 对象 ⇄ 字节</td><td><code>StringRedisSerializer</code> / <code>Jackson2JsonRedisSerializer</code> / <code>JdkSerializationRedisSerializer</code>（默认，禁用）</td></tr>
+</table>
+<div class="know"><b>把这四个记成一句话：</b>
+<code>RedisTemplate</code> 是<b>门面</b>（给你用的），<code>RedisSerializer</code> 是<b>翻译</b>（负责变字节），
+<code>RedisConnection</code> 是<b>管道</b>（一次一条命令），<code>ConnectionFactory</code> 是<b>连接持有者</b>。
+后面你会看到：<b>业务代码只碰第 1 个，序列化配置决定第 2 个，第 3、4 个由框架在运行时组装。</b></div>
+</div>
+
+<!-- ===================== 3 · 五层解剖 ===================== -->
+<h2 id="s3">3 · 中间件是怎么跟后端连起来的：五层解剖</h2>
+
+<p>这是今天<b>最该记住的一张图</b>。从你的业务代码到 Redis 进程里的数据，一共穿过五层。
+每层都有明确的"谁提供"、"用什么类"、"传的是什么"。</p>
+
+<div class="stack">
+  <div class="slayer">
+    <div class="lv l1">① 业务层</div>
+    <div class="body-t">你的 Service 代码。<b>只认 Java 对象</b>，完全不知道字节、协议、连接池的存在。</div>
+    <div class="cls">CacheAsideTemplate<br>redisTemplate.opsForValue()</div>
+  </div>
+  <div class="slayer">
+    <div class="lv l2">② Spring 抽象层</div>
+    <div class="body-t">门面 + 序列化器。<b>这一层负责把 Java 对象变成 <code>byte[]</code>，把 <code>byte[]</code> 变回 Java 对象。</b>它也是唯一一层你能通过配置改变行为的地方。</div>
+    <div class="cls">RedisTemplate / ValueOperations<br>RedisSerializer / Jackson2Json…</div>
+  </div>
+  <div class="slayer">
+    <div class="lv l3">③ 客户端实现层</div>
+    <div class="body-t">把一条命令变成"命令对象"并写进 socket。<b>管连接、管并发排队、管超时</b>。Spring Data Redis 提供抽象，<b>Lettuce 提供实现</b>。</div>
+    <div class="cls">LettuceStringRedisConnection<br>LettuceSerializer / RedisCodec<br>StatefulConnection / RedisClient</div>
+  </div>
+  <div class="slayer">
+    <div class="lv l4">④ 传输层</div>
+    <div class="body-t"><b>TCP 长连接 + Netty 事件循环</b>。连接一旦建立就一直复用（不是每次请求新建）。
+Lettuce 把命令交给 Netty 的 Channel，由 Netty 的 EventLoop 线程异步写 socket。</div>
+    <div class="cls">Netty Channel / EventLoop<br>ClientResources（默认共享线程）</div>
+  </div>
+  <div class="slayer">
+    <div class="lv l5">⑤ 协议 + 服务端</div>
+    <div class="body-t"><b>RESP 协议</b>（Redis Serialization Protocol）—— 一种极简的文本协议，<code>*3\r\n$3\r\nSET…</code>。
+Redis 服务端单线程解析 RESP、查内存、写回响应字节。<b>它全程不知道你的对象是什么。</b></div>
+    <div class="cls">redis-server :6379<br>CommandEncoder / CommandDecoder</div>
+  </div>
+</div>
+
+<div class="crit">
+<b>这张图要能当场答出的一句话：</b>"Redis 是<b>进程外</b>的，靠 <b>TCP 6379 端口</b>连，靠 <b>RESP 文本协议</b>传，
+传的是<b>你的对象被序列化后的字节</b>；连接由 <b>Lettuce</b>（Netty）复用和并发化，
+连接池默认<b>不开</b>（共享单连接），序列化由 <b>Spring 的 RedisSerializer</b> 负责。"
+—— 这句背下来，Day26 的机制部分就通了。
+</div>
+
+<h3>3.1 装配期：Spring 是怎么把上面五层<b>接好线</b>的</h3>
+<p>配置文件只写了一行地址，容器里却多出了 <code>LettuceConnectionFactory</code> 和两个 <code>RedisTemplate</code> bean。
+这中间是<b>自动装配</b>干的活，链条是这样的：</p>
+<div class="flow">application.yml: spring.data.redis.host/port
+      │  @ConfigurationProperties("spring.data.redis") ← RedisProperties 绑成 bean
+      ▼
+RedisAutoConfiguration  （@ConditionalOnClass: RedisOperations 在 classpath 上）
+      ├─ 内部类 LettuceConnectionConfiguration
+      │     └─ @Bean LettuceConnectionFactory ← 拿到 RedisProperties，建 ClientOptions/ClientResources
+      ├─ @Bean redisTemplate          （@ConditionalOnMissingBean(name="redisTemplate")）
+      └─ @Bean stringRedisTemplate    （@ConditionalOnMissingBean(name="stringRedisTemplate")）
+      ▼
+Container 里就绪 → @Autowired RedisTemplate&lt;String,Object&gt; 注入你的 Service</div>
+
+<div class="tip">
+<b>这里有三个坑，每一个都值得单独记住：</b><br>
+<b>① 前缀变了。</b>Boot 3.x 是 <code>spring.data.redis.*</code>，<b>Boot 2.x 的 <code>spring.redis.*</code> 在 3.x 里静默失效</b>——
+不报错、不连默认 localhost:6379（本机碰巧有 Redis 就更本末倒置），而是连到"错的 Redis"或连不上后一直连默认本地。
+这跟你 Day24 踩过的 <code>Feign url 属性路径</code> 是<b>同一类事故</b>：<b>属性路径写错 = 静默用默认值，不抛异常。</b><br>
+<b>② <code>@ConditionalOnMissingBean</code> 是"你定义了就用你的"。</b>一旦你自己写了 <code>@Bean RedisTemplate</code>，
+自动装配那个就<b>不创建</b>了 —— 好处是能自定义序列化器，风险是<b>你以为它生效了其实用错了那个</b>。<br>
+<b>③ <code>@EnableCaching</code> 与自动装配是两件事。</b><code>CacheAutoConfiguration</code> 依赖
+<code>@ConditionalOnBean(CacheAspectSupport.class)</code>，没加 <code>@EnableCaching</code> 就<b>不会有</b> <code>CacheManager</code>。
+本项目不用 Spring Cache 注解，但你要能解释为什么"引了 starter 就有 RedisTemplate、却不一定有 CacheManager"。
+</div>
+
+<h3>3.2 序列化：Java 对象 → 字节。它是谁干的、决定了什么</h3>
+<table>
+<tr><th style="width:20%">序列化器</th><th style="width:22%">存进去长什么样</th><th>取舍</th></tr>
+<tr><td><code>JdkSerializationRedisSerializer</code><br><span class="pill p-red">Boot 默认 value 序列化器</span></td><td><code>�  obj ��� ContentDetailVO</code>（二进制乱码）</td><td>🔴 <b>本项目禁用。</b>三个问题：① 字节含类名与字段名，<b>体积比 JSON 大 2-3 倍</b>；② 存了<b>全限定类名</b>，改包名 = 缓存全废；③ JDK 7u21 前的反序列化漏洞是真实攻击面。<b>禁用它的理由不是"不安全"这么泛，是"体积 + 类名耦合"这两条可量化的。</b></td></tr>
+<tr><td><code>StringRedisSerializer</code></td><td><code>codemark:content:detail:1001</code></td><td>只用于 key / hashKey。key 必须是可读的——排障时你得能在 <code>redis-cli</code> 里 <code>GET</code> 出你的 key。</td></tr>
+<tr><td><code>GenericJackson2JsonRedisSerializer</code><br><span class="pill p-green">本项目选它</span></td><td><code>{"@class":"com.codemark...ContentDetailVO","id":"1001","title":"…"}</code></td><td>JSON 可读、可跨语言、Spring Boot 有现成配置。<b>代价：value 里会带 <code>@class</code> 类型标记</b>（不透明令牌），读缓存文件时能直接看到内部类名。这是"省事"与"可控"的权衡。</td></tr>
+<tr><td><code>Jackson2JsonRedisSerializer&lt;T&gt;</code></td><td><code>{"id":"1001","title":"…"}</code>（无 @class）</td><td>干净、体积最小。<b>代价：类型绑死</b>，泛型拿错会直接 <code>ClassCastException</code>。</td></tr>
+</table>
+
+<div class="know">
+<b>⚠️ 这里有一条本项目特有的、比通用知识更值钱的约束：</b><br>
+<code>JacksonConfig</code>（Day 契约 0.7）已经给 MVC 的 <code>ObjectMapper</code> 注册了
+<code>Long → String</code>（雪花 ID 19 位超出 JS 安全整数）和 <code>LocalDateTime → ISO-8601</code>。<br>
+<b>Redis 序列化要不要沿用它？—— 不要，这是个必须想清楚的分叉：</b><br>
+· <b>沿用</b>：缓存里 <code>id</code> 存成字符串，<b>反序列化回 Long 没问题</b>（Jackson 能把 "123" 转 Long），但缓存体积略大、且<b>你失去了"缓存里的对象可以当测试数据用"这个便利</b>。<br>
+· <b>不沿用（推荐）</b>：给 Redis 单独建一个 <code>ObjectMapper</code>。<b>理由是职责分离</b>——MVC 的序列化要伺候浏览器（避开 JS 精度丢失），Redis 的序列化只伺候自己（浏览器永远看不到它）。<br>
+<b>但如果沿用，就必须保证 Redis 的 ObjectMapper 也注册了 <code>JavaTimeModule</code> 且时间格式一致</b>——
+<code>LocalDateTime</code> 的默认序列化是<b>时间戳数组</b> <code>[2026,10,11,19,10]</code>，不带 <code>JavaTimeModule</code> 反序列化会直接抛异常。
+<b>这就是"为什么 Redis 的 ObjectMapper 不能用无参 new"的那个坑（见第 5 块）。</b>
+</div>
+
+<h3>3.3 一条 GET 命令的"报文长什么样"（第 ④⑤ 层实物）</h3>
+<p>你在 Java 里写的是 <code>opsForValue().get(key)</code>。Lettuce 把它变成<b>这样一串字节</b>发给 Redis：</p>
+<div class="wire"><span class="tag">请求：</span>SET codemark:content:detail:1001 <span class="esc">{"id":"1001",…}</span>
+
+*3                          <span class="tag">← 数组：3 个参数</span>
+$3                          <span class="tag">← 下一个 bulk string 长度 3 字节</span>
+SET
+$27                         <span class="tag">← key 长度 27</span>
+codemark:content:detail:1001
+$512                        <span class="tag">← value 长度 512 字节（JSON）</span>
+<span class="esc">{"@class":"com.codemark.content.vo.ContentDetailVO","id":"1001", …}</span>
+
+<span class="tag">回复（命中）：</span>$512\r\n{"@class":…}\r\n     ← bulk string，带长度
+<span class="tag">回复（未命中）：</span>$-1\r\n                   ← <b>$-1 就是 null</b>（注意：不是空字符串！）</div>
+
+<div class="tip">
+<b>两条必须记住的协议细节：</b><br>
+<b>① RESP 是"自描述长度"的协议</b>（每个 bulk string 前都有 <code>$长度</code>）。所以<b>值里可以有换行、有 JSON、有二进制</b>都不影响解析——这叫 binary-safe。
+<b>你的对象被序列化成什么，Redis 就原样存什么，它不解析。</b><br>
+<b>② <code>$-1</code>（nil）和 <code>$0</code>（空串）是两回事。</b>代码里 <code>get(key)</code> 返回 <code>null</code> 表示 miss，
+返回 <code>""</code> 表示"缓存里确实存了个空字符串"。<b>这是今天"空值占位符"设计的第一个坑（第 5 块热行 ②）。</b>
+</div>
+
+<h3>3.4 连接是谁建立的、谁管的（很多人到这还是模糊的）</h3>
+<div class="card">
+<table>
+<tr><th style="width:20%">问题</th><th>答案</th></tr>
+<tr><td>TCP 连接什么时候建？</td><td><b>第一次执行命令时</b>，不是启动时、不是注入时。<code>LettuceConnectionFactory</code> 是<b>懒连接</b>（<code>shareNativeConnection=true</code> 时共享一条原生连接，按需建立）。<b>所以「应用启动成功」不代表「Redis 可达」</b>——Redis 晚启动也不影响应用启动，只是每条命令超时。</td></tr>
+<tr><td>连接谁持有？</td><td><code>ClientResources</code>（Netty 线程池 + 事件循环）由工厂持有；<code>RedisClient</code> 持有 URI 和编解码；<code>StatefulConnection</code> 是那条真实 TCP 连接，<b>线程安全、可被多线程共享</b>（这就是"不需要池"的技术前提）。</td></tr>
+<tr><td>业务线程什么时候被阻塞？</td><td><code>opsForValue().get()</code> 内部是<b>同步阻塞</b>的：命令发出后，Netty EventLoop 线程收响应 → 完成 <code>Future</code> → 唤醒业务线程。所以<b>业务线程在等网络往返</b>，只是等待期间不占 CPU。</td></tr>
+<tr><td>超时配在哪一层？</td><td><b>三个不同的超时，含义完全不同</b>：<br>· <code>spring.data.redis.connect-timeout</code> —— 建连超时（握手阶段）<br>· <code>spring.data.redis.timeout</code> —— <b>命令响应超时</b>，默认 <b>60 秒</b>（这个默认值是灾难，见 3.5）<br>· <code>spring.data.redis.client-name</code> —— 只影响 <code>CLIENT LIST</code> 里能不能认出自己，<b>排障时救命</b></td></tr>
+<tr><td>连接断了会怎样？</td><td>Lettuce <b>自动重连</b>，业务代码感知不到；重连期间命令会<b>排队</b>，攒到超时后一起抛 <code>RedisCommandTimeoutException</code>。<b>这就是"Redis 挂 5 秒后恢复，应用在这 5 秒里积压一批超时请求，恢复瞬间一起失败"的成因。</b></td></tr>
+</table>
+</div>
+
+<div class="crit">
+<b>⚠️ 默认 60 秒命令超时 = 一个会打挂自己的默认值。</b><br>
+Tomcat 默认线程池最大 200 线程。Redis 卡住时，<b>200 个线程在 60 秒内全部卡在等 Redis</b>，
+新请求只能排队 → <b>整个 content-service 对所有接口（含登录）全部无响应</b>，直到 60 秒后集体超时。<br>
+<b>这是"一个旁路依赖拖垮全站"的教科书案例，也是缓存必须 fail-open 的根本理由。</b><br>
+<b>通用规则：所有外部依赖的客户端超时都必须 &lt; 调用方能容忍的上限，且必须远小于上游网关/负载均衡的超时。</b>
+你项目里已经做对过一次——<code>application.yml</code> 里 <code>feign.client.config.interaction-service.read-timeout: 1000</code>，
+注释里写的那句"降级只有在快速失败时才有意义"，<b>对 Redis 完全适用，今天只是把同一个道理再走一遍。</b>
+</div>
+
+<h3>3.5 三层超时的传导关系（画出来就不会记错）</h3>
+<div class="seqwrap">
+<div class="seq" style="--n:5">
+  <div class="srow head"><div class="sstep"></div><div class="sgrid" style="grid-template-columns:repeat(5,1fr)">
+    <div class="swho">浏览器</div><div class="swho">网关</div><div class="swho">Tomcat<br>业务线程</div><div class="swho">Netty<br>EventLoop</div><div class="swho">Redis:6379</div>
+  </div></div>
+  <div class="srow"><div class="sstep">1</div><div class="sgrid" style="grid-template-columns:repeat(5,1fr)">
+    <div class="sact" style="grid-row:1/5;--r1:1;--r2:4;grid-column:2"></div>
+    <div class="smsg" style="--from:1;--to:2"><span>HTTP /api/content/1</span></div>
+    <div class="sact" style="grid-column:3;--r1:1;--r2:7"></div>
+    <div class="sact" style="grid-column:4;--r1:2;--r2:6"></div>
+    <div class="sact" style="grid-column:5;--r1:3;--r2:5"></div>
+    <div class="smsg" style="--from:2;--to:3"><span>转发</span></div>
+    <div class="smsg" style="--from:3;--to:4"><span>写 RESP 字节 → Channel</span></div>
+    <div class="smsg" style="--from:4;--to:5"><span>GET key（TCP）</span></div>
+    <div class="smsg back ret" style="--from:5;--to:4"><span>$-1（未命中）</span></div>
+    <div class="smsg back" style="--from:4;--to:3"><span>完成 Future</span></div>
+    <div class="smsg back ret" style="--from:3;--to:2"><span>回源 MySQL 3 次 SQL → 回填 SETEX</span></div>
+    <div class="smsg back" style="--from:2;--to:1"><span>200</span></div>
+  </div></div>
+</div>
+<p class="mini" style="padding:0 6px">
+<b>超时是怎么一层层"卡死"的：</b>Redis 不回 → EventLoop 的 Future 一直不完成 → 业务线程在
+<code>spring.data.redis.timeout</code>（默认 60s）处超时抛异常 → <b>但 Tomcat 那 200 个线程已经各占了一个坑 60 秒</b>。
+所以真正要改的不是"Redis 超时多少"，而是"<b>Redis 慢了会占住多少线程、占多久</b>"。
+</p>
+</div>
+
+<h3>3.6 完整链路：本次访问在五层之间的完整轨迹（对照表）</h3>
+<table>
+<tr><th style="width:5%">#</th><th style="width:15%">层</th><th style="width:18%">类 / 方法</th><th style="width:16%">输入</th><th style="width:16%">输出</th><th>失败时会看到什么</th></tr>
+<tr><td>1</td><td>① 业务</td><td><code>CacheAsideTemplate.load()</code></td><td><code>String key</code></td><td><code>T</code> 或 null</td><td>不会失败——它内部全 catch 了（这正是设计意图）</td></tr>
+<tr><td>2</td><td>① 业务</td><td><code>opsForValue().get(key)</code></td><td>String</td><td>Object（JDK 反序列化后）</td><td>—</td></tr>
+<tr><td>3</td><td>② 抽象</td><td><code>ValueOperations.get()</code><br>→ <code>RedisTemplate.execute(callback)</code></td><td>Object</td><td>—</td><td>—</td></tr>
+<tr><td>4</td><td>② 抽象</td><td><code>keySerializer.serialize(key)</code></td><td>String</td><td><code>byte[]</code>（key）</td><td>key 序列化几乎不会失败</td></tr>
+<tr><td>5</td><td>② 抽象</td><td><code>connection.get(rawKey)</code></td><td><code>byte[]</code></td><td><code>byte[]</code> 或 null</td><td>—</td></tr>
+<tr><td>6</td><td>② 抽象</td><td><code>valueSerializer.deserialize(bytes)</code></td><td><code>byte[]</code></td><td><code>Object</code></td><td>🔴 <b>格式不匹配 → 这里抛，且异常类型是 ClassCastException / InvalidFormatException，栈里完全没有 "redis" 三个字</b>（详见第 7 节预测题）</td></tr>
+<tr><td>7</td><td>③ 客户端</td><td><code>LettuceStringRedisConnection.get()</code></td><td><code>byte[]</code></td><td><code>byte[]</code></td><td>—</td></tr>
+<tr><td>8</td><td>③ 客户端</td><td><code>LettuceSerializer</code> 编成 <code>Command</code></td><td>Command</td><td><code>CommandArgs</code></td><td>—</td></tr>
+<tr><td>9</td><td>③ 客户端</td><td><code>statefulConnection.write(command)</code></td><td>Command</td><td><code>RedisFuture</code></td><td>连接不可用 → <code>RedisConnectionFailureException</code></td></tr>
+<tr><td>10</td><td>④ 传输</td><td>Netty <code>Channel.write</code></td><td>字节</td><td>socket</td><td>对端不可达 → 自动重连，命令排队</td></tr>
+<tr><td>11</td><td>⑤ 协议</td><td>RESP 编码</td><td>Command</td><td><code>*2\r\n$3\r\nGET…</code></td><td>—</td></tr>
+<tr><td>12</td><td>⑤ 服务端</td><td>redis-server 单线程</td><td>字节</td><td><code>$n\r\n…</code> 或 <code>$-1</code></td><td>连错库/无内存 → <code>-NOAUTH</code> / <code>-OOM</code>，<b>以 <code>RedisSystemException</code> 抛到第 10 步</b></td></tr>
+<tr><td>13</td><td>④ 传输</td><td>Netty EventLoop 读 socket</td><td>字节</td><td>解码为 <code>byte[]</code></td><td>超时 → <code>RedisCommandTimeoutException</code></td></tr>
+<tr><td>14</td><td>③ 客户端</td><td>完成 Future，唤醒业务线程</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>15</td><td>① 业务</td><td>回到 <code>load()</code>，判 null</td><td>—</td><td>决定"回源"还是"直接返回"</td><td>—</td></tr>
+</table>
+
+<div class="know">
+<b>这张表的价值：它让你能"从异常栈反推故障层"。</b>面试和线上排障都靠这个 ——
+栈顶是 <code>RedisSystemException</code> → 服务端返回了错误（查 AUTH/内存）；
+栈顶是 <code>RedisCommandTimeoutException</code> → 响应没回来（查服务端 CPU / 大 key / 网络）；
+栈顶是 <code>ClassCastException</code> 且<b>栈里没有 redis 字样</b> → <b>序列化器配置问题，跟网络无关</b>（第 7 节的陷阱题就考这个）。
+</div>
+
+<h3>3.7 今天没做但必须先写下来的：Redis 怎么装（Day27/28 都要用）</h3>
+<div class="card">
+<p>本机当前<b>没有 Redis</b>（6379 未监听、无 <code>redis-cli</code>），所以今天<b>没有实测块</b>——
+按 Day17 的规矩，这种事必须<b>明写出来</b>，不能拿"我觉得"冒充"我验过"。Day27（Caffeine 多级缓存）与 Day28（Redisson 锁）都要用到它，<b>建议在 Day27 开工前先装好。</b></p>
+<table>
+<tr><th style="width:20%">方案</th><th>命令 / 做法</th><th style="width:26%">取舍</th></tr>
+<tr><td><b>Docker</b>（推荐）</td><td><code>docker run -d --name codemark-redis -p 6379:6379 redis:7-alpine</code></td><td>一条命令；<b>版本用 tag 固定（<code>7-alpine</code>）不用 <code>latest</code></b>，跟你 Dockerfile 的纪律同源</td></tr>
+<tr><td>Windows 原生版</td><td>Memurai / Redis for Windows 的 zip 绿色版，解压即用（<b>与 Day17 装 Nginx 的方式同构</b>）</td><td>本机开发方便，<b>但生产没人这么装</b>，面试讲 Docker</td></tr>
+<tr><td>WSL2 + apt</td><td><code>wsl --install</code> 后 <code>apt install redis-server</code></td><td>最接近生产；<b>本机 <code>wsl.exe</code> 在程序黑名单里，今天无法实测</b></td></tr>
+</table>
+<p class="mini">装完必认的四个东西：<code>redis-server</code>（可执行）· <code>redis.conf</code>（配置，重点看 <code>maxmemory-policy</code> 与 <code>requirepass</code>）· <code>redis-cli</code>（<code>PING</code> 应回 <code>PONG</code>）· <code>INFO</code>（<code>redis-cli info</code> 看 <code>used_memory</code>）。</p>
+<div class="tip"><b>装完必做的两条配置决策（不配会在生产出事）：</b>
+① <code>spring.data.redis.password</code> 本地不配、<b>生产必须配</b>——没密码的 Redis 一旦暴露在公网，几分钟内被写入勒索脚本是真实事故；
+② <code>maxmemory-policy</code> 保持 <code>noeviction</code>——改成 <code>allkeys-lru</code> 后 Redis 满了会开始<b>悄悄删你的缓存</b>，
+表现为"缓存命中率突然归零但没人报错"，极难定位。</div>
+</div>
+
+<!-- ===================== 4 · 数据流 / 控制流 ===================== -->
+<h2 id="s4">4 · 数据流 / 控制流（今日目标的完整过程）</h2>
+
+<div class="two">
+<div class="card">
+<h4>4.1 数据流（值怎么搬）</h4>
+<div class="flow">ContentDetailVO (Java 对象)
+  │  ② valueSerializer.serialize()  ← Jackson
+  ▼
+byte[] {"@class":"…","id":"1001",…}   ← 此刻它才有资格上网
+  │  ③ CommandArgs  ④ Channel  ⑤ RESP
+  ▼
+Redis 内存里的 V 字段（Redis 眼里：这只是一段字节）
+  │  读回时反向走一遍
+  ▼
+byte[] → valueSerializer.deserialize() → ContentDetailVO</div>
+<p class="mini"><b>数据流的关键事实：</b>Redis <b>没有</b>参与这次转换，它只是字节的搬运工。
+"对象"这个概念<b>只存在于你的 JVM 里</b>。</p>
+</div>
+<div class="card">
+<h4>4.2 控制流（决定走哪条路）</h4>
+<div class="flow">load(key, loader)
+  │
+  ├─ safeGet(key)  ← Redis 异常在这一层被吃掉
+  │     ├─ 命中非空值 ──────────────→ return（0 次 SQL）
+  │     ├─ 命中空占位符 ────────────→ return null（0 次 SQL）★Day30 伏笔
+  │     ├─ miss ─────────────────→ 走下面
+  │     └─ Redis 挂 ──────────────→ 当作 miss（fail-open）★关键决策
+  │
+  ├─ loader.get()  ← 回源：3 次 SQL + 2 次 Feign
+  │
+  ├─ safeSet(key, value, ttl)
+  │     ├─ value != null → TTL 30min
+  │     └─ value == null → TTL 1min（★必须更短）
+  │
+  └─ return value</div>
+<p class="mini"><b>控制流的关键事实：</b>Redis 挂掉时<b>控制流不改变走向</b>，只是慢一点——
+这就是 fail-open 的字面含义，也是它和 <code>/api/admin/**</code> 查库 fail-close 的分界。</p>
+</div>
+</div>
+
+<h4>4.3 关键决策点全列（今天一共 7 个，每一个都写清了"不这么干会怎样"）</h4>
+<table>
+<tr><th style="width:5%">#</th><th style="width:22%">决策点</th><th style="width:22%">选择</th><th>不这么干会怎样</th></tr>
+<tr><td>①</td><td>Redis 挂了怎么办</td><td><b>fail-open</b>：当 miss，继续回源 DB</td><td>fail-close 会让<b>一个纯加速依赖变成全站可用性的单点</b>。这是本项目第一条 fail-open 铁律，与 <code>/api/admin/**</code> 的 fail-close 恰好相反（判据：放行的后果是不是"越权"）</td></tr>
+<tr><td>②</td><td>缓存哪个对象</td><td>缓存 <b><code>Content</code> 实体</b>，<b>不缓存 <code>ContentDetailVO</code></b></td><td>🔴 VO 里含 <code>liked</code>（<b>按用户变化</b>）。缓存 VO = <b>A 用户的点赞态喂给 B 用户</b>，B 看到已点赞却不亮、亮了却取消不掉。这是最隐蔽也最致命的一类缓存 bug，详见 5.4 块</td></tr>
+<tr><td>③</td><td>更新路径怎么做</td><td><b>只删不写</b>（<code>redisTemplate.delete(key)</code>）</td><td>"更新缓存"并发下互相覆盖，且需要一个"新值覆盖旧值"的正确顺序——缓存拿不到 DB 的事务顺序（见第 1 节方案对比）</td></tr>
+<tr><td>④</td><td>TTL 多少</td><td>正常值 <b>30min</b>、空占位 <b>1min</b>，<b>都带随机偏移</b></td><td>不设 TTL = <b>内存无限增长直到 Redis OOM</b>（本项目 Day 30 才讲雪崩，<b>但"必须有 TTL"今天就得立</b>）。不加随机偏移 = 同一批写入的 key 同时到期 = <b>定时炸弹</b></td></tr>
+<tr><td>⑤</td><td>miss 要不要回填</td><td><b>要，且 miss 也回填</b></td><td>不回填 = 每次 miss 都打 DB，缓存对"查不存在的东西"完全无效，<b>且给攻击者一个免费打 DB 的入口</b>（Day30 展开）</td></tr>
+<tr><td>⑥</td><td>回源时并发怎么办</td><td>今天<b>不加锁</b>（接受重复回源）</td><td>热点 key 过期瞬间 N 个请求一起回源 = <b>缓存击穿</b>。今天故意不加，因为<b>本项目数据量小、且加锁会引入 Redis 不可用时全部请求排队的新风险</b>——Day27 用本地缓存 + Day28 用 Redisson 锁<b>分层解决</b>，今天硬加属于 premature</td></tr>
+<tr><td>⑦</td><td>key 怎么拼</td><td><code>codemark:content:detail:{id}</code></td><td>不带前缀 → 多项目共用一个 Redis 时 <b>key 撞车</b>，且线上无法按前缀定位；<b>把用户可控字符串直接拼进 key</b> → 攻击者可以用 <code>*</code> 或超长串污染 keyspace</td></tr>
+</table>
+
+<!-- ===================== 5 · 讲 ===================== -->
+<h2 id="s5">5 · 讲：逐行走读</h2>
+<div class="know">
+<b>⚠️ 说明：Day26 的代码尚未实现，以下走读的是<b>参考实现（骨架）</b>，每行都写了「在防什么 / 去掉会怎样」。
+用法是：先自己说，再点 <span style="color:#f0b429;font-weight:700">?</span> 对答案；说不下去的那行就是你的认知缺口。
+按 0.4 的纪律——<b>这套代码之后要交给 AI 写，你的产出是"能讲清 + 能预测"，不是"敲得出来"。</b></div>
+
+<h3>块 1 · <code>CacheAsideTemplate</code> — 读路径（今天 L1 的心脏）</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">common/cache/CacheAsideTemplate.java · 读路径</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="cm">// 空值占位符：必须与「真的缓存了一个空串/空对象」区分得开</span></span></div>
+  <div class="cl hot"><span class="ln"> 2</span><span class="src"><span class="kw">static final</span> String NULL_PLACEHOLDER = <span class="st">"__NULL__"</span>;</span></div>
+  <div class="cn"><span class="k">在防：</span>Redis 协议里 <code>$-1</code>（nil）才是 null，但 Java 层拿到的是 <code>null</code> ——<b>那么"这条数据不存在"与"这条数据存在但为空"就无法区分</b>。用固定字符串占位，就多出一个可判等的状态。
+  <br><span class="r">去掉会：</span>miss 时不写任何东西 → 下次请求仍然 miss → <b>每次请求都打 DB</b>。给不存在的 id 提供一个免费的 DB 打穿入口（这就是缓存穿透的雏形，Day30 展开）。功能测试<b>不会红</b>——因为没有一条功能测试会量 DB 的 QPS。</div>
+  <div class="cl"><span class="ln"> 3</span><span class="src"><span class="cm">// 正常值 30min。空值 TTL 必须短得多，理由见块 2 热行</span></span></div>
+  <div class="cl hot"><span class="ln"> 4</span><span class="src"><span class="kw">private static final</span> Duration NORMAL_TTL = Duration.ofMinutes(<span class="st">30</span>);</span></div>
+  <div class="cn"><span class="k">在防：</span>过期时间本身就是<b>兜底</b>。只要 TTL 存在，即使某次删除缓存失败，脏数据也会在 30 分钟内自愈。
+  <br><span class="r">去掉会：</span>永不过期。后果分两条：① <b>内存无上限增长 → Redis 触发 noeviction → 从此所有写入失败</b>（Redis 不会自己崩，但你的缓存会永久写不进去，且看不出来）；② <b>任何一次"该删没删"都会变成永久脏数据</b>，而 Day29 会看到删除缓存本身是可能失败的。
+  <br><span class="cm">30 这个值是权衡不是真理：太长 → 一致性窗口大、脏数据存续久；太短 → 命中率低、白白多打 DB。</span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln"> 6</span><span class="src"><span class="cm">/** 唯一的读入口：命中直接返回，未命中回源并回填。</span></span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">     * 无论中间发生什么，<b>本方法永不抛异常</b> —— 缓存是加速器不是权威源 */</span></div>
+  <div class="cl hot"><span class="ln"> 8</span><span class="src"><span class="kw">public</span> &lt;T&gt; T load(String key, Class&lt;T&gt; type, Supplier&lt;T&gt; loader) {</span></div>
+  <div class="cn"><span class="k">在防：</span>把「从哪读」「缓存什么类型」「怎么回源」三件事<b>收敛到一个方法里</b>，调用方只传一个 lambda。这样 Day27 加本地缓存、Day28 加分布式锁、Day30 加空值短 TTL，<b>全部只改这一个类</b>，接入点一行都不用动。
+  <br><span class="r">去掉会（不收敛，各处手写 try-catch）：</span>第 3 个接入点就会漏掉 catch → Redis 一挂，只有那个接口 500，<b>而你不知道还有几个这样的接口</b>。这是"散点 try-catch"的典型失败模式：漏一个不报错，线上才发现。</div>
+  <div class="cl"><span class="ln"> 9</span><span class="src">    Object cached = safeGet(key);</span></div>
+  <div class="cl hot"><span class="ln">10</span><span class="src">    <span class="kw">if</span> (cached != <span class="kw">null</span>) {</span></div>
+  <div class="cn"><span class="k">在防：</span>先分「命中 / 未命中」两条控制流，命中就不碰 DB。这是缓存<b>唯一</b>能省下东西的地方。
+  <br><span class="r">去掉会：</span>永远走回源路径 → 缓存命中率 0，<b>代码"正确"但等于没接缓存</b>。这类退化不会报错，只会体现在 Day35 的压测数字上。</div>
+  <div class="cl hot"><span class="ln">11</span><span class="src">        <span class="kw">return</span> NULL_PLACEHOLDER.equals(cached) ? <span class="kw">null</span> : type.cast(cached);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>两件事</b>——① 命中占位符要还原成 <code>null</code>（否则调用方收到一个字符串 <code>"__NULL__"</code> 当成对象用）；② <code>type.cast</code> 而不是 <code>(T)</code> 强转，让类型不匹配<b>在这里</b>抛，而不是散落到调用方的业务代码里。
+  <br><span class="r">去掉会（判等部分）：</span><code>type.cast("__NULL__")</code> → <b>ClassCastException</b>。而这个异常的<b>栈顶在 Redis 反序列化里、栈底在业务代码里</b>，日志里一个 "redis" 字都搜不到，你会先去查 Mapper。
+  <br><span class="r">去掉会（cast 换成 (T)）：</span>同样炸，但栈更短、信息更少 —— 异常从"带上下文"退化成"一句类型转换失败"。
+  <br><span class="cm">⚠️ 判等方向也重要：必须 <code>NULL_PLACEHOLDER.equals(cached)</code>，常量在前。反过来写 <code>cached.equals(NULL_PLACEHOLDER)</code> 在 cached 为 null 时 NPE —— 而这里 cached 已经判过非 null，所以本例安全，但<b>常量在前是零成本的防御习惯</b>。</span></div>
+  <div class="cl"><span class="ln">12</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">13</span><span class="src">    T value = loader.get();   <span class="cm">// 回源：这里是 DB / Feign，最贵的一步</span></span></div>
+  <div class="cl hot"><span class="ln">14</span><span class="src">    safeSet(key, value == <span class="kw">null</span> ? NULL_PLACEHOLDER : value,</span></div>
+  <div class="cn"><span class="k">在防：</span><b>miss 也要回填</b>——这是防穿透的伏笔（Day30 补完）。另外：回源拿到 null 时<b>存占位符而不是什么都不存</b>，否则攻击者（或手滑的用户）用一个不存在的 id 就能把 DB 打满。
+  <br><span class="r">去掉会：</span>查不存在的东西永远穿透到 DB。
+  <br><span class="cm">⚠️ 这里有个容易忽略的点：<code>value == null</code> 判断必须在 loader 返回<b>之后</b>，不能提前按"大概是 miss"就写占位符 —— 否则会先写占位、再被真值覆盖，中间有个窗口返回 null。</span></div>
+  <div class="cl hot"><span class="ln">15</span><span class="src">            value == <span class="kw">null</span> ? NULL_TTL : jitter(NORMAL_TTL));</span></div>
+  <div class="cn"><span class="k">在防：</span><b>空值 TTL 必须远短于正常值</b>。因为占位符代表"我刚查过，确实没有"——这句话只在<b>短时间内</b>为真。用户此刻新建了一条内容，若占位符还要挂 30 分钟，那条内容<b>整整 30 分钟不可见</b>（详情页报 2001）。
+  <br><span class="r">去掉会（空值也用 30min）：</span>功能测试<b>几乎不可能发现</b>——它要求"先查不存在的 id、再创建、间隔 < TTL、再查"，而绝大多数测试创建完立刻查，中间毫秒级。生产表现是<b>偶发的"我明明发了怎么打不开"</b>，用户投诉零星且无法复现。
+  <br><span class="cm">⚠️ 连带第二问：为什么空值 TTL 不能<b>更长</b>？那正是防穿透需要的 —— 空值缓存活得越久，打不存在的 id 越打不到 DB。本项目取 1min，是"接受少量穿透"换"新内容立刻可见"。</span></div>
+  <div class="cl"><span class="ln">16</span><span class="src">    <span class="kw">return</span> value;</span></div>
+  <div class="cl"><span class="ln">17</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<h3>块 2 · <code>CacheAsideTemplate</code> — 三个私有方法（降级方向全在这里）</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">common/cache/CacheAsideTemplate.java · 降级与失效</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln">18</span><span class="src"><span class="kw">private</span> Object safeGet(String key) {</span></div>
+  <div class="cl hot"><span class="ln">19</span><span class="src">    <span class="kw">try</span> { <span class="kw">return</span> redis.opsForValue().get(key); }</span></div>
+  <div class="cn"><span class="k">在防：</span>包住<b>所有</b> Redis 异常（连接失败 / 命令超时 / 反序列化失败 / 服务端返回 -NOAUTH），统一降级成"当作没命中"。
+  <br><span class="r">去掉会：</span>Redis 一挂 → <code>RedisConnectionFailureException</code> 一路抛到 Controller → <b>整个详情页 500</b>。而详情页的用户价值 100% 在 content 那张表上，Redis 的边际价值接近 0。<b>拿一个 100% 的功能换一个 0% 的优化，方向反了。</b>
+  <br><span class="cm">⚠️ catch <code>Exception</code> 而不是具体异常类，是<b>刻意的</b>：Redis 的异常树很深（ConnectionFailure / CommandTimeout / SystemException / DataAccessException…），只 catch 一种 = 其余全部穿透。你项目里 <code>AuthorAssembler</code> 也是同一个决定。</span></div>
+  <div class="cl hot"><span class="ln">20</span><span class="src">    <span class="kw">catch</span> (Exception e) {</span></div>
+  <div class="cn"><span class="k">在防：</span>catch 住之后<b>必须降级而不是重抛</b>，这是 fail-open 的落点。
+  <br><span class="r">去掉会（或改成里面再抛）：</span>fail-close。判据在第 4 节决策点 ①：<b>放行的后果是不是"越权"</b>。缓存挂了放行 = 只是慢 → fail-open；<code>/api/admin/**</code> 查库失败放行 = 越权 → fail-close。<b>同一个"失败"，两种方向，靠后果性质判，不靠"是不是安全相关"一刀切。</b></div>
+  <div class="cl hot"><span class="ln">21</span><span class="src">        log.warn(<span class="st">"缓存读取失败，降级回源: key={}, err={}"</span>, key, e.getMessage());</span></div>
+  <div class="cn"><span class="k">在防：</span>降级是<b>被藏起来的故障</b>，不记日志 = 永久无声。第一天有人写 <code>catch { return null; }</code> 静默降级，第二天你以为缓存生效了，压测发现命中率一直是 0 —— <b>而系统里没有一条线索指向它</b>。
+  <br><span class="r">去掉会：</span>故障静默，<b>最长可能要几天才被发现</b>（表现只是"性能没上去"）。warn 级别而非 error：它不该触发告警，但必须可查。
+  <br><span class="cm">⚠️ 只打 <code>e.getMessage()</code>，不打堆栈：Redis 异常消息通常已经含 host:port 与原因（如 <code>Connection refused</code>），够定位；打全栈会刷屏。这与你 Day13 <code>incrementViewCount</code> 用 debug 的理由不同——那个是<b>可容忍且高频</b>的，这个是<b>不可容忍但低频</b>的。</span></div>
+  <div class="cl"><span class="ln">22</span><span class="src">        <span class="kw">return null</span>;   <span class="cm">// 关键：返回 null = 当作 miss，继续往下回源</span></span></div>
+  <div class="cl"><span class="ln">23</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">24</span><span class="src">}</span></div>
+  <div class="cl"><span class="ln">25</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln">26</span><span class="src"><span class="cm">/** 写路径：只删不写。删除失败也只记日志，等 TTL 自然过期兜底 */</span></span></div>
+  <div class="cl hot"><span class="ln">27</span><span class="src"><span class="kw">public void</span> evict(String key) {</span></div>
+  <div class="cn"><span class="k">在防：</span>更新路径唯一的动作是"把缓存删掉，让下次读重建"。
+  <br><span class="r">去掉会（改成"写新值进缓存"，即 @CachePut 那套）：</span>并发写互相覆盖，且需要一个"后写的应该赢"的正确顺序 —— <b>但缓存根本拿不到 DB 的事务提交顺序</b>。审核员下架（A 开始）→ 作者编辑（B 开始）→ B 先提交 → A 后提交：
+  <table style="margin:6px 0;font-size:12.5px"><tr><th>时刻</th><th>DB 真相</th><th>缓存（write-through）</th><th>缓存（delete）</th></tr>
+  <tr><td>B 提交</td><td>编辑后的内容</td><td>写 B</td><td>删掉</td></tr>
+  <tr><td>A 提交（下架）</td><td><b>下架</b></td><td>写 A（status=2）</td><td>删掉</td></tr>
+  <tr><td>下次读</td><td>下架</td><td>读到 A ✔</td><td>重建 → 读到下架 ✔</td></tr></table>
+  反过来<b>A 先提交、B 后提交</b>时：DB 真相 = 编辑后的已下架内容，write-through 缓存里却是 B 写的旧快照（status=1 已发布）→ <b>下架内容重新可见</b>，直到 TTL 到期。删除缓存没有这个问题。</div>
+  <div class="cl hot"><span class="ln">28</span><span class="src">    <span class="kw">try</span> { redis.delete(key); } <span class="kw">catch</span> (Exception e) { log.warn(<span class="st">"缓存删除失败，等TTL过期"</span>, key, e.getMessage()); }</span></div>
+  <div class="cn"><span class="k">在防：</span>删除缓存<b>同样可能失败</b>，而这次失败的后果是"用户看到旧数据"。所以它必须有 TTL 兜底（块 1 热行 ④ 已埋），并且不能因为它失败就让整个更新接口 500 —— <b>DB 已经提交了</b>，此时抛异常等于告诉用户"你没成功"，而他刷新一下就看到了。
+  <br><span class="r">去掉会（不留 try-catch）：</span>Redis 抖一下 → <b>发布/审核接口全线 500，但数据其实已经写进 DB 了</b>。用户重试 → Day12 的幂等问题浮现（同一条内容发两次）。
+  <br><span class="cm">⚠️ 与 Day23 通知的同步落库正好相反：那笔必须同步（入队失败则静默失效），因为它<b>没有 DB 兜底</b>。缓存删除有 TTL 兜底 → 可以吞。<b>"能不能吞"取决于有没有第二道防线，不取决于是不是写操作。</b></span></div>
+  <div class="cl"><span class="ln">29</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<h3>块 3 · <code>RedisConfig</code> — 序列化器装配（决定缓存里存的是不是人话）</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">common/config/RedisConfig.java · 序列化</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln">30</span><span class="src"><span class="kw">@Bean</span></span></div>
+  <div class="cl hot"><span class="ln">31</span><span class="src"><span class="kw">public</span> RedisTemplate&lt;String, Object&gt; redisTemplate(RedisConnectionFactory factory) {</span></div>
+  <div class="cn"><span class="k">在防：</span>定义一个叫 <code>redisTemplate</code> 的 bean，会让 Spring Boot 的自动装配那个<b>不再创建</b>（<code>@ConditionalOnMissingBean(name = "redisTemplate")</code>）。这是"接管默认配置"的唯一入口。
+  <br><span class="r">去掉会（不起 bean 或 bean 名字对不上）：</span>你配的序列化器<b>完全不起作用</b>，而代码不报任何错——缓存照常工作，只是里面全是 JDK 二进制。排障时你会以为"配置写了没生效"，去反复改 yml，改多少遍都没用。
+  <br><span class="cm">⚠️ bean 的<b>名字</b>比类型更重要：写成 <code>myRedisTemplate</code>，自动装配的那个 bean 依然被创建并注入，你的配置被完全绕过。<b>这就是"看起来配了其实没配"的根因。</b></span></div>
+  <div class="cl"><span class="ln">32</span><span class="src">    RedisTemplate&lt;String, Object&gt; template = <span class="kw">new</span> RedisTemplate&lt;&gt;();</span></div>
+  <div class="cl hot"><span class="ln">33</span><span class="src">    template.setKeySerializer(RedisSerializer.string());</span></div>
+  <div class="cn"><span class="k">在防：</span>key 必须是<b>可读字符串</b>，因为排障时你唯一的手段是 <code>redis-cli KEYS "codemark:*"</code> + <code>GET</code>。key 是 JDK 二进制的话，<code>GET</code> 出来是乱码，你连"到底缓存了哪些 id"都确认不了。
+  <br><span class="r">去掉会（沿用默认 JDK 序列化 key）：</span>缓存功能完全正常、命中率正常、<b>所有自动化测试全绿</b>——因为没有一条测试会去 <code>redis-cli</code> 里看 key。你会在某天排查"为什么改了代码缓存没生效"时彻底卡住。</div>
+  <div class="cl hot"><span class="ln">34</span><span class="src">    template.setValueSerializer(<span class="kw">new</span> GenericJackson2JsonRedisSerializer(buildRedisObjectMapper()));</span></div>
+  <div class="cn"><span class="k">在防：</span>value 用 JSON 而不是 JDK 序列化 —— <b>体积小 2-3 倍（同样内存能装的 key 多 2-3 倍，命中率直接上去）、跨语言可读、不存类名耦合</b>。
+  <br><span class="r">去掉会（沿用 Boot 默认 <code>JdkSerializationRedisSerializer</code>）：</span>① 体积翻两三倍 → 缓存容量白扔；② 字节里带全限定类名 → <b>改一次包名，全部历史缓存反序列化失败</b>；③ JDK 7u21 前的反序列化漏洞是真实攻击面（<code>redis-cli</code> 塞一段 gadget 链进去，Redis 会替你反序列化）。
+  <br><span class="cm">⚠️ 代价必须知道：<code>GenericJackson2JsonRedisSerializer</code> 会在 JSON 里塞一个 <code>"@class"</code> 类型标记，否则反序列化时不知道该造哪个类。它把"内部类名"写进了存储介质，<b>重构改包名时老缓存全部报废</b>（表现为功能正常但缓存永久失效 + 日志刷 warn）。这是"省事 vs 可控"的真实权衡，面试能讲出来就是加分项。</span></div>
+  <div class="cl hot"><span class="ln">35</span><span class="src"><span class="kw">private</span> ObjectMapper buildRedisObjectMapper() { ... }   <span class="cm">// 见下</span></span></div>
+  <div class="cn"><span class="k">在防：</span><b>给 Redis 单独建一个 ObjectMapper，不复用 MVC 的那个。</b>这是本项目特有的一条约束：
+  <br>· MVC 的 mapper 注册了 <code>Long → String</code>（契约 0.7，雪花 ID 19 位超出 JS 安全整数）。<b>Redis 的数据浏览器永远看不到，这项注册对它毫无意义，只会白白让缓存里的数字变字符串、体积变大。</b>
+  <br>· 反过来，<b>它必须注册 <code>JavaTimeModule</code></b>，否则 <code>LocalDateTime</code> 序列化成 <code>[2026,10,11,19,10]</code> 数组，配置不同或换台机器读就是抛异常。
+  <br><span class="r">去掉会（直接复用 MVC 的 ObjectMapper）：</span>能用，但把"给浏览器看的格式"和"给自己看的格式"绑死在一个 bean 上——将来为了让某个接口的 JSON 好看调了 MVC 的 mapper，<b>Redis 里已存的老数据可能就读不出来了</b>，而这两件事本不该有耦合。
+  <br><span class="r">去掉会（用 <code>new GenericJackson2JsonRedisSerializer()</code> 无参）：</span>它内部自建的 mapper <b>不认识 <code>LocalDateTime</code></b> → 首次写入 detail（含 createdAt）就可能踩时间序列化坑。<b>所以显式建 mapper 是必须的，不是洁癖。</b></div>
+  <div class="cl hot"><span class="ln">36</span><span class="src">    template.afterPropertiesSet();</span></div>
+  <div class="cn"><span class="k">在防：</span><code>afterPropertiesSet()</code> 做<b>校验与收尾</b>：检查 serializers 是否为 null、初始化 <code>defaultSerializer</code>。<b>漏掉它 → 注入时不报错、第一次用时才 NPE。</b>
+  <br><span class="r">去掉会：</span>运行时才炸，栈里是 <code>RedisTemplate</code> 内部，<b>看不出是你配置漏了一步</b>。这是"启动期检查"的价值——它把问题从"线上偶发"提前到"启动必挂"。
+  <br><span class="cm">⚠️ 与 Day14/15 的「先校验后副作用」同源：<b>能在构造期发现的问题，绝不留到运行期</b>。</span></div>
+  <div class="cl"><span class="ln">37</span><span class="src">    <span class="kw">return</span> template;</span></div>
+  <div class="cl"><span class="ln">38</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<h3>块 4 · 接入点 — <b>今天真正要讲清的一件事：缓存哪个对象</b></h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">content/cache/ContentCache.java + ContentServiceImpl.getDetail</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln">39</span><span class="src"><span class="cm">/** 内容缓存门面：key 规则 + 类型声明 + 回源逻辑，都收在这一层 */</span></span></div>
+  <div class="cl"><span class="ln">40</span><span class="src"><span class="kw">public</span> Content loadEntity(Long id) {</span></div>
+  <div class="cl hot"><span class="ln">41</span><span class="src">    <span class="kw">return</span> cacheTemplate.load(CacheKeys.contentDetail(id), Content.<span class="kw">class</span>,</span></div>
+  <div class="cn"><span class="k">在防：</span><b>缓存的是 <code>Content</code> 实体，不是 <code>ContentDetailVO</code>。</b>这是今天最重要的一个决策，理由是 VO 里混了<b>按用户变化</b>的字段。
+  <br>· <code>Content</code> = 数据库里那行事实，<b>对所有用户完全相同</b> → 可以共享。
+  <br>· <code>ContentDetailVO</code> 里含 <code>liked</code>（Day19-25 加的，来自 interaction-service）→ <b>同一个 contentId，用户 A 缓存了 liked=true，用户 B 命中后看到自己也"点赞过"</b>。
+  <br><span class="r">去掉会（把整个 VO 缓存）：</span>A 点赞 → A 的请求把 <code>liked=true</code> 写进缓存 → B 打开同一个内容，按钮<b>亮着但 B 从没点过</b>；B 一点，接口判定"已点赞"，变成取消点赞 → <b>B 永远点不出那个赞，且他的数据被污染了</b>。
+  <br><span class="cm">🔴 为什么它不会被任何测试发现：功能测试通常「登录 A → 操作 → 断言 A 的结果」，<b>从不用 B 再访问一次</b>。所以必须有一个<b>跨用户</b>的断言：「A 点赞后，用 B 的 token 打开同一内容，liked 必须为 false 且按钮不亮」。这是今天要交给 AI 的<b>红灯清单第 1 条</b>。</span></div>
+  <div class="cl"><span class="ln">42</span><span class="src">            () <span class="kw">-&gt;</span> contentMapper.selectById(id));</span></div>
+  <div class="cl"><span class="ln">43</span><span class="src">}</span></div>
+  <div class="cl"><span class="ln">44</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln">45</span><span class="src"><span class="cm">// ---- 接入点：getDetail 拆成「取事实」+「组装」两段 ----</span></span></div>
+  <div class="cl hot"><span class="ln">46</span><span class="src">    Content content = contentCache.loadEntity(contentId);   <span class="cm">// 可能来自缓存</span></span></div>
+  <div class="cn"><span class="k">在防：</span>把"取数据"和"组装响应"分开。<b>只有前半段能缓存，后半段（含 Feign、含 per-user 字段）永远实时。</b>
+  <br><span class="r">去掉会（整体缓存 VO，块 4 热行 ① 的反面）：</span>见上。
+  <br><span class="r">去掉会（整体都不缓存，今天之前的状态）：</span>每请求 3 次 SQL + 2 次 Feign，热点内容下这就是打挂连接池的那只手。
+  <br><span class="cm">⚠️ 注意顺序：<code>requireVisible</code> 必须在<b>拿到 content 之后</b>，因为它要读 <code>content.getStatus()</code> 和 <code>getUserId()</code>。<b>如果 content 来自缓存且是下架内容还没被删缓存</b>，那 status 就是旧的——这正是 <code>evict</code> 必须挂在审核状态变更上的原因。</span></div>
+  <div class="cl"><span class="ln">47</span><span class="src">    requireVisible(content, requester);   <span class="cm">// 鉴权永远读实时拿到的 content，不读缓存副本之外的东西</span></span></div>
+  <div class="cl"><span class="ln">48</span><span class="src">    <span class="kw">return</span> toDetail(content, requester);    <span class="cm">// 组装段：Feign 取昵称/点赞态，实时</span></span></div>
+  <div class="cl"><span class="ln">49</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<div class="crit">
+<b>块 4 是今天的 L1 落点。必答两问：</b><br>
+<b>① 缓存 <code>Content</code> 而不是 <code>ContentDetailVO</code>，理由是什么？</b>（per-user 字段串号，且没有任何功能测试会红）<br>
+<b>② 缓存的 <code>Content</code> 里 <code>status</code> 可能是旧的，那审核下架怎么立刻生效？</b>
+→ 答案：<b>下架成功的同一事务之后，立刻 <code>contentCache.evict(id)</code>。</b>而且 Day24 定的「审计写入必须与状态变更同事务」正好提供了这个挂载点——<b>状态改了、审计写了、缓存删了，三件事一次做完</b>。<br>
+<b>⚠️ 这里有个更隐蔽的陷阱要自己想到：<code>evict</code> 只能拦"走这个类改状态的路径"。Day24 的 <code>ContentReviewService</code> 和可能的定时任务、数据修复脚本，只要有人直接调 <code>lambdaUpdate()</code> 改 status，<b>缓存就漏删了</b>。通用招：<b>凡是绕过 Service 直接改这张表的地方，都是缓存一致性的漏洞</b>——和 Day24「绕过网关直调要兜最后一道」是同一类思维。
+</div>
+
+<h3>块 5 · <code>CacheKeys</code> — key 规范（最便宜的一块，也最容易忘）</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">common/cache/CacheKeys.java · key 命名</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln">50</span><span class="src"><span class="kw">public final class</span> CacheKeys {</span></div>
+  <div class="cl hot"><span class="ln">51</span><span class="src">    <span class="kw">private static final</span> String PREFIX = <span class="st">"codemark:"</span>;</span></div>
+  <div class="cn"><span class="k">在防：</span>多项目共用一个 Redis 时避免 key 撞车；以及线上排障时能按前缀定位（<code>SCAN 0 MATCH codemark:content:*</code>）。
+  <br><span class="r">去掉会（用裸 id 当 key）：</span>本项目独占 Redis 时没事，但换个环境（连了共享实例）<code>key:1001</code> 会和别人的 <code>key:1001</code> 撞成一个 key → <b>读到别人的数据</b>，而两边都不知道发生了什么。
+  <br><span class="cm">⚠️ 同类坑你在 Day16 踩过：分片临时目录没配就默默写到当前工作目录。这里同理——<b>"没配置"要失败，不要有默认值</b>。</span></div>
+  <div class="cl hot"><span class="ln">52</span><span class="src">    <span class="kw">public static</span> String contentDetail(Long id) {</span></div>
+  <div class="cn"><span class="k">在防：</span>用 <b><code>业务:对象:标识</code></b> 三段式冒号分隔，而不是自己发明的 <code>-</code> 或 <code>_</code> 分隔。<b>冒号是 Redis 官方推荐的命名空间分隔符</b>，因为 <code>redis-cli --scan --pattern</code> 与各类可视化工具都默认按冒号做层级。
+  <br><span class="r">去掉会（用 <code>content_detail_1001</code> 这类自定义分隔符）：</span>功能完全一样，但线上按前缀批量清理/统计时写不出通配规则。
+  <br><span class="cm">⚠️ 还有一个更硬的要求：<b>key 里绝不能直接拼用户可控的任意字符串</b>。否则 <code>KEYS *</code> 风格的注入（传一个含 <code>*</code> 或几十万字符的串）能污染整个 keyspace 或打爆内存。<b>本项目 contentId 是雪花 ID（服务端生成的 Long），天然安全——但这是"碰巧安全"，要在注释里写明理由，防止后人改成 String。</b></span></div>
+  <div class="cl"><span class="ln">53</span><span class="src">        <span class="kw">return</span> PREFIX + <span class="st">"content:detail:"</span> + id;</span></div>
+  <div class="cl"><span class="ln">54</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">55</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<!-- ===================== 6 · 找 ===================== -->
+<h2 id="s6">6 · 找：下面这段代码被我改动过，找出动了哪里</h2>
+<p class="mini">埋了 <b>4 处雷</b>，性质各不相同（类型错误 / 降级方向 / 雪崩 / 原子性）。
+先自己找，找完再点开对答案。目标：4 处找全。</p>
+<div class="cb">
+  <div class="cbhead"><span class="t">CacheAsideTemplate.java · 「被改动版」（有雷）</span></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="kw">public</span> &lt;T&gt; T load(String key, Class&lt;T&gt; type, Supplier&lt;T&gt; loader) {</span></div>
+  <div class="cl"><span class="ln"> 2</span><span class="src">    Object cached = safeGet(key);</span></div>
+  <div class="cl"><span class="ln"> 3</span><span class="src">    <span class="kw">if</span> (cached != <span class="kw">null</span>) {</span></div>
+  <div class="cl"><span class="ln"> 4</span><span class="src">        <span class="kw">return</span> (T) cached;                    <span class="cm">// ← 雷 1</span></span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln"> 6</span><span class="src">    T value = loader.get();</span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">    safeSet(key, value == <span class="kw">null</span> ? NULL_PLACEHOLDER : value,</span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src">            value == <span class="kw">null</span> ? NORMAL_TTL : NORMAL_TTL);   <span class="cm">// ← 雷 2</span></span></div>
+  <div class="cl"><span class="ln"> 9</span><span class="src">    <span class="kw">return</span> value;</span></div>
+  <div class="cl"><span class="ln">10</span><span class="src">}</span></div>
+  <div class="cl"><span class="ln">11</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln">12</span><span class="src"><span class="kw">private</span> void safeSet(String key, Object value, Duration ttl) {</span></div>
+  <div class="cl"><span class="ln">13</span><span class="src">    <span class="kw">try</span> {</span></div>
+  <div class="cl"><span class="ln">14</span><span class="src">        redis.opsForValue().set(key, value);      <span class="cm">// ← 雷 3</span></span></div>
+  <div class="cl"><span class="ln">15</span><span class="src">        redis.expire(key, ttl);</span></div>
+  <div class="cl"><span class="ln">16</span><span class="src">    } <span class="kw">catch</span> (Exception e) { log.warn(<span class="st">"缓存写入失败"</span>, key, e.getMessage()); }</span></div>
+  <div class="cl"><span class="ln">17</span><span class="src">}</span></div>
+  <div class="cl"><span class="ln">18</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln">19</span><span class="src"><span class="kw">private</span> Object safeGet(String key) {</span></div>
+  <div class="cl"><span class="ln">20</span><span class="src">    <span class="kw">try</span> { <span class="kw">return</span> redis.opsForValue().get(key); }</span></div>
+  <div class="cl"><span class="ln">21</span><span class="src">    <span class="kw">catch</span> (RedisConnectionFailureException e) {</span></div>
+  <div class="cl"><span class="ln">22</span><span class="src">        <span class="kw">throw new</span> BusinessException(ErrorCode.SYSTEM_ERROR);   <span class="cm">// ← 雷 4</span></span></div>
+  <div class="cl"><span class="ln">23</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">24</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<details>
+<summary>🔴 雷 1（第 4 行）· 类型安全 · 把 <code>type.cast</code> 换成无检查强转</summary>
+<div class="body">
+<b>我动了什么：</b>把 <code>return NULL_PLACEHOLDER.equals(cached) ? null : type.cast(cached);</code> 简化成了 <code>return (T) cached;</code>——判等和 cast 检查一起没了。
+<br><b>后果：</b>缓存里存的是占位符字符串 <code>"__NULL__"</code>（<code>safeGet</code> 返回的是一个 String，不是 <code>Content</code>），
+<code>(T) cached</code> 是<b>编译期就消失的检查</b>，运行期在这里<b>什么都不会抛</b>；
+直到调用方调用 <code>content.getTitle()</code> 时才抛 <code>ClassCastException: String cannot be cast to Content</code>。
+<br><b>怎么发现 / 为什么难发现：</b>① <b>抛错的位置与原因分离</b>——真正的原因是"缓存里存了错误类型"，栈顶却在业务代码；
+② <b>只影响"查不存在的内容"这一条路径</b>，功能测试查已存在内容时永远命中正常值，<b>全绿</b>；
+③ 类名是 String，栈里<b>没有任何 redis 字样</b>，第一反应会去查 Mapper。
+<br><b>正确做法：</b><code>return NULL_PLACEHOLDER.equals(cached) ? null : type.cast(cached);</code>
+——<b>判等负责业务语义，cast 负责把类型错误钉在正确的层上。</b>
+<br><span class="pill p-purple">通用规则</span> Java 的泛型是<b>类型擦除</b>的，<code>(T)</code> 只是一句注释。要真检查必须用 <code>Class.cast</code>。
+</div>
+</details>
+
+<details>
+<summary>🔴 雷 2（第 8 行）· 一致性 + 雪崩 · 空值 TTL 与正常值相同，并去掉了随机偏移</summary>
+<div class="body">
+<b>我动了什么：</b><code>value == null ? NULL_TTL : jitter(NORMAL_TTL)</code> → <code>value == null ? NORMAL_TTL : NORMAL_TTL</code>。
+<br><b>后果（两个，只看一个就会漏）：</b>
+<br>① <b>新发布的内容长时间不可见。</b>用户查一个不存在的 id → 写入占位符挂 30 分钟 → 用户此刻发布该内容 → 接下来 30 分钟内任何人访问都是 2001「内容不存在」。
+<br>② <b>缓存雪崩。</b><code>jitter</code> 去掉后，<b>同一批写入的 key 在同一秒集体到期</b> → 该批请求全部穿透到 DB。内容发布的 QPS 是脉冲式的（作者集中投稿、或批量导入），<b>这批 key 的创建时间天然集中</b> → 雪崩窗口和发布窗口重合。
+<br><b>怎么发现 / 为什么难发现：</b>① 第 ① 条要求"先查不存在 → 再创建 → 隔 TTL → 再查"，<b>本地几乎不可能复现</b>（要等 30 分钟）；
+② 第 ② 条要靠<b>监控</b>（命中率周期性掉到 0、DB QPS 出现规则锯齿），<b>没有任何单条测试能发现</b>；
+③ 现象是<b>零星用户投诉</b>，不是报错，<b>没人会立刻联想到 TTL</b>。
+<br><b>正确做法：</b><code>value == null ? NULL_TTL : jitter(NORMAL_TTL)</code>，两个分支必须不同。
+<br><span class="pill p-purple">通用规则</span> <b>"两个分支恰好相同"是代码审查里最该警觉的信号之一</b>——它通常意味着有人删掉了某个判断，或某个参数根本没起作用（Day24 的 <code>toDbStatus</code>/<code>toContractStatus</code> 就是同源事故）。
+</div>
+</details>
+
+<details>
+<summary>🔴 雷 3（第 14–15 行）· 原子性 · <code>set</code> 与 <code>expire</code> 拆成两条命令</summary>
+<div class="body">
+<b>我动了什么：</b>把 <code>redis.opsForValue().set(key, value, ttl)</code>（一条命令）拆成了 <code>set(key, value)</code> + <code>expire(key, ttl)</code>（两条命令）。
+<br><b>后果：</b>两条命令之间存在窗口。若在 <code>set</code> 成功、<code>expire</code> 未执行时进程崩溃/被 kill/连接断开，
+<br>→ <b>这个 key 永久不过期</b>。后果是<b>叠加且不可逆</b>的：① 该 key 永远返回旧值，<b>更新时的 <code>evict</code> 之后会被新值覆盖，问题暂时看不见，但 TTL 兜底已经没了</b>；
+② 长期累积一批永不过期的 key → <b>Redis 内存单调增长</b> → 触发 noeviction → <b>从此所有缓存写入失败</b>（而读仍然工作，功能看起来完全正常，只是性能退化到零）。
+<br><b>怎么发现 / 为什么难发现：</b>① <b>本地 100% 复现不了</b>——需要恰好在两条命令之间进程死掉；
+② 内存增长是<b>以天为单位的</b>，当天没有任何异常；
+③ 最阴的一点：<b>出事的时候 Redis 不报错，只是"写不进去了"</b>，日志里唯一线索是一条 <code>safeSet</code> 的 warn（可能被你没注意）。
+<br><b>正确做法：</b><code>redis.opsForValue().set(key, value, ttl)</code>——<b>它底层就是一条 <code>SET key value PX &lt;毫秒&gt;</code> 命令</b>，设值与设过期在 Redis 侧原子完成。永远不要拆成 <code>SET</code> + <code>EXPIRE</code>。
+<br><span class="pill p-purple">通用规则</span> <b>"多步操作"必须有单步等价物时，永远用单步。</b>同理适用于：<code>SET</code>+<code>EXPIRE</code>、<code>SETNX</code>+<code>EXPIRE</code>（后者更致命：<code>SETNX</code> 成功、<code>EXPIRE</code> 失败 = 一把永不过期的锁）。
+</div>
+</details>
+
+<details>
+<summary>🔴 雷 4（第 21–22 行）· 可用性（最贵的一条）· catch 窄化 + 改成 fail-close</summary>
+<div class="body">
+<b>我动了什么：</b><code>catch (Exception e) { log.warn(...); return null; }</code> → <code>catch (RedisConnectionFailureException e) { throw new BusinessException(SYSTEM_ERROR); }</code>。窄化 catch <b>并且</b>把方向从 fail-open 改成了 fail-close。
+<br><b>后果：</b><b>Redis 一挂，content-service 的所有详情/列表接口全站 500</b>（而且登录、发布这些<b>完全不碰 Redis</b> 的接口也会被拖死，因为它们共享同一个 Tomcat 线程池）。
+<br><b>更隐蔽的一层：</b>只 catch <code>RedisConnectionFailureException</code>，意味着
+<code>RedisCommandTimeoutException</code>（Redis 卡住但没断）、<code>RedisSystemException</code>（<code>-NOAUTH</code> / <code>-OOM</code>）、反序列化异常<b>全部穿透</b>。
+→ <b>Redis 只是"变慢"而不是"断开"（比如一个 <code>KEYS *</code> 打满 CPU）时，本版会全线 500，而原版只是变慢。</b>
+<br><b>怎么发现 / 为什么难发现：</b>① 停掉 Redis 这个动作<b>看起来像压测</b>，很容易被当成"测试环境正常"；
+② <b>故障面被误判为 Redis</b>，排查方向会去查网络/配置，而不是查"为什么缓存的失败能影响不依赖它的接口"；
+③ <code>RedisConnectionFailureException</code> 只在<b>连接建立失败</b>时抛——如果 Redis 是<b>假死</b>（进程在、端口通、不响应），<b>这个雷看起来完全没触发</b>，你会以为它是安全的。
+<br><b>正确做法：</b><code>catch (Exception e) { log.warn(...); return null; }</code>——宽 catch + 降级成 miss。
+<br><span class="pill p-purple">通用规则</span> <b>fail-close 只用在"放行 = 越权"的路径上</b>（你的 <code>/api/admin/**</code> 查库失败 = fail-close）；
+<b>缓存这种"失败只是变慢"的路径一律 fail-open</b>。判据是<b>失败后果的性质</b>，不是"是不是安全相关"。
+<br>⚠️ 窄 catch 是这里最值得记住的半句：<b>你 catch 的类型越窄，穿透进来的异常就越多，而每一种穿透都是一条你没准备过的失败路径。</b>
+</div>
+</details>
+
+<div class="tip"><b>四处的共同点（这才是「找」这一节真正要教的东西）：</b>
+<b>① 没有一处会让"正常功能测试"变红。</b>雷 1 测查不存在的内容、雷 2 要等 TTL、雷 3 要崩溃在两条命令中间、雷 4 要停 Redis。
+<br>→ <b>结论：缓存相关的 bug 天然逃过功能测试，必须靠「预测题 + 压测 + 监控 + 人工构造时序」四种手段。</b>这就是为什么 0.4 要单开一条压测线、Day35 要专门压测。
+<br><b>② 没有一处会打日志。</b>四种的现场分别是：类型错误、零星用户投诉、内存缓慢增长、全站 500。<b>只有雷 4 会让人立刻发现——而它恰恰是最容易修的那个。</b>
+</div>
+
+<!-- ===================== 7 · 预测 ===================== -->
+<h2 id="s7">7 · 预测：先说会返回什么，再对答案</h2>
+<p class="mini">6 道，含 <b>2 道陷阱题</b>（直觉答案是错的那种）。先写答案再点开。</p>
+
+<div class="q">
+<div class="qt">预测 1 · 正常路径</div>
+<code>redis-cli GET codemark:content:detail:1001</code> 返回了 <code>$-1</code>。
+对应到你的 Java 代码，<code>redis.opsForValue().get(key)</code> 返回什么？<code>load()</code> 走哪条分支？最终发出几次 SQL？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b>返回 <code>null</code> → <code>load()</code> 判 <code>cached != null</code> 为 false → 走回源 → 3 次 SQL + 2 次 Feign（按 Day13 的详情链路）→ 回填 → 返回。
+<br><b>为什么：</b>RESP 的 <code>$-1</code> 是 nil，Lettuce 解码成 <code>RedisValue.empty()</code>，Spring Data Redis 转成 <code>null</code>。
+<br><b>陷阱在哪：</b>直觉容易答"返回空字符串 <code>""</code>"——因为 Redis 里"没有这个 key"和"这个 key 是空的"在终端上看起来一样。
+<br><b>追问自己：</b><code>$0</code>（空串）在 Java 侧是什么？→ <code>""</code>，<b>非 null</b>。<code>load()</code> 会命中并返回 <code>""</code>，然后 <code>type.cast("")</code> 抛异常。<b>所以"缓存了一个空串"是一个真实存在的坏状态。</b>
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 2 · 🔴 陷阱题：能不能直接把 <code>ContentDetailVO</code> 当缓存对象？</div>
+如果把 <code>load()</code> 的 <code>type</code> 从 <code>Content.class</code> 换成 <code>ContentDetailVO.class</code>、loader 换成 <code>toDetail(content, requester)</code>，会出什么问题？
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b><b>单用户测试 100% 全绿</b>。A 点赞 → A 刷新，看到自己的 liked=true → 对。
+<br>只有 <b>B 用自己的 token 打开同一 contentId</b> 时才出事：B 命中 A 的缓存 → <code>liked=true</code> → <b>按钮亮着，但 B 从没点过</b>；B 点一下 → 接口判定"已点赞"→ 变成取消 → <b>B 永远点不出那个赞</b>，且 B 的点赞行被删了。
+<br><b>为什么：</b><code>ContentDetailVO</code> 不是"资源的表示"，而是"<b>资源 + 当前请求者</b>的表示"。前者可共享，后者不可共享。
+<br><b>陷阱在哪：</b>直觉答"VO 也能缓存，功能测试能过，没问题"。
+<br><b>追问自己：</b>你的红灯清单里有没有一条"跨用户"断言？<b>没有 = 这类 bug 上线必现，只是没人测。</b>
+<br><span class="pill p-purple">提炼</span> <b>判断一个对象能不能进共享缓存，只问一句：它是否依赖 requester？</b>依赖 → 不能缓存整个对象，只能缓存它依赖的"事实"部分。
+<br>⚠️ 同一个坑的变体（本项目另一个候选）：如果将来缓存<b>列表</b>，<code>ContentBriefVO</code> 同样不能整对象缓存——虽然它没有 <code>liked</code>，但 <code>author</code> 是走 Feign 拿的，缓存了就意味着<b>改昵称最长 30 分钟不生效</b>（可接受，但要明确这是决策不是意外）。
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 3 · 缓存的 <code>Content</code> 是「已发布」，管理员此刻把它下架了</div>
+下架事务提交成功，但 <code>evict</code> 那行代码还没执行（此刻被 kill / 抛了异常）。接下来 30 分钟内，用户打开这条内容会看到什么？<b>哪一个返回值是错的？</b>
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b>用户<b>能正常看到这条已下架的内容</b>（HTTP 200，完整正文）。
+<br>因为 <code>requireVisible</code> 读的是缓存里那份 <code>status=1</code> 的 <code>Content</code>，判为"人人可见"直接放行。
+<br><b>为什么：</b>缓存不是"读到了就一定对"。<b>缓存里装的是过去某一刻的真相。</b>一致性窗口 = TTL（30 分钟）减去 evict 成功的时间。
+<br><b>陷阱在哪：</b>直觉答"下架了就是 2002 / 看不到"。这掩盖了一个真实的设计缺陷：<b>evict 不是"锦上添花的优化"，它是这个功能正确性的一部分。</b>把 evict 当可选，缓存就成了"一致性缺陷制造机"。
+<br><b>追问自己：</b>如果 <code>evict</code> 失败（不是漏执行，是 Redis 挂），后果完全一样——<b>这就是为什么 <code>evict</code> 的 catch 只能 log，不能影响主流程，但 TTL 是最后一道防线</b>。所以 TTL 不能设成 24 小时。
+<br><span class="pill p-purple">提炼</span> <b>"更新时删缓存"能缩短一致性窗口，但消除不了它；消除它只能靠强一致或短 TTL。</b>面试问"你怎么保证一致性"，正确答案是<b>说清楚你保证到什么程度、以及剩余窗口有多大</b>，而不是说"我删了缓存所以一致"。
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 4 · 🔴 陷阱题：配置写错了，但一切看起来都正常</div>
+你在 <code>application.yml</code> 里写的是 <code>spring.redis.host: 127.0.0.1</code>（Boot 2 的前缀）。
+本机 Redis 确实在 6379、没设密码。应用启动成功、接口全部正常、缓存命中率 90%+。<b>现在把应用部署到一台没有 Redis 的机器上，会发生什么？</b>
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b>部署后<b>功能完全正常</b>，只是<b>所有请求都在回源 DB</b>，性能退化到"没接缓存"的状态。日志里<b>每次</b>都有一条 <code>缓存读取失败，降级回源: Connection refused</code> 的 warn。
+<br><b>为什么：</b>Boot 3.x 读的是 <code>spring.data.redis.*</code>，你写的 <code>spring.redis.*</code> 是<b>无人认领的属性</b>（Boot 3 不会像 Boot 2 那样报 "unknown property"），
+它于是用默认的 <code>localhost:6379</code>。<b>而本机恰好有 Redis → 巧合地"能用"。</b>
+<br><b>陷阱在哪：</b>直觉答"会连不上、启动失败"。Spring Boot 对<b>不认识的配置项默认不报错</b>（宽松绑定），所以它不会失败，只会忽略。
+<br><b>追问自己：</b>怎么才能在本地就发现？→ <b>启动日志里确认连接的实际目标</b>；或者临时配一个错误端口，看 warn 日志是否出现。Day24 的 <code>Feign url 属性路径</code> 是<b>同一类事故</b>——<b>属性路径写错 = 静默用默认值，不抛异常</b>。
+<br><span class="pill p-purple">提炼</span> <b>凡是"地址/路径类"的配置，验收时必须证明它真的生效了</b>——最快的方法是<b>故意写错一次，看会不会以你预期的方式坏掉</b>。
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 5 · 边界：热点内容有 100 个用户同时访问，某个 key 的 TTL 恰好还剩 1 秒</div>
+会发生什么？今天的代码<b>会不会崩</b>？<b>如果换成"回源时要调 5 个下游服务"的场景呢？</b>
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b>100 个请求<b>全部 miss</b> → 全部回源 → <b>100 次 DB 查询 + 100 次作者 Feign + 100 次点赞 Feign</b>，然后全部回填（<b>100 个线程在写同一个 key</b>）。
+<br><b>今天不会崩</b>：DB 走 HikariCP 连接池（默认 10 个连接），100 个请求排队，<b>最终只是慢</b>，不会失败。
+<br><b>为什么这是今天故意不加锁的理由：</b>加 Redisson 锁（Day28）会引入一个<b>新的失败模式</b>——Redis 挂时，100 个请求全在 <code>tryLock</code> 上排队，<b>每一个都从"慢一点"变成"拿不到锁"</b>。
+<b>用一个问题换另一个问题，除非你能同时解决两个。</b>
+<br><b>但如果回源代价很高就会出事：</b>回源若包含 N 次跨服务 HTTP，100 倍放大就是 <b>100 次 × 5 个下游 = 500 次跨进程调用</b>，会把 interaction-service 一起压垮——<b>一次缓存失效演变成级联故障</b>。
+<br><b>陷阱在哪：</b>直觉答"加个锁就行了"。锁本身也会成为故障点，<b>它是解决方案的一部分，不是全部</b>。
+<br><b>追问自己：</b>Day27 的<b>本地缓存（Caffeine）</b>在这里的价值是什么？→ 100 个请求在<b>4 个服务实例</b>上，被本地缓存放大成 <b>4 次</b>回源而不是 100 次。<b>这就是多级缓存的真正意义：不是"更快的缓存"，是"更少的放大倍数"。</b>
+<br><span class="pill p-purple">提炼</span> 击穿的解法是分层的：<b>本地缓存削放大倍数（Day27）→ 互斥锁保单次回源（Day28）→ 逻辑过期/永不过期+异步更新（Day30）</b>。
+今天只做第 0 层"承认它存在"。
+</div></details>
+</div>
+
+<div class="q">
+<div class="qt">预测 6 · 外部组件行为：value 序列化器保持 Boot 默认（只用 JDK 序列化）</div>
+你只改了 <code>keySerializer</code>，忘了改 <code>valueSerializer</code>。缓存能正常读出来吗？<b>三个后果是什么？</b>
+<details><summary>对答案</summary><div class="body">
+<b>正确预测：</b><b>能读出来，功能完全正常，所有自动化测试全绿。</b>三个后果：
+<br>① <b>体积大 2–3 倍</b> → 同样内存装下的 key 少 2–3 倍 → 命中率下降（<b>这个变化是渐进的，Day35 压测时才看得出来，且很难归因</b>）；
+② <b><code>redis-cli GET</code> 出来是二进制乱码</b> → 排障时你<b>无法确认缓存里到底存了什么</b>（这是最实际的影响）；
+③ <b>字节里含全限定类名</b> → 将来重构改包名，<b>全部历史缓存反序列化失败</b>；而因为 <code>safeGet</code> 把异常吃掉了，<b>表现是"功能正常 + 命中率永久为 0 + warn 日志刷屏"</b>。
+<br><b>为什么：</b>序列化是<b>对称</b>的——写进去什么格式，读出来就还是什么格式。<b>格式"难看"从来不会导致功能错误，只会导致体积、可读性、演进性变差。</b>
+<br><b>陷阱在哪：</b>直觉答"会序列化/反序列化不匹配报错"。序列化不匹配只在<b>换了序列化器</b>时才会炸（同一个类同时存在两种格式的 value），而那是<b>部署期间</b>的窗口问题，不是今天。
+<br><b>追问自己：</b>那么"序列化器配错"什么时候才会炸？→ <b>灰度期间新旧实例用不同序列化器读同一个 key</b>：老实例写 JDK、新实例读 Jackson → 新实例抛 <code>ClassCastException</code> 或反序列化失败 → 被 catch → 当作 miss → 无限回源。<b>所以"改序列化器 = 必须清空缓存"，这条要写进发布清单。</b>
+</div></details>
+</div>
+
+<!-- ===================== 8 · 变异题 ===================== -->
+<h2 id="s8">8 · 变异题（改一行让它出错，说出后果和触发场景）</h2>
+
+<details>
+<summary>🧬 变异 1 · 把审核下架时的 <code>evict(contentId)</code> 删掉（"这行现在看着多余"）</summary>
+<div class="body">
+<b>后果：</b>已下架/已编辑的内容，在 TTL 到期前<b>仍然对外可见</b>。删除的内容也能被看到。
+<br><b>触发场景：</b>Day24 的审核接口被调用（通过 / 下架）；或 Day12 的编辑接口被调用。<b>日常开发中它一次都不会被触发</b>——因为不点"下架"按钮，一切正常。
+<br><b>现象（最阴的部分）：</b>① 所有功能测试全绿；② 用户投诉零星、无法复现（"我举报的那条怎么还在"）；③ <b>没有日志、没有异常、没有告警</b>。
+<br><b>为什么难查：</b>它的表现是<b>"某个业务规则偶尔不生效"</b>，而排查者会去看审核逻辑（它确实正确执行了）、去看权限（它确实放行了 status=1）——<b>没人会想到缓存里存着一份三天前的副本</b>。而且复现需要"下架后不删缓存，然后在 30 分钟内访问"，这个时序在开发环境几乎碰不到。
+<br><b>通用规则：</b><b>凡是"现在删掉、测试全绿、但删了会出事"的代码，一律不许删。</b>判据不是"有没有被调用"，而是<b>"它出问题时，谁会先发现"</b>——缓存一致性缺陷的第一个发现者永远是用户，不是测试。
+</div>
+</details>
+
+<details>
+<summary>🧬 变异 2 · 把 <code>NORMAL_TTL</code> 从 30 分钟改成 24 小时（"命中率会更高"）</summary>
+<div class="body">
+<b>后果：</b>一致性窗口从 30 分钟拉到 24 小时。删除的违规内容<b>最长 24 小时对所有人可见</b>；改名/改昵称/改统计数字同理。
+<br><b>触发场景：</b>发布后第一天就有——任何一次"改了东西但缓存没删对"的事故，都会被 TTL 放大 48 倍。
+<br><b>现象：</b>压测数字非常好看（命中率 99%+），<b>你会觉得这个改动是纯收益</b>。真正的问题在几天后才第一次冒头，而且是<b>投诉</b>不是告警。
+<br><b>为什么难查：</b>① TTL 是一个<b>有正当理由的参数</b>（命中率），改它不需要任何审批；② 故障出现时它已经改回去很久了，<b>没有人会把"24 小时前有人改过 TTL"和今天的投诉联系起来</b>。
+<br><b>通用规则：</b><b>缓存 TTL 不是性能参数，是业务参数。</b>它的上限由<b>业务能容忍的错误时长</b>决定，不是由命中率决定。
+<br>⚠️ 面试话术：这个可以讲成一句"<b>我们的 TTL 是按业务容忍度定的：内容下架必须立刻生效，所以审核路径强依赖 evict，TTL 只是兜底，30 分钟是兜底窗口的上限。</b>"——<b>这个"分层兜底"的思路比"我设了 30 分钟"值钱得多。</b>
+</div>
+</details>
+
+<details>
+<summary>🧬 变异 3 · 把 <code>jitter</code> 的随机偏移从「0~120 秒」改成「0~5 秒」</summary>
+<div class="body">
+<b>后果：</b>雪崩的<b>量级</b>没变（仍然会同时失效），但<b>集中程度</b>变高——几百个 key 挤在 5 秒内一起过期，而 Redis 恢复后回源压力峰值更高。
+<br><b>触发场景：</b>批量导入 / 定时任务集中写入 / 冷启动预热之后。
+<br><b>现象：</b>监控上出现<b>规则的周期性锯齿</b>：命中率每 N 分钟掉到 0 再回升。看起来像"随机抖动"，<b>没人会想到是 TTL</b>。
+<br><b>为什么难查：</b>① 偏移量在<b>任何测试里都是不可见的</b>（不存在"偏移量不对"这种功能断言）；② 它<b>不影响正确性</b>，只影响尾部延迟，而尾部延迟在监控上常常被平均掉了；③ 更阴的是：<b>把偏移从 0 改成 5 反而"看起来更有随机性"</b>，review 时更容易被通过。
+<br><b>通用规则：</b><b>随机化的目的是"把负载摊平"，不是"让代码看起来有随机性"。</b>偏移量必须远大于回源耗时 × 并发数能持续的时间，否则摊平等于没摊。
+<br>⚠️ 极端反例：<b>如果 TTL 本来就没有随机偏移，那就是"定时炸弹"，比"偏移太小"严重一个量级。</b>
+</div>
+</details>
+
+<details>
+<summary>🧬 变异 4 · 换个更干净的写法 · 空值占位用「独立 key」还是「同 key 存标记」？（<b>没有标准答案，考权衡</b>）</summary>
+<div class="body">
+<b>背景：</b>今天用"同一个 key 存一个特殊字符串 <code>__NULL__</code>"表示"查过但不存在"。
+三个候选方案：
+<br><b>① 同 key 存标记</b>（当前实现）：<code>key</code> 存 <code>"__NULL__"</code>。
+<br><b>② 独立 key</b>：<code>...:detail:1001</code> 存真值，<code>...:detail:1001:null</code> 存空标记。
+<br><b>③ 换数据结构</b>：用 Hash，一个字段放数据、一个字段放标记。
+<br><b>三个维度各自怎么权衡（这才是这道题要的东西）：</b>
+<table style="margin:8px 0;font-size:12.5px">
+<tr><th>维度</th><th>① 同 key 标记</th><th>② 独立 key</th><th>③ Hash</th></tr>
+<tr><td>TTL 能否独立</td><td>❌ 每条记录自带 TTL，写入时决定 → <b>天然独立</b>（各 key 不同 TTL 完全没问题）</td><td>✅ 各自独立</td><td>❌ <b>Hash 的元素没有独立 TTL</b>，只能整个 key 一个 TTL</td></tr>
+<tr><td>原子性</td><td>✅ 单 key 单命令</td><td>⚠️ 两个 key <b>可能只写成功一个</b>（写完真值崩了没写标记 → 下次读成 miss→再查→再写，可自愈）</td><td>✅ 单命令</td></tr>
+<tr><td>内存</td><td>✅ 最省</td><td>⚠️ 多一个 key 的固定开销（本项目量级可忽略）</td><td>⚠️ Hash 有额外元数据</td></tr>
+<tr><td>代码复杂度</td><td>✅ 一次 get 一次 set</td><td>⚠️ 每次读要 get 两个 key，或先查标记再查数据（<b>两次往返</b>）</td><td>⚠️ 需要 hget 两次 / 改用 opsForHash</td></tr>
+<tr><td>可读性</td><td>⚠️ 看缓存要懂 <code>__NULL__</code> 的约定</td><td>✅ 一眼看懂</td><td>✅</td></tr>
+</table>
+<b>结论（要给出取舍而不是"哪个好"）：</b>选 ①。它<b>一次网络往返就同时完成"命中判断"和"取到值"</b>，而 ② 在命中路径上要两次往返——<b>在缓存存在的全部理由都被优化掉的路径上多一次往返，是本末倒置</b>。③ 更是直接违反"TTL 要能独立"这条硬需求。
+<br><b>通用规则：</b>做技术选型时，<b>先找一条"不可协商的硬约束"</b>（这里：每条记录的 TTL 必须能独立），把它当筛子先淘汰，再在剩下的方案里比性能。上来就比"哪个更优雅"是错的。
+</div>
+</details>
+
+<!-- ===================== 9 · 异常与兜底 ===================== -->
+<h2 id="s9">9 · 异常与兜底</h2>
+<table>
+<tr><th style="width:7%">类型</th><th style="width:15%">异常</th><th style="width:15%">触发条件</th><th style="width:13%">现象</th><th style="width:9%">影响范围</th><th style="width:6%">崩溃?</th><th>处理 / 兜底</th></tr>
+
+<tr class="danger"><td><b>资源</b></td><td><code>RedisCommandTimeoutException</code></td><td>Redis 假死（大 key / <code>KEYS *</code> / CPU 100%），命令超时</td><td>详情、列表接口全部变慢；warn 日志刷屏</td><td><b>全站</b>（含不碰 Redis 的接口）</td><td><b>是</b></td><td>① <b>必须把 <code>spring.data.redis.timeout</code> 从默认 60s 改到 1s 量级</b>；② Tomcat 线程池与网关超时都要大于它；③ 排查 Redis 慢命令（<code>SLOWLOG GET</code>）</td></tr>
+
+<tr class="danger"><td><b>资源</b></td><td>线程池饥饿（<b>不是异常，是状态</b>）</td><td>Redis 卡住 → Tomcat 200 个线程各卡 N 秒 → 新请求排队</td><td>所有接口（含登录/发布）一起无响应；GC 日志出现大量 <code>BLOCKED</code></td><td><b>全站所有接口</b></td><td><b>是</b></td><td>唯一有效解是<b>缩短 Redis 超时</b>；靠"加重试/加机器"只会放大它</td></tr>
+
+<tr class="danger"><td><b>资源</b></td><td>Redis 内存打满（noeviction）</td><td>key 不设 TTL / 对象过大 / 被别服务塞满</td><td><b>写入全部失败</b>（<code>-OOM</code>），<b>读取仍然正常</b> → 功能完全正常，只是性能归零 + warn 刷屏</td><td>缓存写入</td><td>否</td><td>① <b>所有 key 强制 TTL</b>；② 监控 <code>used_memory / maxmemory</code> 超过 70% 告警；③ 生产按需改 <code>allkeys-lru</code>（但要知道它会让命中率<b>静默</b>变化）</td></tr>
+
+<tr class="warn"><td>系统</td><td><code>RedisConnectionFailureException</code></td><td>Redis 进程不在 / 端口不通 / 网络隔离</td><td>全部 miss，接口<b>变慢但正常</b></td><td>缓存命中</td><td>否</td><td><code>safeGet</code> catch → 回源；<code>warn</code> 记 host:port</td></tr>
+
+<tr class="warn"><td>系统</td><td><code>RedisSystemException</code>（<code>-NOAUTH</code>）</td><td>生产配了密码但应用没配（属性路径写错那类）</td><td>同上；<b>日志里一天一条 warn</b></td><td>缓存命中</td><td>否</td><td>同上；<b>但这条 warn 必须有人看</b>——它唯一一次机会是在上线当天</td></tr>
+
+<tr class="warn"><td>系统</td><td><code>ClassCastException</code> / 反序列化异常</td><td>① 缓存里是占位符却没判等；② 改了序列化器/类名但没清缓存；③ 灰度期新旧实例序列化器不一致</td><td><b>当作 miss 继续回源，功能正常</b>；栈里没有 redis 字样</td><td>缓存命中（永久为 0）</td><td>否</td><td><code>safeGet</code> catch 兜住；<b>根治是清缓存 + 序列化器写进发布清单</b></td></tr>
+
+<tr class="warn"><td>业务</td><td>类型不匹配（把 List 缓存成 Content）</td><td>key 复用、泛型传错</td><td>同上，被 catch 吃掉</td><td>该 key</td><td>否</td><td><code>type.cast</code> 把错误钉在这一层</td></tr>
+
+<tr class="warn"><td>并发</td><td><b>缓存击穿</b>（不是异常）</td><td>热点 key 到期瞬间 N 个请求同时回源</td><td>DB QPS 尖峰；本项目因为回源便宜而<b>不崩，只是慢</b></td><td>DB 连接池</td><td>否</td><td>今天<b>接受</b>；Day27 本地缓存削倍数 → Day28 互斥锁 → Day30 逻辑过期</td></tr>
+
+<tr class="warn"><td>并发</td><td><b>缓存雪崩</b>（不是异常）</td><td>TTL 无随机偏移 / Redis 重启（数据没了）</td><td>命中率掉到 0，DB QPS 出现<b>规则锯齿</b></td><td>DB + 全部缓存</td><td>否</td><td><code>jitter()</code>；<code>maxmemory-policy</code>；Day30 补永不过期 + 异步更新</td></tr>
+
+<tr class="warn"><td>业务</td><td><b>缓存穿透</b>（不是异常）</td><td>用不存在的 id 反复请求</td><td>DB QPS 被无效查询抬高</td><td>DB</td><td>否</td><td><b>空值缓存已埋（块 1 热行 2）</b>；Day30 补参数校验与布隆过滤器</td></tr>
+
+<tr><td>参数</td><td><code>IllegalArgumentException</code></td><td>key 为 null / 空串</td><td>500</td><td>单请求</td><td>否</td><td><b>在 <code>load()</code> 入口校验</b>（fail-fast，仿照 <code>requireUser</code> 卫语句）</td></tr>
+
+<tr class="ok"><td>一致</td><td>evict 漏执行 / 失败</td><td>绕过 Service 直接改表；Redis 挂</td><td>旧数据最长存活一个 TTL</td><td>单条内容</td><td>否</td><td><b>TTL 兜底</b>；<b>把 evict 挂到所有写路径上</b>（今天写进红灯清单）</td></tr>
+</table>
+
+<div class="crit">
+<b>会导致服务崩溃的两条（背下来）：</b><br>
+<b>① Redis 命令超时 → Tomcat 线程池饥饿 → 全站所有接口无响应。</b>
+这是今天<b>唯一</b>会真正打挂服务的故障，而且它<b>不需要 Redis 挂</b>——只需要 Redis 变慢。
+预防只有一条：<b><code>spring.data.redis.timeout</code> 必须显式配置且足够短</b>（默认 60s 是灾难），并保证它 &lt; 网关超时 &lt; 客户端超时。<br>
+<b>② 内存类资源耗尽</b>（Day27 之后会变成真正危险的形态）：本项目的 Redis 内存耗尽只是"写不进去"（功能正常）；
+但<b>Day27 的本地缓存（Caffeine）不设最大容量 = JVM OOM = 进程直接死</b>。<br>
+<b>⚠️ 这是"分布式缓存"与"本地缓存"最本质的风险差异：Redis 挂了是降级，本地缓存撑爆是崩溃。</b>Day27 会拿这条当必答。
+</div>
+
+<div class="tip">
+<b>今天的「真坑盒」：</b>本机 6379 未监听、无 <code>redis-cli</code>、<code>wsl.exe</code> 在程序黑名单里 →
+<b>Day26 没有实测块</b>。按 Day17 立下的规矩（"我写过"和"我拿真实服务器验过"在面试里不是一个分量），
+这件事必须<b>明写</b>而不是含糊过去。<br>
+<b>连带影响：第 3.7 节的三种安装方案都还没验过</b>，Docker 方案是否能拉通（网络/镜像源）未知。
+Day27 开工前必须先装好并 <code>PING</code> 通，<b>否则 Day28 的分布式锁会变成纯纸面知识</b>。
+</div>
+
+<!-- ===================== 10 · 话术 ===================== -->
+<h2 id="s10">10 · 面试话术 / 考点</h2>
+
+<div class="card">
+<h4>1 分钟版（背景 → 问题 → 方案 → 取舍）</h4>
+<p><b>背景：</b>码刻是一个内容社区，详情页一次要打 3 次 MySQL 加 2 次跨服务 Feign（取作者昵称、取点赞态）。
+<b>问题：</b>热点内容下这个放大倍数会打满 MySQL 连接池，而且是<b>被无关请求放大</b>的——同一份内容被 100 个人看，就是 100 次相同的查询。
+<b>方案：</b>用 Redis 做 Cache-Aside 缓存，缓存的是 <code>Content</code> 实体而不是 <code>ContentDetailVO</code>——
+因为 VO 里的 <code>liked</code> 是按用户变化的，缓存整个 VO 会让 A 的点赞态喂给 B。
+读路径一个泛型模板收敛（查缓存→未命中回源→回填→返回），miss 也回填一个短 TTL 的空占位防穿透，TTL 加随机偏移防雪崩。
+<b>取舍：</b>一致性上只保证"最终一致，窗口 ≤ 30 分钟"，靠的是<b>更新时删缓存 + TTL 兜底</b>两层；
+Redis 挂了走 <b>fail-open</b> 回源 DB——因为缓存是加速器不是权威源，拿一个纯优化依赖当全站单点不划算。
+今天<b>故意没加分布式锁</b>，因为回源代价还小，加锁会把"Redis 挂"从"慢一点"变成"拿不到锁"——留到 Day28。</p>
+</div>
+
+<div class="card">
+<h4>3 分钟版 · 三个追问</h4>
+<p><b>Q1：为什么不用 Spring Cache 的 <code>@Cacheable</code>？</b><br>
+因为 <code>@CachePut</code> 是 write-through（更新时直接写缓存），两个并发写会按<b>完成顺序</b>互相覆盖，
+而正确顺序应该由数据库的事务顺序决定——<b>缓存拿不到这个顺序</b>。
+我们写路径很频繁（发布、审核上下架、点赞数、评论数、浏览量），所以选 Cache-Aside 的"只删不写"。
+切换触发条件：如果内容变成"发布后终身不可变"，write-through 才划算。</p>
+
+<p><b>Q2：Redis 挂了怎么办？</b><br>
+<b>fail-open</b>，回源 DB。判据是"失败后果的性质"：缓存挂了放行，只是慢；
+而我们项目里 <code>/api/admin/**</code> 校验管理员身份查库失败是 <b>fail-close</b>，因为放行 = 越权。
+<b>同一个"失败"，两个方向，靠后果判，不是一刀切。</b>
+但有个<b>必须承认的代价</b>：Redis 超时会让 Tomcat 线程被占满，所以我们把 <code>spring.data.redis.timeout</code>
+从默认 60 秒压到秒级，并保证它小于网关超时——<b>fail-open 不等于"没有风险"，只是把风险从"功能不可用"降级为"性能下降"</b>。</p>
+
+<p><b>Q3：并发下会怎样？分三个层次答。</b><br>
+① <b>正确性</b>：缓存不参与正确性保证，它只有 TTL 和 evict 两道防线；
+并发下最坏情况是"旧数据多存活一个 TTL"，不会出现错误数据或脏写。
+② <b>放大</b>：热点 key 到期瞬间 N 个请求一起回源（击穿）。今天接受它，因为回源是 DB + 有限 Feign，连接池会排队只是慢。
+解法是分层的——<b>本地缓存削放大倍数、分布式锁保单次回源</b>，这是 Day27/28 的内容。
+③ <b>安全</b>：<b>踩过最阴的一类 bug 是缓存了 per-user 数据</b>——单用户测试 100% 全绿，只有跨用户访问才炸。
+所以我们定了一条规则：<b>判断一个对象能不能进共享缓存，只问"它是否依赖 requester"</b>。</p>
+</div>
+
+<h3>今日核心面试考点（八股清单）</h3>
+<table>
+<tr><th style="width:26%">考点</th><th style="width:8%">优先级</th><th>一句话答案</th></tr>
+<tr><td>Redis 为什么快</td><td><span class="pill p-green">必须</span></td><td><b>不是</b>因为"单线程"。是① 纯内存 ② 命令执行单线程（无锁、无上下文切换、无竞态）③ RESP 协议极简（不是 HTTP，没有 header/握手/分块）④ IO 多路复用（epoll）。<b>说"单线程所以快"是错的</b>——单线程是"因为不用加锁所以快"的因，不是"快"本身</td></tr>
+<tr><td>Lettuce vs Jedis</td><td><span class="pill p-green">必须</span></td><td>Lettuce 基于 Netty NIO，<b>单连接可并发承载多命令</b>（命令队列 + 异步回调），连接线程安全；Jedis 阻塞 IO，线程安全靠"每次操作借一条连接"，需要池。Boot 3 默认 Lettuce</td></tr>
+<tr><td>共享连接 vs 连接池</td><td><span class="pill p-green">必须</span></td><td>Lettuce 单连接线程安全，所以<b>默认不需要池</b>（除非引 commons-pool2）；<b>但阻塞命令会独占这条连接直到有结果</b>，所以要用 <code>BLPOP</code> 之类必须显式开池</td></tr>
+<tr><td>序列化选型</td><td><span class="pill p-green">必须</span></td><td>key 用 String（可读，排障必需）；value 用 JSON 而非 JDK 序列化（体积小 2-3 倍、不耦合类名）；<b>代价是 JSON 里会带 <code>@class</code> 类型标记，改包名老缓存全废</b></td></tr>
+<tr><td>Cache-Aside 读路径</td><td><span class="pill p-green">必须</span></td><td>查缓存→命中返回→未命中回源→回填→返回；<b>更新路径只删不写</b>（并发下拿不到事务顺序）；<b>miss 也要回填</b>短 TTL 占位（防穿透）</td></tr>
+<tr><td>TTL 必须有</td><td><span class="pill p-green">必须</span></td><td>不设 = 内存无上限 + <b>任何一次漏删都变成永久脏数据</b>。TTL 是"漏删"的兜底，不是可选优化</td></tr>
+<tr><td>穿透 / 击穿 / 雪崩</td><td><span class="pill p-amber">知道即可（Day30 展开）</span></td><td>穿透 = 查不存在 → 空值缓存/布隆；击穿 = 热点 key 到期 → 互斥锁/逻辑过期/本地缓存；<b>雪崩 = 大量 key 同时到期 → TTL 加随机偏移</b></td></tr>
+<tr><td>Redis 与 DB 一致性</td><td><span class="pill p-amber">知道即可（Day29 展开）</span></td><td>先更 DB 再删缓存；延迟双删的第二次删要延迟是因为<b>主从复制延迟</b>；最终一致，不追求强一致</td></tr>
+</table>
+
+<h3>跨天连接（今天和前后哪些知识相关）</h3>
+<ul>
+<li><b>← Day19-25 降级方向</b>：今天第一次遇到<b>fail-open</b> 与既有 <b>fail-close</b> 并存。判据统一为「失败后果的性质」：放行 = 越权 → fail-close；放行 = 只是慢 → fail-open。<b>这一条判据比今天的缓存代码本身更重要</b>。</li>
+<li><b>← Day21 点赞三层</b>：加缓存后，"前置查询这一层要不要留"变成新问题——留着 = 每次多一次 Redis 往返。答案留给 Day28（<code>likedIds</code> 可以放 Redis 的 Set，但这与实体缓存是<b>两套不同的缓存</b>，key 与 TTL 都不同）。</li>
+<li><b>← Day13 浏览量原子自增</b>：详情被缓存后 <code>view_count</code> 读的是缓存旧值 → <b>用户看不到自己刚产生的 +1</b>。今天不定方向，留给 Day29（浏览量改 Redis 计数 + 定时同步 DB，届时它就是"另一种缓存"）。</li>
+<li><b>← Day13 两段式组装</b>：<code>AuthorAssembler</code> 的"必须批量 + 必须降级"两条铁律<b>原样适用于缓存</b>：缓存键必须能批量查（否则退化成 N+1），失败必须降级（否则 fail-close）。</li>
+<li><b>→ Day27</b>：本地缓存解决"击穿的放大倍数"，以及 <b>Caffeine 不设容量 = OOM</b>（今天第 9 节那条）。</li>
+<li><b>→ Day28</b>：Redisson 分布式锁解决"击穿只回源一次"，与今天决策点 ⑥ 的"今天故意不加锁"直接对账。</li>
+<li><b>→ Day29</b>：<code>evict</code> 的时序问题——为什么"先删缓存再更 DB"会在某个交错下写脏数据（把 A/B 两个线程的时间轴画出来，面试必考的手写题）。</li>
+<li><b>→ Day30</b>：今天埋的两个伏笔——<b>空值占位</b>（块 1 热行 2/14/15）与 <b>TTL 随机偏移</b>（块 1 热行 4 提到、变异 3）——都在那天补完。</li>
+</ul>
+
+<!-- ===================== 11 · 完成度 ===================== -->
+<h2 id="s11">11 · 今日完成度声明（下次复制这段）</h2>
+<div class="cb">
+  <div class="cbhead"><span class="t">复制区</span><button class="btn" onclick="copyDecl()">复制</button></div>
+  <div class="g" id="decl">
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">当前进度：Day1～Day25 已完成</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">今天进入：Day26（Redis 集成 + Cache-Aside 读路径）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">走读完成度：块1 CacheAsideTemplate.___ / 块2 降级___ / 块3 RedisConfig___ / 块4 接入点___ / 块5 CacheKeys___（每块填：会说/不会说）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">五层解剖：能不能脱稿说出「中间件形态→传递信息→连接建立→工具类→每层职责」___（能 / 不能）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">找：4 处雷找到 __ 处（雷1类型安全 / 雷2空值TTL / 雷3 set+expire非原子 / 雷4 fail-close+窄catch）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">预测：6 题预测对 __ 题；错的是第 __ 题（记缺口）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">变异题：4 道能说出「后果+触发场景+为什么难查+通用规则」的有 __ 道</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">坑位本：2 条（① Boot3 前缀是 spring.data.redis 不是 spring.redis；② set+expire 不能拆两条）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">一句话话术：内容详情打 3 次 SQL + 2 次 Feign，热点下放大到打满连接池；用 Cache-Aside 缓存 Content 实体（不是 VO，liked 依赖 requester），更新只删不写，Redis 挂走 fail-open</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">未完成/待补：Redis 未安装 → 无实测块（Docker `redis:7-alpine` 待 Day27 前装好并 PING 通）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">L1 能力清单：+1「Redis 五层解剖与 Cache-Aside 读路径」（预测题答对 __/6）</span></div>
+  </div>
+</div>
+
+<div class="good">
+<b>交给 coding 工具的红灯清单（今天不发指令，只登记）：</b>
+<ol>
+<li>🔴 <b>必须有跨用户断言</b>：「A 点赞后，用 B 的 token 打开同一 contentId，<code>liked</code> 必须为 false」——<b>没有这条，第 4 块那个 bug 上线必现</b>。</li>
+<li>🔴 <b>必须有一条"缓存里存的不是 VO"的断言</b>：用 <code>redis-cli</code> / <code>SCAN</code> 确认 key 的 value 里<b>没有 <code>liked</code> 字段</b>。</li>
+<li>🔴 <b>Redis 不可用时详情接口必须仍返回 200</b>（把 Redis 停掉跑一遍，这是 fail-open 的唯一验收方式）。</li>
+<li>🟠 <b>必须有 evict 的验证</b>：下架后立刻再访问，返回 2002（不是 200）。</li>
+<li>🟠 <b>空值占位的 TTL 必须与正常值不同</b>（断言 TTL 值本身，不是"有没有 TTL"）。</li>
+<li>🟡 <code>application.yml</code> 必须用 <code>spring.data.redis.*</code>；<b>启动日志要确认实际连接的 host:port</b>。</li>
+</ol>
+</div>
+
+</div>
+<script>
+  document.querySelectorAll('.cl.hot').forEach(function(line){
+    line.addEventListener('click', function(){
+      var note = line.nextElementSibling;
+      if (note && note.classList.contains('cn')) {
+        note.classList.toggle('show'); line.classList.toggle('open');
+      }
+    });
+  });
+  function toggleAll(btn){
+    var block = btn.closest('.cb').querySelector('.g');
+    var notes = block.querySelectorAll('.cn');
+    var allShown = Array.prototype.every.call(notes, function(n){ return n.classList.contains('show'); });
+    notes.forEach(function(n){ n.classList.toggle('show', !allShown); });
+    block.querySelectorAll('.cl.hot').forEach(function(l){ l.classList.toggle('open', !allShown); });
+    btn.textContent = allShown ? '展开本关全部' : '收起本关全部';
+  }
+  function copyDecl(){
+    var lines = [];
+    document.querySelectorAll('#decl .src').forEach(function(s){ lines.push(s.textContent); });
+    var text = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){ alert('已复制'); });
+    } else {
+      var ta = document.createElement('textarea'); ta.value = text;
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta); alert('已复制');
+    }
+  }
+</script>
+</body>
+</html>

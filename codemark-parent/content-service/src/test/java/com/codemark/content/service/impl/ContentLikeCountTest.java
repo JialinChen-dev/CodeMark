@@ -49,6 +49,10 @@ class ContentLikeCountTest {
     @BeforeEach
     void injectBaseMapper() {
         ReflectionTestUtils.setField(contentService, "baseMapper", contentMapper);
+        // Day26：计数方法成功后会发缓存失效事件；@InjectMocks 走构造注入，
+        // eventPublisher 字段注入不进来，手动塞一个 mock（这里的 seam 是计数，不是事件内容）
+        ReflectionTestUtils.setField(contentService, "eventPublisher",
+                org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
     }
 
     @Test
