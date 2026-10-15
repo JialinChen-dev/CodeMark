@@ -31,11 +31,7 @@ public interface ContentFeignClient {
 
     /**
      * 原子自增点赞数，返回<b>自增后的最新值</b>（Day21，ADR-018 决策 B）。
-     *
-     * <p>为什么返回最新值而不是让调用方再查一次：契约 3.1 要求响应里带最新计数，
-     * 而「+1 完再 SELECT」在并发下读到的可能已经又被别人加过。
-     * 让被调方在同一句 SQL 里完成加法并回读，调用方拿到的就是那一刻的真实值。</p>
-     *
+
      * <p>{@code delta} 参数化而不是分两个方法：SQL 是同一句 {@code SET like_count = like_count + #{delta}}，
      * 分两个方法会让同一句 SQL 出现两次，改的时候容易只改一处。</p>
      */
@@ -71,4 +67,45 @@ public interface ContentFeignClient {
      */
     @GetMapping("/internal/contents/{id}/exists")
     Result<Boolean> contentExists(@PathVariable("id") Long id);
+
+    /**
+     * 内容作者 id（Day27）。内容不存在返回 {@code null}（不是 404）。
+     *
+     * <h3>🔴 不要用 {@link #getStats} 顶替这条</h3>
+     * <p>{@code getStats} 的入参是 <b>userIds</b>，口径是「这些<b>用户</b>各有多少
+     * 已发布内容」，它返回的 {@code userId} 是<b>入参回显</b>。
+     * 把 contentId 传进去，拿回来的是 contentId 自己被当成作者 ——
+     * 而 contentId 与真实 userId 都是 19 位雪花 id，<b>数值上永远不相等</b>，
+     * 于是「内容作者也能删自己评论区的评论」这条权限恒为 false。
+     *
+     * <p><b>它为什么能一直藏着</b>：调用侧把整个方法包在 try-catch 里且失败返回 null，
+     * Service 侧「contentAuthor 为 null 必须判 false」也是对的 ——
+     * <b>两处都正确地处理了「拿不到作者」，没有一处会报错</b>。
+     * 正确处理「异常输入」的代码，恰好把「输入本身就是错的」这件事盖住了。
+     *
+     * <p><b>可复用的判据</b>：<b>参数类型相同不代表口径相同</b>。
+     * 两个查询签名长得几乎一样、返回 VO 的字段也都是 id + 数字，
+     * 于是编译器、IDE、代码评审都拦不住这个替换 —— 只有读 javadoc 能发现。
+     * 引入跨服务查询时，判据要问的是「这个端点的<b>语义</b>是我要的吗」，
+     * 而不是「有没有一个签名能编译通过的端点」。
+     */
+    @GetMapping("/internal/contents/{id}/author")
+    Result<Long> findContentAuthor(@PathVariable("id") Long id);
+
+    /**
+     * 后台用户列表的内容计数（契约 4.3）。
+     *
+     * <p>⚠️ 口径是「该作者名下的<b>全部</b>内容」，含待审核与已下架，
+     * 与 {@link #getStats} 的「已发布」口径<b>刻意不同</b>。
+     * 两者不能互相复用：复用会让后台列表里的数字悄悄变小。</p>
+     *
+     * <p>为什么跨库走 content-service 而不是 user-service 自己查：
+     * 数据所有权在谁手里，跨库写/读就走谁的内部接口。
+     * user-service 根本没有 content 表，直连 user_db 之外的库等于把服务边界拆掉。</p>
+     *
+     * <p>没有内容的用户<b>不出现</b>在结果里（不是 contentCount=0 的行），
+     * 调用方要 {@code getOrDefault(id, 0)} 补齐。</p>
+     */
+    @GetMapping("/internal/contents/count-by-users")
+    Result<List<ContentCountRow>> countByUserIds(@RequestParam("userIds") List<Long> userIds);
 }

@@ -20,7 +20,8 @@ public class ContentDetailVO extends ContentBriefVO {
     @Schema(description = "视频元数据，仅 type=2 存在")
     private VideoMetaVO video;
 
-    @Schema(description = "当前用户是否已点赞；未登录为 false（Day21 接 content_like 后替换）")
+    @Schema(description = "当前用户是否已点赞；未登录为 false。数据源是 interaction_db 的 content_like，"
+        + "由 LikeStatusAssembler 跨服务取，interaction 不可用时降级为 false（只影响按钮不高亮）")
     private Boolean liked;
 
     @Schema(description = "是否已关注作者，MVP 恒 false（契约 2.3）")

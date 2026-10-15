@@ -153,7 +153,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         UserProfileVO vo = new UserProfileVO();
         vo.setId(user.getId());
         vo.setUsername(user.getUsername());
-        vo.setNickname(user.getNickname());
+        vo.setNickname(resolveNickname(user));
         vo.setAvatar(user.getAvatar());
         vo.setBio(user.getBio());
         vo.setCreatedAt(user.getCreatedAt());
@@ -180,7 +180,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         // 后者在将来给 SysUser 加列时会静默泄露新字段（加列的人不会想起这里还要删）。
         UserPublicVO vo = new UserPublicVO();
         vo.setId(user.getId());
-        vo.setNickname(user.getNickname());
+        vo.setNickname(resolveNickname(user));
         vo.setAvatar(user.getAvatar());
         vo.setBio(user.getBio());
         applyPublishedStats(vo, userId);
@@ -292,12 +292,13 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
      * 根据用户ID获取昵称（供其他微服务调用）
      *
      * @param userId 用户ID
-     * @return 用户昵称
+     * @return 用户昵称；<b>永远非 null</b>（用户不存在或昵称为空时给兜底值，
+     *         理由见 {@link #resolveNickname}）
      */
     @Override
     public String getNickname(Long userId) {
         SysUser user = sysUserMapper.selectById(userId);
-        return user != null ? user.getNickname() : "未知用户";
+        return user != null ? resolveNickname(user) : "未知用户";
     }
 
     /**
@@ -366,11 +367,42 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 .toList();
     }
 
+    /**
+     * 行→ VO 的唯一转换点（api.md 2.1 的 {@code AuthorBrief}）。
+     *
+     * <h3>🔴 为什么 nickname 必须兜底，不能原样透传</h3>
+     * <p>契约把 {@code nickname} 定义成 {@code string}——<b>非空</b>。
+     * 而库里确实存在 {@code nickname IS NULL} 的行：早期注册的
+     * test / test2 / day10chk90177 / test4 这几个账号没填昵称。</p>
+     *
+     * <p>Day26 实测的事故链：这类用户发过评论 → 作者昵称带着 null 一路传到前端
+     * → {@code CommentItem} 拿它取首字母 {@code nickname.slice(0, 1)} 抛错
+     * → <b>整棵评论树渲染中断</b>：页面爆红，且此后返回首页、点发送、点展开<b>全部失效</b>。
+     * 单条坏数据让整个页面不可用，而控制台报错指向的是 {@code ContentDetailView}
+     * 的渲染函数（父组件），离真正的出错点隔着两层。</p>
+     *
+     * <p><b>兜底值选username 而不是固定文案</b>：用户在页面上看到的是
+     * 「这个账号的名字」，而 {@code username} 是唯一非空的标识。
+     * 写死「未知用户」会让多个这类账号在评论区重名，看起来像同一个人。</p>
+     *
+     * <p>⚠️ 空串与纯空白同样要兜 —— {@code isBlank} 一起判。
+     * 「兜 null 不兜空串」是最常见的半吊子修法：库里换个方式写进去就又崩一次。</p>
+     */
     private static UserBriefVO toBrief(SysUser user) {
         UserBriefVO vo = new UserBriefVO();
         vo.setId(user.getId());
-        vo.setNickname(user.getNickname());
+        vo.setNickname(resolveNickname(user));
         vo.setAvatar(user.getAvatar());
         return vo;
+    }
+
+    /** 昵称缺失时的兜底：username（非空列），再兜一个常量 —— 绝不返回 null。 */
+    private static String resolveNickname(SysUser user) {
+        if (user.getNickname() != null && !user.getNickname().isBlank()) {
+            return user.getNickname();
+        }
+        return (user.getUsername() != null && !user.getUsername().isBlank())
+                ? user.getUsername()
+                : "用户" + user.getId();
     }
 }
