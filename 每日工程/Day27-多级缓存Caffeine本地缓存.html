@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Day27 · 多级缓存（Caffeine 本地缓存）· 走读（讲 / 找 / 预测）</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --ink:#1f2328; --ink2:#4a5259; --ink3:#7b848c;
+    --line:#e3e6ea;
+    --blue:#2563eb; --blue-bg:#eff4ff;
+    --red:#c0392b; --red-bg:#fdeded;
+    --amber:#b45309; --amber-bg:#fff6e6;
+    --green:#1a7f45; --green-bg:#e9f7ef;
+    --purple:#6d28d9; --purple-bg:#f3edff;
+    --teal:#0f766e; --teal-bg:#e6f6f4;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.75;}
+  .wrap{max-width:1100px;margin:0 auto;padding:28px 20px 90px;}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+  .sub{color:var(--ink3);font-size:13px;margin-bottom:22px}
+  h2{font-size:19px;margin:40px 0 12px;padding-left:11px;border-left:4px solid var(--blue)}
+  h3{font-size:15.5px;margin:24px 0 8px}
+  h4{font-size:14px;margin:16px 0 6px;color:var(--ink2)}
+  p{margin:8px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px;background:var(--card)}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f4f7;font-weight:600;font-size:12.5px;color:var(--ink2)}
+  td code,p code,li code{background:#f0f2f5;padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:12.5px}
+  .danger{background:var(--red-bg)} .warn{background:var(--amber-bg)} .ok{background:var(--green-bg)} .info{background:var(--blue-bg)}
+
+  /* 代码块：深底 + 可点行 */
+  .cb{background:#1e2430;border-radius:10px;padding:14px 16px;margin:12px 0;overflow-x:auto}
+  .cbhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .cbhead .t{color:#9fb0c4;font-size:12px;font-family:var(--mono)}
+  .btn{background:#2b3545;color:#c7d3e3;border:1px solid #3d4a5e;border-radius:6px;
+    padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit}
+  .btn:hover{background:#364154}
+  .cl{display:flex;font-family:var(--mono);font-size:12.8px;line-height:1.65;color:#d8e0ea;white-space:pre;position:relative}
+  .ln{display:inline-block;width:30px;flex:0 0 30px;color:#5a6b80;user-select:none;text-align:right;padding-right:12px}
+  .src{flex:1}
+  .cl.hot{cursor:pointer;border-radius:4px}
+  .cl.hot:hover{background:#2a3444}
+  .cl.hot::after{content:"?";position:absolute;right:2px;top:0;color:#f0b429;font-size:11px;font-weight:700}
+  .cl.hot.open{background:#333f52}
+  .cl.hot.open::after{content:"✓";color:#5ec98a}
+  .cn{display:none;margin:2px 0 6px 42px;background:#f4f7fb;border-left:3px solid var(--blue);
+    border-radius:0 6px 6px 0;padding:8px 12px;font-size:13px;color:var(--ink);white-space:normal;font-family:inherit}
+  .cn.show{display:block}
+  .cn .k{font-weight:700;color:var(--blue);font-size:12px}
+  .cn .r{font-weight:700;color:var(--red);font-size:12px}
+  .kw{color:#c792ea}.st{color:#c3e88d}.cm{color:#62738c;font-style:italic}.nm{color:#f78c6c}
+
+  details{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin:10px 0}
+  details[open]{border-color:#c9d4e4}
+  summary{cursor:pointer;font-weight:600;font-size:14px}
+  summary:hover{color:var(--blue)}
+  details .body{margin-top:10px;font-size:13.5px;border-top:1px dashed var(--line);padding-top:10px}
+  .q{background:var(--purple-bg);border:1px solid #ddd0f7;border-radius:9px;padding:12px 15px;margin:12px 0}
+  .q .qt{font-weight:700;color:var(--purple);font-size:14px;margin-bottom:4px}
+  .flow{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px 16px;
+    font-family:var(--mono);font-size:12.5px;line-height:2;color:var(--ink2);overflow-x:auto;white-space:pre}
+  .pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:600;margin-right:5px}
+  .p-red{background:var(--red-bg);color:var(--red)}
+  .p-blue{background:var(--blue-bg);color:var(--blue)}
+  .p-amber{background:var(--amber-bg);color:var(--amber)}
+  .p-green{background:var(--green-bg);color:var(--green)}
+  .p-teal{background:var(--teal-bg);color:var(--teal)}
+  .p-purple{background:var(--purple-bg);color:var(--purple)}
+  .tip{background:var(--amber-bg);border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  .crit{background:var(--red-bg);border-left:3px solid var(--red);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  .good{background:var(--green-bg);border-left:3px solid var(--green);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  .know{background:var(--blue-bg);border-left:3px solid var(--blue);padding:10px 14px;border-radius:0 7px 7px 0;margin:12px 0;font-size:13.5px}
+  ul,ol{margin:8px 0;padding-left:22px} li{margin:4px 0}
+  .toc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:13px}
+  .toc a{color:var(--blue);text-decoration:none;margin-right:14px;display:inline-block;line-height:2}
+  .toc a:hover{text-decoration:underline}
+  .mini{font-size:12.5px;color:var(--ink3)}
+
+  /* 分层解剖图 */
+  .stack{margin:14px 0}
+  .slayer{display:grid;grid-template-columns:150px 1fr 230px;gap:0;border:1px solid var(--line);
+    border-radius:9px;overflow:hidden;margin-bottom:-1px;background:var(--card)}
+  .slayer > div{padding:10px 13px;border-bottom:1px solid var(--line)}
+  .slayer:last-child > div{border-bottom:none}
+  .sl .lv{font-weight:700;font-size:13px;color:#fff;display:flex;align-items:center}
+  .sl .body-t{font-size:13px;color:var(--ink)}
+  .sl .cls{font-family:var(--mono);font-size:11.8px;color:var(--ink3);line-height:1.7}
+  .l1{background:#1e3a8a}.l2{background:#2563eb}.l3{background:#0f766e}.l4{background:#b45309}.l5{background:#7c2d12}
+  .lone{background:#6d28d9}
+
+  /* 时序图 */
+  .seqwrap{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:14px 10px;margin:14px 0;overflow-x:auto}
+  .seq{min-width:640px}
+  .srow{display:grid;grid-template-columns:34px 1fr;align-items:center;min-height:30px}
+  .srow.head{min-height:38px}
+  .sstep{font-family:var(--mono);font-size:11px;color:var(--ink3);text-align:center}
+  .sgrid{display:grid;grid-template-columns:repeat(var(--n),1fr);position:relative}
+  .swho{text-align:center;font-size:12.5px;font-weight:600;color:var(--ink2);
+    border-bottom:2px solid var(--line);padding-bottom:5px;margin-bottom:2px}
+  .smsg{grid-column:var(--from) / var(--to);position:relative;height:34px}
+  .smsg::before{content:'';position:absolute;top:50%;left:2px;right:2px;height:2px;background:var(--blue);opacity:.75}
+  .smsg::after{content:'';position:absolute;top:50%;right:-1px;transform:translateY(-50%);
+    border-left:7px solid var(--blue);border-top:5px solid transparent;border-bottom:5px solid transparent;opacity:.75}
+  .smsg.back::before{background:var(--teal);opacity:.75}
+  .smsg.back::after{border-left:none;border-right:7px solid var(--teal);right:auto;left:-1px;opacity:.75}
+  .smsg > span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--card);
+    padding:0 7px;font-size:11.5px;color:var(--ink);white-space:nowrap;font-family:var(--mono);z-index:2}
+  .smsg.ret > span{background:#fbf7ec;border:1px solid #f0e2c8;padding:1px 7px;border-radius:9px}
+  .sact{grid-row:var(--r1) / var(--r2);background:rgba(37,99,235,.07);border-left:2px solid rgba(37,99,235,.35);border-right:2px solid rgba(37,99,235,.35)}
+  .sact.v{background:rgba(109,40,217,.07);border-left-color:rgba(109,40,217,.35);border-right-color:rgba(109,40,217,.35)}
+  .sact.g{background:rgba(15,118,110,.07);border-left-color:rgba(15,118,110,.35);border-right-color:rgba(15,118,110,.35)}
+  .ssplit{grid-column:1 / -1;height:6px}
+
+  /* 报文 */
+  .wire{background:#1e2430;color:#d8e0ea;border-radius:9px;padding:12px 15px;margin:12px 0;
+    font-family:var(--mono);font-size:12.5px;line-height:1.85;overflow-x:auto}
+  .wire .esc{color:#f0b429}
+  .wire .tag{color:#7fdbca}
+
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13.5px;margin:8px 0}
+  .kv dt{font-weight:700;color:var(--ink2);white-space:nowrap}
+  .kv dd{margin:0}
+  .ladder{counter-reset:step;list-style:none;padding-left:0}
+  .ladder li{counter-increment:step;position:relative;padding-left:34px;margin:9px 0}
+  .ladder li::before{content:counter(step);position:absolute;left:0;top:2px;width:22px;height:22px;
+    border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:700;
+    display:flex;align-items:center;justify-content:center}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:860px){.two{grid-template-columns:1fr}.slayer{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Day27 · 多级缓存（Caffeine 本地缓存）</h1>
+<div class="sub">码刻 CodeMark ｜ 教学方式：<b>讲 → 找 → 预测</b>（＋变异题）｜ 2026-10-12 ｜ 主题：<b>当缓存从"跨网络"变成"进程内"，什么东西消失了、什么东西变危险了</b></div>
+
+<div class="toc">
+  <a href="#s0">0 进度对账</a><a href="#s1">1 业务场景定位</a><a href="#s2">2 名词表</a>
+  <a href="#s3">3 Caffeine 是怎么"接"进来的（对比 Day26 五层）</a><a href="#s4">4 数据流 / 控制流 + 时序图</a>
+  <a href="#s5">5 讲：逐行走读</a><a href="#s6">6 找</a><a href="#s7">7 预测</a>
+  <a href="#s8">8 变异题</a><a href="#s9">9 异常与兜底</a><a href="#s10">10 话术/考点</a><a href="#s11">11 完成度</a>
+</div>
+
+<div class="know">
+  <b>今天最该抓住的一件事：加一层本地缓存，不是"多一个 faster 的缓存"，而是<b>引入了一个新的、只属于进程内的问题域</b>。</b><br><br>
+  Day26 你已经知道 Redis 那条链路要穿过五层：<b>序列化 → 客户端 → Netty → TCP → RESP</b>。
+  今天 Caffeine 把这五层<b>全部删掉</b>——它不是中间件，是一个 jar 包里的数据结构，就在你的堆里。<br>
+  <b>省下来的东西（性能）是显然的，但省掉序列化同时引入的新风险（共享对象引用被业务代码改掉）不是显然的。</b>
+  <span class="pill p-purple">这是今天真正的 L1</span>
+</div>
+
+<!-- ===================== 0 · 进度对账 ===================== -->
+<h2 id="s0">0 · 进度对账 &amp; 今日分层</h2>
+<div class="card">
+<table>
+<tr><th style="width:24%">Day27 前置依赖</th><th style="width:10%">状态</th><th>说明</th></tr>
+<tr><td>Day26 <code>CacheAsideTemplate</code> 读路径</td><td class="ok">✅</td><td><b>今天的 L1 就是往那 30 行里插一层。</b>Day26 的代码尚未实现（只有教学页），今天继续在同一骨架上演进——<b>这正好是设计先行的好处：改一层不用推翻前一层</b></td></tr>
+<tr><td>Day26 <code>RedisConfig</code> + <code>CacheKeys</code></td><td class="ok">✅</td><td>本地缓存<b>复用同一个 key 规则</b>——这是今天一个关键决策（块 2 热行 ③）</td></tr>
+<tr><td><code>spring-boot-starter-data-redis</code></td><td class="ok">✅</td><td><code>common/pom.xml:28-31</code>，只有 starter，<b>没有任何自定义 bean</b></td></tr>
+<tr><td>Caffeine 依赖</td><td class="warn">⏸</td><td><b>今天要加，且必须通过 <code>spring-boot-starter-cache</code> 引入</b>。理由见第 1 节的红线</td></tr>
+<tr><td>本机 Redis 实例</td><td class="warn">⏸</td><td>Day26 已记：6379 未监听。<b>不影响今天</b>——本地缓存这一层<b>根本不需要 Redis 在线</b>，这恰恰是它最大的优点（见 3.4）</td></tr>
+<tr><td>首页 Top10 接口</td><td class="ok">✅</td><td>Day13 的 <code>ContentServiceImpl.list()</code> 两段式组装已跑通，今天是它的接入点</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h4>今日三层</h4>
+<table>
+<tr><th style="width:14%">层</th><th style="width:36%">内容</th><th>为什么放这层</th></tr>
+<tr><td><b>L1</b><br>讲/找/预测</td><td><b><code>TwoLevelCacheTemplate</code> 的读顺序与回填顺序</b>（L1 → L2 → DB，倒着回填）+ <b><code>CaffeineConfig</code> 的四个参数各自在防什么</b></td><td>它是"多级缓存"这件事的心脏。<b>去掉 L1 这一层，功能不成立（退化成 Day26）；去掉"倒着回填"，缓存照样工作但埋了坑</b></td></tr>
+<tr><td>L2<br>我 review</td><td><code>CaffeineConfig</code> bean 装配、<code>application.yml</code> 的 <code>spring.cache.*</code>、首页 Top10 接入</td><td>配置型代码，抄错一个字符就静默失效</td></tr>
+<tr><td>L3</td><td>无</td><td>今天纯后端</td></tr>
+</table>
+</div>
+
+<div class="tip">
+  <b>今天与前几天最硬的一条连接（今天一半的题都从这里出）：</b><br>
+  Day26 你写了 <code>evict(key)</code> 只删 Redis。<b>今天加一层本地缓存之后，这行代码立刻变成 bug</b>——
+  Redis 删了，但<b>本机</b>的 Caffeine 里还有旧值，而且它<b>不会因为 Redis 被删而失效</b>。<br>
+  → 这就是<b>「缓存失效路径比缓存命中路径更容易漏」</b>：命中路径新增一层要改 3 行读代码，
+  失效路径新增一层要改 1 行删代码，<b>而这 1 行漏了不会有任何报错</b>。
+</div>
+
+<!-- ===================== 1 · 业务场景定位 ===================== -->
+<h2 id="s1">1 · 业务场景定位</h2>
+<h4>它在整个系统里处于哪一段？上游是谁？下游是谁？不做会怎样？</h4>
+<div class="flow">浏览器 → 网关(8080) → content-service(8082)
+                              ├─→ ★ Caffeine（进程内，无网络）  ← 今天新增
+                              │      住在 content-service 的堆里，每个实例各一份
+                              ├─→ Redis(6379)
+                              └─→ MySQL content_db(3306)</div>
+
+<table>
+<tr><th style="width:18%">维度</th><th>内容</th></tr>
+<tr><td>它解决什么用户问题</td><td>仍然<b>感知不到</b>。区别是 Day26 省掉的是 DB 和跨服务 Feign，今天省掉的是<b>一次到 Redis 的网络往返</b></td></tr>
+<tr><td>上游是谁</td><td>和 Day26 一样：<code>ContentServiceImpl.list()</code> / <code>getDetail()</code>。<b>今天不加新的接入点，只在同一处多一层</b></td></tr>
+<tr><td>下游是谁</td><td><b>没有下游。</b>Caffeine 不连任何东西。这句话本身就是今天最该记住的差别</td></tr>
+<tr><td>不做会怎样</td><td>功能正常。<b>但热点内容的每次访问都要走一次 TCP 往返</b>（本机 → Redis），同机房约 0.2–1ms，跨机房可达 5ms+。<b>而这个往返本来是可以完全不发生的</b></td></tr>
+<tr><td>为什么不能更早做</td><td>和 Day26 同理：<b>缓存策略必须建立在"已确定缓存哪个对象"之上</b>。Day13/19-25 把 VO 字段定死、Day26 定死"缓存 Content 实体不缓存 VO"，今天才能讨论"哪些字段值得进本地"</td></tr>
+</table>
+
+<h4>主流方案对比（至少两种）</h4>
+<table>
+<tr><th style="width:16%">方案</th><th>怎么做</th><th style="width:22%">优点</th><th style="width:24%">缺点</th><th style="width:14%">适用</th></tr>
+<tr><td><b>A. 纯 Redis</b>（Day26 现状）</td><td>单级，进程外</td><td>多实例共享、一致性只有一个地方要管</td><td>每次读都要网络往返；Redis 挂了全部实例同时变慢</td><td>基线</td></tr>
+<tr><td><b>B. Redis + Caffeine</b> <span class="pill p-green">本项目选它</span></td><td>手写两层模板：L1 本地 → L2 Redis → DB，回填倒序</td><td>热点读退化成<b>进程内 map 查询</b>；Redis 变成"跨实例的第二道"而不是唯一一道；Redis 挂时只有未命中的请求受影响</td><td><b>一致性变成两处要管</b>（这正是 Day26 的 <code>evict</code> 会变 bug 的原因）</td><td>读远多于写、热点集中</td></tr>
+<tr><td>C. Spring Cache 多 CacheManager</td><td><code>@Cacheable</code> + <code>CompositeCacheManager</code> 组合两个实现</td><td>注解写法</td><td><b>组合语义在 Spring 里是"依次问，任一命中即返回"，但失效、key 生成、TTL 都要手工对齐</b>；更新路径又是 write-through（Day26 已否决）</td><td>不选，理由见下</td></tr>
+<tr><td>D. 只用本地缓存</td><td>单级，进程内</td><td>最快</td><td><b>多实例各查各的</b> → 缓存对 DB 的削减效果除以实例数；实例重启全部丢失</td><td>单机部署才成立</td></tr>
+</table>
+
+<div class="crit">
+<b>🔴 今天的一条版本红线（必须先说）：<b>不要手动引 <code>com.github.ben-manes.caffeine:caffeine</code>，引 starter。</b></b><br>
+你项目里 Day28 已经踩过一次同类坑（Redisson 不在 BOM 里，<b>必须</b>手写版本号）。Caffeine 恰好相反：<br>
+它<b>在 Boot 的 BOM 里</b>，本项目 <code>spring-boot-dependencies:3.2.5</code> 实测声明的是
+<code>&lt;caffeine.version&gt;3.1.8&lt;/caffeine.version&gt;</code>。<br>
+正确写法：只引 <code>org.springframework.boot:spring-boot-starter-cache</code>，让 starter 把 <code>caffeine</code> 传递进来，<b>不写版本号</b>。<br>
+<span class="pill p-amber">判断纪律</span> <b>手写版本号之前先问一句"它为什么不进 BOM"</b>——
+Redisson 是"官方不支持 Boot 3.2 的 Spring Data Redis"所以进不去；Caffeine 是"官方支持"所以进得去。<b>同一个问题的两面。</b>
+</div>
+
+<div class="know">
+<b>为什么不用 <code>CompositeCacheManager</code>（方案 C）—— 面试会追这个：</b><br>
+① <b>它解决的是"选一个缓存"，不是"串成一条链"</b>。<code>CompositeCacheManager</code> 的语义是<b>按顺序问</b>，
+它<b>不会自动把 L1 的命中结果回填给 L2</b>，也不保证失效时两层都清。<br>
+② 回填是<b>多级缓存的核心动作</b>，恰恰是注解方案给不了的。<br>
+③ 更新路径退回 <code>@CachePut</code> 的 write-through —— <b>Day26 已经用一整段表格论证过它为什么错</b>。<br>
+<b>结论：多级缓存必须手写模板，这和 Day26 选 Cache-Aside 而不是 <code>@Cacheable</code> 是同一个结论的延续，不是两个独立的决定。</b>
+</div>
+
+<!-- ===================== 2 · 名词表 ===================== -->
+<h2 id="s2">2 · 名词表：先把词认全（不懂词就看不懂后面所有图）</h2>
+
+<p class="mini">这一节是纯名词解释，但后面每一张图都会用到。不背，看不懂图。</p>
+
+<div class="card">
+<h4>2.1 Caffeine 自身的名词</h4>
+<dl class="kv">
+<dt>Caffeine</dt><dd>一个<b>进程内</b>的缓存库（jar 包），不是中间件。Guava 出品、Apache 2.0。核心数据结构是一张<b>并发哈希表 + 淘汰策略</b></dd>
+<dt>Cache&lt;K,V&gt;</dt><dd>同步缓存接口。你 90% 的代码只用三个方法：<code>getIfPresent</code> / <code>put</code> / <code>invalidate</code></dd>
+<dt>LoadingCache</dt><dd>带 loader 的 Cache：<code>build(k -&gt; load(k))</code>，未命中时自动加载。<b>本项目不用</b>（因为"加载"不是一步，是 L2→DB 两步），理由见块 2 的替代方案</dd>
+<dt>AsyncCache</dt><dd>返回 <code>CompletableFuture</code> 的版本。本项目不用（Controller 是同步的，改异步要动整条链路）</dd>
+<dt><code>maximumSize</code></dt><dd><b>条目数上限</b>。超过后按淘汰策略逐出。这是<b>防 OOM 的第一道闸</b>，不是性能参数</dd>
+<dt><code>maximumWeight</code> + <code>weigher</code></dt><dd>按<b>权重</b>淘汰（通常是内存字节数）。<b>与 <code>maximumSize</code> 互斥，只能用一个</b></dd>
+<dt><code>expireAfterWrite</code></dt><dd>写入后 N 过期。<b>本项目本地缓存用这个</b>（见块 1 热行）</dd>
+<dt><code>expireAfterAccess</code></dt><dd><b>读一次就续命</b>。热 key 永不过期。本项目<b>不用</b>——理由是块 3 的预测题</dd>
+<dt><code>refreshAfterWrite</code></dt><dd>写入 N 后标记为"该刷新了"，<b>下次访问仍返回旧值，同时异步加载新值</b>。这是防击穿的利器，但会有一瞬间的旧值——本项目 MVP 不上，Day30 展开</dd>
+<dt><code>recordStats()</code></dt><dd>打开命中率统计。<b>不打就等于开车不看仪表盘</b>——排障时你无法回答"缓存到底生效没有"</dd>
+</dl>
+</div>
+
+<div class="card">
+<h4>2.2 淘汰策略名词（面试高频，但只需要记住"为什么不是 LRU"）</h4>
+<table>
+<tr><th style="width:20%">策略</th><th style="width:34%">一句话</th><th>在防什么 / 代价</th></tr>
+<tr><td><b>LRU</b></td><td>按"最久没被访问"淘汰</td><td><b>扫描污染</b>：一次全表遍历能把整个缓存冲掉（每个 key 都只读一次，但都很"久没用"）</td></tr>
+<tr><td><b>W-TinyLFU</b> <span class="pill p-green">Caffeine 的策略</span></td><td>分两区：<b>window(1%)</b> 接新数据、<b>main(99%)</b> 存老数据；新数据要靠<b>频率草图</b>投票才能进 main</td><td><b>抗扫描污染</b>：一次性遍历进来的 key 频率只有 1，挤不掉真正的热点。代价是实现复杂、内存略高</td></tr>
+<tr><td><b>vs Guava Cache</b></td><td colspan="2">Guava 用<b>分段 LRU</b>（Segmented LRU），实现简单但抗扫描污染弱。<b>Caffeine 是它的全面继任者</b>——Guava 自己的文档现在也建议新项目用 Caffeine。</td></tr>
+</table>
+<div class="know"><b>面试这么答就够了：</b>"Caffeine 用的是 W-TinyLFU，核心是<b>把新数据挡在 1% 的 window 区，要靠频率统计才能进 main 区</b>，
+这样一次全表扫描不会把热点冲掉。Guava 是分段 LRU，抗扫描污染能力弱，所以 Caffeine 是它的继任者。"
+<b>不需要背论文</b>，但要能说清"它在防扫描污染"。</div>
+</div>
+
+<div class="card">
+<h4>2.3 多级缓存的通用名词（L1 / L2 不是 Redis 特有的）</h4>
+<dl class="kv">
+<dt>L1 / L2</dt><dd>本项目约定：<b>L1 = 进程内 Caffeine</b>（快、一致性差），<b>L2 = 进程外 Redis</b>（慢一点、所有实例共享）。<b>这个命名顺序是"离 CPU 的距离"</b>，业界通用</dd>
+<dt>回填（backfill）</dt><dd>在 L1 未命中、但从 L2 或 DB 拿到值之后，<b>把这个值顺手写进 L1</b>。不写 = L2 每次都要访问 = L1 白加</dd>
+<dt>回源（source of truth）</dt><dd>最权威的数据源。本项目 = <b>MySQL</b>。L1/L2 都是它的副本，<b>任何时候 DB 说了一切为准</b></dd>
+<dt>缓存穿透</dt><dd>查一个<b>不存在</b>的数据，缓存不命中 → 每次都打 DB。Day26 用<b>空值回填</b>治了</dd>
+<dt>缓存击穿</dt><dd><b>一个热点 key 过期</b>的瞬间，成千上万请求同时打 DB。<b>今天是它的主场</b>——本地缓存 TTL 更短，击穿窗口更多</dd>
+<dt>缓存雪崩</dt><dd>大批 key <b>同时</b>过期或缓存整体挂掉。治法是 TTL 加随机偏移</dd>
+<dt>一致性窗口</dt><dd>从"DB 改了"到"所有实例都看到新值"的最长时间。<b>今天的核心指标</b>，见 4.4</dd>
+</dl>
+</div>
+
+<div class="card">
+<h4>2.4 Spring Cache 的名词（今天只为了"知道它存在"而列）</h4>
+<dl class="kv">
+<dt><code>@Cacheable</code> / <code>@CachePut</code> / <code>@CacheEvict</code></dt><dd>声明式缓存。<b>今天不用</b>，但要能说出"为什么不用"（Day26 第 1 节 + 今天第 1 节方案 C）</dd>
+<dt><code>CacheManager</code></dt><dd>缓存实现的抽象。Caffeine 和 Redis 各有对应的实现类（<code>CaffeineCacheManager</code> / <code>RedisCacheManager</code>）</dd>
+<dt>⚠️ 但今天<b>引了 starter 却不使用注解</b></dt><dd>因为 starter 的作用是<b>把 <code>caffeine</code> 这个 jar 传递进来</b>，不是强制使用注解。<b>这是今天一个容易困惑的点</b>：我们只要依赖，不要它的注解式编程模型</dd>
+</dl>
+</div>
+
+<!-- ===================== 3 · 连接方式对照 ===================== -->
+<h2 id="s3">3 · Caffeine 是怎么"接"进来的：与 Day26 五层的对照</h2>
+
+<p>Day26 的核心问题是"<b>中间件是怎么跟后端连起来的</b>"，答案是一张五层解剖图。
+今天要回答的是同一个问题的<b>反面版本</b>：<b>当不需要连接的时候，该怎么理解它？</b>
+把两张图并排看，差别会自己浮现。</p>
+
+<h3>3.1 并排对照：Redis 五层 vs Caffeine 一层</h3>
+<div class="two">
+<div>
+<h4 style="color:var(--red)">Day26 · Redis（五层，中间件）</h4>
+<div class="stack">
+  <div class="slayer"><div class="lv l1">① 业务层</div><div class="body-t">你的 Service 代码。<b>只认 Java 对象</b></div><div class="cls">CacheAsideTemplate<br>opsForValue()</div></div>
+  <div class="slayer"><div class="lv l2">② Spring 抽象</div><div class="body-t"><b>Java 对象 ⇄ byte[]</b>（Jackson）</div><div class="cls">RedisTemplate<br>RedisSerializer</div></div>
+  <div class="slayer"><div class="lv l3">③ 客户端</div><div class="body-t">命令对象 → socket</div><div class="cls">Lettuce<br>StatefulConnection</div></div>
+  <div class="slayer"><div class="lv l4">④ 传输</div><div class="body-t">Netty 写/读字节</div><div class="cls">Channel<br>EventLoop</div></div>
+  <div class="slayer"><div class="lv l5">⑤ 协议/服务端</div><div class="body-t">RESP 报文 → redis-server</div><div class="cls">TCP :6379</div></div>
+</div>
+<p class="mini"><b>关键词：跨进程、序列化、拷贝、网络往返、可能超时、可能挂。</b></p>
+</div>
+<div>
+<h4 style="color:var(--purple)">Day27 · Caffeine（一层，jar 包）</h4>
+<div class="stack">
+  <div class="slayer"><div class="lv lone">① 业务 + 缓存</div><div class="body-t">你的 Service 代码<b>直接</b>调 <code>getIfPresent</code>。<b>没有第 ② 层，因为没有对象需要变成字节。</b></div><div class="cls">TwoLevelCacheTemplate<br>Caffeine.newBuilder().build()</div></div>
+</div>
+<div class="flow" style="margin-top:12px">value 是什么？
+  │
+  └─▶ <b>就是那个 Java 对象本身</b>（同一个引用）
+        没有序列化 · 没有拷贝 · 没有报文
+        没有连接 · 没有超时 · 没有"挂"的概念</div>
+<p class="mini"><b>关键词：进程内、零拷贝、纳秒级、永不超时、和 JVM 生死绑定。</b></p>
+</div>
+</div>
+
+<h3>3.2 逐条回答 Day26 那四问（今天必须能自己答出来）</h3>
+<table>
+<tr><th style="width:22%">Day26 的四问</th><th style="width:30%">Redis 的答案</th><th style="width:34%">Caffeine 的答案</th><th>这个变化意味着什么</th></tr>
+<tr><td><b>① 它是什么形态？</b></td><td>独立进程 + 独立端口 + RESP 协议</td><td><b>一个 jar 包里的一个对象</b>，随你的进程生死</td><td>Redis 挂了你可以重启它；<b>Caffeine 挂了 = 你的 JVM 挂了</b></td></tr>
+<tr><td><b>② 靠什么传递信息？</b></td><td>Java 对象 → Jackson → <code>byte[]</code> → TCP</td><td><b>什么都不传。</b>方法返回值直接压栈，<b>是同一个对象引用</b></td><td>🔴 <b>省掉序列化 = 省掉"拷贝" = 省掉了"副本隔离"</b>。见 3.3，这是今天最大的坑</td></tr>
+<tr><td><b>③ 连接谁建立的？</b></td><td>Lettuce 懒连接 + <code>StatefulConnection</code></td><td><b>不存在连接。</b>并发靠 <code>ConcurrentHashMap</code> + CAS</td><td>不会有"连接池满""Redis 超时"这类故障模式</td></tr>
+<tr><td><b>④ 穿过了几层？</b></td><td>5 层，每层一个类</td><td><b>0 层。</b><code>getIfPresent</code> 就是最终实现</td><td>可观测性归零：<b>没有连接池指标、没有网络指标，只有命中率</b></td></tr>
+</table>
+
+<h3>3.3 🔴 今天最重要的一个推论：省掉序列化，同时失去了"副本隔离"</h3>
+<div class="crit">
+<b>问题：</b>Day26 里你从 Redis 拿到的 <code>Content</code> 和 DB 里的那个是<b>两个不同的对象</b>——
+Redis 存的是字节，每次读都反序列化出一个新对象。所以<b>随便改它都不会污染缓存</b>。<br>
+Caffeine 里不一样：<b>你拿到的和缓存里的是同一个对象引用</b>。业务代码里任何一次
+<code>content.setViewCount(content.getViewCount() + 1)</code>，
+<b>都直接改掉了缓存里的那个对象</b>。<br><br>
+<b>后果：</b>浏览量自增一次 → 缓存里的 view_count 变成 +1 → 后续所有请求都返回这个被污染的值，
+<b>直到 TTL 到期</b>。用户会看到"我刷新一下，浏览量自己涨了"，而且这个数会一直涨。<br><br>
+<b>而且没有任何测试会红</b>：功能测试「打开详情 → 断言 viewCount &gt; 0」依然通过；
+只有"多刷几次看数值是否稳定"这种<b>你自己都没写过的测试</b>才能发现。
+</div>
+<div class="good">
+<b>三种解法（今天选第 2 种，但要能说出三种的取舍）：</b><br>
+<b>① 缓存不可变对象</b>：缓存前 <code>List.copyOf()</code> / 记录类。最干净，但要求实体全链路不可变 → <b>本项目 <code>Content</code> 是 MyBatis 实体，改造代价大</b>。<br>
+<b>② 写入时拷贝、读取时拷贝（<span class="pill p-green">本项目选它</span>）</b>：回填时 <code>put(key, copy(value))</code>，读到之后再 <code>return copy(cached)</code>。
+代价是每次命中多一次对象拷贝——<b>但本地缓存命中的前提就是"热点数据"，拷贝成本远低于一次网络往返</b>。<br>
+<b>③ 约定"从缓存取出的对象一律只读"</b>：零成本，但<b>靠人的自觉</b>。<b>本项目明确不选</b>——你在 Day24 刚学过"约定型的校验在新增枚举值/新增调用点时必然失效"，
+缓存对象的"只读约定"是同一个陷阱，而且更难发现（因为它没有异常，只有脏数据）。<br><br>
+<b>⚠️ 关键判断：本地缓存的"命中率高"和"拷贝成本低"是同一件事的两面</b>——
+只有真正热的 key 才会频繁命中，拷贝成本才可以忽略。
+<b>如果一个缓存 90% 的读都是拷贝出来的，你就是用 CPU 换了网络，亏了。</b>
+</div>
+
+<h3>3.4 一张图看清：为什么本地缓存这一层"永不超时、也不会挂"</h3>
+<div class="seqwrap">
+<div class="seq" style="--n:6">
+  <div class="srow head"><div class="sstep"></div><div class="sgrid" style="grid-template-columns:repeat(6,1fr)">
+    <div class="swho">请求 A</div><div class="swho">实例 ①<br>L1</div><div class="swho">实例 ①<br>线程</div><div class="swho">Redis<br>L2</div><div class="swho">MySQL</div><div class="swho">实例 ②<br>L1</div>
+  </div></div>
+  <div class="srow"><div class="sstep">1</div><div class="sgrid" style="grid-template-columns:repeat(6,1fr)">
+    <div class="sact v" style="grid-column:2;--r1:1;--r2:5"></div>
+    <div class="smsg" style="--from:1;--to:3"><span>查详情</span></div>
+    <div class="smsg" style="--from:3;--to:2"><span>getIfPresent → 命中</span></div>
+    <div class="smsg ret" style="--from:3;--to:1"><span>直接返回（0 网络 0 SQL）</span></div>
+    <div class="smsg" style="--from:1;--to:6"><span>请求 B（另一个请求）</span></div>
+    <div class="smsg ret" style="--from:6;--to:1"><span>也命中<b>自己那份</b> L1</span></div>
+  </div></div>
+  <div class="srow"><div class="sstep">2</div><div class="sgrid" style="grid-template-columns:repeat(6,1fr)">
+    <div class="ssplit"></div>
+  </div></div>
+  <div class="srow"><div class="sstep">3</div><div class="sgrid" style="grid-template-columns:repeat(6,1fr)">
+    <div class="sact" style="grid-column:4;--r1:3;--r2:6"></div>
+    <div class="smsg" style="--from:3;--to:4"><span>L1 未命中 → GET</span></div>
+    <div class="smsg" style="--from:4;--to:5"><span>SELECT</span></div>
+    <div class="smsg back" style="--from:5;--to:4"><span>row</span></div>
+    <div class="smsg back" style="--from:4;--to:3"><span>value</span></div>
+  </div></div>
+  <div class="srow"><div class="sstep">4</div><div class="sgrid" style="grid-template-columns:repeat(6,1fr)">
+    <div class="sact g" style="grid-column:2;--r1:4;--r2:7"></div>
+    <div class="smsg" style="--from:3;--to:4"><span>SETEX (L2)</span></div>
+    <div class="smsg ret" style="--from:3;--to:2"><span><b>回填 L1</b>（倒序：先远后近）</span></div>
+    <div class="smsg back ret" style="--from:2;--to:1"><span>返回</span></div>
+  </div></div>
+</div>
+<p class="mini" style="padding:0 6px">
+<b>图里要读出三件事：</b>① 实例 ① 和实例 ② <b>各有一份互不相干的 L1</b>（第 1 步两次命中是两次<b>独立</b>的命中，
+不是共享）；② 第 4 步的<b>回填顺序是"先 Redis 后本地"</b>（块 2 热行 ④）；③ 实例 ② <b>永远不知道</b>实例 ① 改过数据——
+<b>这就是本地缓存一致性差的全部真相</b>。
+</p>
+</div>
+
+<h3>3.5 序列化器：今天它彻底消失了（连带两个 Day26 的坑一起消失）</h3>
+<table>
+<tr><th style="width:26%">Day26 的序列化坑</th><th style="width:34%">在 Redis 层（L2）</th><th style="width:34%">在本地层（L1）</th><th>今天还需要管吗</th></tr>
+<tr><td><code>@class</code> 类型标记写进存储介质，改包名老缓存全废</td><td>仍然存在（Jackson JSON）</td><td><b>不存在</b>——存的是类引用，编译期就定死了</td><td>⚠️ <b>只对 L2 成立</b>。所以改包名时你只需要清 Redis，<b>不用管本地缓存</b>（重启即清）</td></tr>
+<tr><td>需要单独建 ObjectMapper（不注册 <code>JavaTimeModule</code> 就炸）</td><td>仍然需要</td><td><b>不需要</b>——对象不过网络，<code>LocalDateTime</code> 原样存放</td><td>同上一条</td></tr>
+<tr><td>改对象结构后老缓存反序列化失败</td><td>会（表现为日志刷 warn + 永久失效）</td><td><b>不会</b>（进程重启即消失；不重启则是逻辑错不是反序列化错）</td><td>同上一条</td></tr>
+</table>
+<div class="know"><b>这张表的真正价值：它让你说清"多级缓存的失效排查顺序"。</b>
+线上"改了字段但数据不对"时，你只需要问一个问题：<b>脏数据在 L1 还是 L2？</b>
+<b>L1 → 重启/等 TTL 即可；L2 → 要手动清 key。</b>说不清这个区别，就会两边乱清一通，
+好几天都定位不到根因。</div>
+
+<!-- ===================== 4 · 数据流 / 控制流 ===================== -->
+<h2 id="s4">4 · 数据流 / 控制流（今日目标的完整过程）</h2>
+
+<div class="two">
+<div class="card">
+<h4>4.1 数据流（值怎么搬）</h4>
+<div class="flow">DB 里的 Content 对象（权威）
+  │
+  │  ④ value = loader.get()  ← 拿到了对象本身
+  ▼
+  ├─ ② L2：valueSerializer.serialize()
+  │      → byte[] → RESP → Redis
+  │
+  └─ ① L1：put(key, copy(value))
+         → 就放在你堆里的 ConcurrentHashMap
+
+读的时候反过来，但<b>注意 L1 这一路没有序列化</b>：
+  L1 命中 → <b>同一个引用</b> → copy → return
+  L1 未命中 → L2 反序列化出<b>一个新对象</b> → copy → 填 L1 → return</div>
+<p class="mini"><b>关键事实：L1 这一路上 <code>Content</code> 被拷贝了两次</b>（存一次、取一次），
+<b>而 L2 那一路上它被序列化成字节了</b>。<b>同样是"复制"，一个是内存拷贝，一个是"变成另一种东西"。</b></p>
+</div>
+<div class="card">
+<h4>4.2 控制流（决定走哪条路）</h4>
+<div class="flow">load(key, type, loader)
+  │
+  ├─ ① localGet(key)     ← Caffeine，进程内
+  │     ├─ 命中 ────────────────────→ return copy（0 SQL / 0 网络）
+  │     └─ miss ───────────────────→ 往下
+  │
+  ├─ ② safeRedisGet(key) ← Day26 那条链
+  │     ├─ 命中非空 ──→ ③ 回填 L1 ─→ return
+  │     ├─ 命中空占位 → return null（★不回填 L1）
+  │     ├─ miss ───────────────────→ 往下
+  │     └─ Redis 挂 ──→ 当作 miss（fail-open）
+  │
+  ├─ ④ loader.get()      ← 回源：3 次 SQL + 2 次 Feign
+  │
+  ├─ ⑤ safeRedisSet()    ← 回填①先远
+  ├─ ⑥ localPut()        ← 回填②后近
+  │
+  └─ return value</div>
+<p class="mini"><b>控制流的关键事实：本地缓存 miss 时<b>不会</b>抛异常</b>——它没有"故障"这个概念。
+<b>所以本地层不需要 try-catch，Redis 层需要</b>。两层降级方向不同，是它们性质不同的直接后果。</p>
+</div>
+</div>
+
+<h4>4.3 关键决策点全列（今天一共 8 个，每一个都写了"不这么干会怎样"）</h4>
+<table>
+<tr><th style="width:4%">#</th><th style="width:19%">决策点</th><th style="width:22%">选择</th><th>不这么干会怎样</th></tr>
+<tr><td>①</td><td>回源后<b>回填顺序</b></td><td><b>倒着回填</b>：先 Redis（L2），后 Caffeine（L1）</td><td>正序（先本地后 Redis）时，若 Redis 写失败（瞬时网络抖），<b>本机有了缓存、别的实例没有</b> → 排查时看到"命中率 90%"，实际 90% 只在一个实例上。<b>而且本机缓存会一直命中那个可能已被别人改过的旧值，直到 TTL 到期</b>。→ 详见块 2 热行 ④</td></tr>
+<tr><td>②</td><td>本地缓存<b>存不存空值</b></td><td><b>不存</b>。L2 命中空占位符时<b>直接返回 null，不回填 L1</b></td><td>存了 → ① 本地容量被大量不存在的 id 占用，<b>把真正的热点挤出去</b>（maximumSize 是固定的）；② 空值只在 Redis 上有防穿透意义，本地层<b>根本不打 DB</b>，回填它<b>对穿透零帮助</b>。→ 这是今天"每层缓存的防穿透价值不同"的一条判断</td></tr>
+<tr><td>③</td><td>L1 和 L2 <b>用同一个 key 吗</b></td><td><b>用同一个</b>：<code>codemark:content:detail:{id}</code></td><td>不同 key → <b>失效时无法一次删两层</b>，只能靠"记住两个 key 各删一次"，而漏一次不会报错。<b>key 同名是失效路径能写对的前提</b></td></tr>
+<tr><td>④</td><td>本地缓存的 TTL</td><td><b>30 秒</b>（远短于 Redis 的 30 分钟）</td><td>和 Redis 一样长 → <b>一致性窗口不会因为加了本地层而变长</b>，等于白加一层却多担了一份脏数据风险。<b>本地 TTL 必须短，因为它拿不到跨实例的失效通知，只能靠 TTL 自愈。</b>→ 见 4.4</td></tr>
+<tr><td>⑤</td><td>本地缓存的容量</td><td><b><code>maximumSize(1000)</code> + <code>expireAfterWrite(30s)</code></b></td><td>不设上限 → <b>堆内 OOM，JVM 挂，content-service 全部接口（含登录）一起死</b>。这比 Redis OOM 严重得多，<b>因为它没有"单点"这个隔离层</b></td></tr>
+<tr><td>⑥</td><td>用什么过期方法</td><td><b><code>expireAfterWrite</code></b>，不用 <code>expireAfterAccess</code></td><td>用 <code>expireAfterAccess</code> → <b>热 key 读一次续一次命，永不过期</b> → 一致性窗口<b>变成无限</b>，且和"每次读都续命"的直觉相反。→ 这是预测题的核心陷阱</td></tr>
+<tr><td>⑦</td><td>缓存对象要不要拷贝</td><td><b>存时拷、读时拷</b>（3.3 方案 ②）</td><td>不拷 → <b>业务代码一次 <code>setXxx</code> 就污染缓存</b>，浏览量自己涨、无任何报错</td></tr>
+<tr><td>⑧</td><td>哪些数据配放本地</td><td><b>只放首页 Top10（读极多、变化不频繁、几十秒延迟无感）</b></td><td>把<b>按用户变化</b>的数据（点赞态、关注态）放本地 → 就是 Day26 那个"VO 串号"bug 的<b>跨实例加强版</b>：A 的本地缓存里存着 A 的点赞态，B 命中<b>同一台实例</b>的缓存 → B 看到 A 的状态</td></tr>
+</table>
+
+<h4>4.4 一致性窗口：把"本地缓存的代价"量化成一个数</h4>
+<div class="know">
+<b>这是今天最该带走的一张表，也是面试最容易被追问的地方。</b><br><br>
+假设：DB 在 <code>t=0</code> 被改（审核下架 / 作者编辑），更新事务内同时 <code>evict(key)</code>。
+<table style="margin:10px 0">
+<tr><th style="width:24%">时刻</th><th style="width:26%">实例 ①（执行 evict 的这台）</th><th style="width:26%">实例 ②（别的实例）</th><th>说明</th></tr>
+<tr><td>t = 0ms</td><td>L1 删 ✔ L2 删 ✔</td><td>L1 <b>还有旧值</b>；L2 已删</td><td><b>从这一刻起两台机器行为开始分叉</b></td></tr>
+<tr><td>t = 10s</td><td>L1 miss → L2 miss → <b>回源 DB → 拿到新值</b> → 回填两层</td><td>L1 <b>命中旧值</b> ✔ 不报错</td><td>用户毫无感知地在看两个不同的世界</td></tr>
+<tr><td>t = 29s</td><td>返回新值</td><td>L1 命中旧值（还剩 1 秒）</td><td>—</td></tr>
+<tr><td><b>t = 30s</b></td><td>新值</td><td><b>L1 过期</b> → 查 L2 → L2 已有新值（t=10s 那次回填的）→ 返回新值</td><td><b>最坏一致性窗口 = 本地 TTL = 30 秒</b></td></tr>
+</table>
+<b>所以"本地 TTL = 30s"这个数字，就是你为多级缓存付出的全部一致性代价。</b>
+它必须是<b>业务能接受的最大延迟</b>：首页榜单 30 秒没人会有意见；<b>但如果这个数是 30 分钟，就等于没有上限</b>。<br><br>
+<b>⚠️ 反过来也要说清收益</b>：如果 Day26 只有 Redis，最坏窗口是 <b>Redis TTL = 30 分钟</b>
+（别的实例从 Redis 读到旧值最多能撑 30 分钟）。<b>所以加本地层实际上把一致性窗口从 30 分钟压到了 30 秒——
+代价只是一次网络往返的节省。</b>这个"收益 > 代价"的判断，才是今天这个决策站得住的理由。
+</div>
+
+<div class="crit">
+<b>🔴 今天必须自己想到的一条：本地缓存让"缓存删不掉"这件事变得无解。</b><br>
+Day26 的 <code>evict</code> 是<b>权威动作</b>——删了就是删了，所有实例都受影响。<br>
+今天加了一层<b>只存在于某个进程内</b>的副本之后，<code>evict</code> <b>只能删到自己</b>。
+<b>别的实例那份，没有任何代码路径能主动让它失效。</b><br><br>
+<b>唯一能救它的是 TTL。</b>所以"本地 TTL 短"不是一个性能调优，
+<b>它是一致性的唯一兜底</b>——这句话是今天的核心，也是"为什么本地 TTL 不能是 30 分钟"的真正理由。<br>
+<b>更彻底的方案（广播失效 / Redis Pub-Sub 通知各实例清本地）是 Day30 之后才考虑的东西，今天必须在注释里写明"已知局限"。</b>
+</div>
+
+<!-- ===================== 5 · 讲 ===================== -->
+<h2 id="s5">5 · 讲：逐行走读</h2>
+<div class="know">
+<b>⚠️ 说明：Day26/Day27 的代码均<b>尚未实现</b>，以下走读的是<b>参考实现（骨架）</b>，每行都写了「在防什么 / 去掉会怎样」。
+用法：先自己说，再点 <span style="color:#f0b429;font-weight:700">?</span> 对答案；
+<b>说不下去的那行就是你的认知缺口，记进坑位本。</b>
+按 0.4 的纪律——<b>这套代码之后要交给 AI 写，你的产出是"能讲清 + 能预测"，不是"敲得出来"。</b></div>
+
+<h3>块 1 · <code>CaffeineConfig</code> — 四个参数，每一个都是一条防线</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">common/cache/CaffeineConfig.java · 装配</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="cm">/** 本地缓存：内容详情的热点副本。key 与 Redis 层<b>完全一致</b>，理由见决策 ③ */</span></span></div>
+  <div class="cl hot"><span class="ln"> 2</span><span class="src"><span class="kw">public</span> Cache&lt;String, Content&gt; contentLocalCache() {</span></div>
+  <div class="cn"><span class="k">在防：</span><b>把"本地缓存"收进一个 bean，而不是在业务代码里 <code>Caffeine.newBuilder()</code>。</b>
+  一是<b>全应用只有一份实例</b>（写在方法里每次调用都 new 出一张新表，那缓存毫无意义）；
+  二是<b>可被 <code>@Qualifier</code> 精确注入</b>——将来要区分"内容缓存""配置缓存"时，Spring 会替你管。
+  <br><span class="r">去掉会（在业务里 new）：</span>每次进方法都建一张空表 → <b>命中率永远 0，且完全不报错</b>。
+  这类 bug 只有压测才看得见（Day35 才会知道为什么）。
+  <br><span class="cm">⚠️ 泛型写 <code>Cache&lt;String, Content&gt;</code> 而不是 <code>Cache&lt;String, Object&gt;</code>：
+  类型在这里就锁死，<b>编译期挡住"把 VO 塞进内容缓存"这类错误</b>。Day26 已经吃过一次教训——
+  <code>ContentDetailVO</code> 里有 per-user 字段，类型系统能拦的东西不要留给注释。</span></div>
+  <div class="cl"><span class="ln"> 3</span><span class="src">    <span class="kw">return</span> Caffeine.newBuilder()</span></div>
+  <div class="cl hot"><span class="ln"> 4</span><span class="src">            .<span class="nm">maximumSize</span>(<span class="st">1000</span>)</span></div>
+  <div class="cn"><span class="k">在防：</span><b>堆内 OOM。</b>这是今天<b>唯一会导致服务崩溃</b>的配置项。
+  本地缓存和 Redis 有个本质区别：<b>Redis 有 <code>maxmemory</code> 这个外部上限，而本地缓存的"上限"就是 JVM 堆</b>——
+  缓存吃掉的内存是从业务对象里抢的，一旦 OOM，<b>content-service 的所有接口（包括跟缓存无关的登录）一起挂</b>。
+  <br><span class="r">去掉会（不写 maximumSize）：</span>Caffeine <b>不会报错、不会告警</b>，它只是无上限增长。
+  表现是<b>跑得越久越慢、最后 <code>OutOfMemoryError: Java heap space</code></b>，
+  而<b>从堆快照里你根本看不出是它</b>——你会先去怀疑 MyBatis 的 <code>resultMap</code> 或者 Feign 的响应体。
+  <br><span class="cm">⚠️ 1000 这个数怎么定的：<b>按"对象数 × 单对象大小"倒推堆内存</b>，
+  而不是拍脑袋。本项目 content 详情对象大约几 KB，1000 条 ≈ 几 MB，
+  对默认堆来说<b>可忽略</b>——<b>所以这个上限的本质是"防止将来某个大对象被塞进来"</b>，不是"精确的内存预算"。</b></div>
+  <div class="cl hot"><span class="ln"> 5</span><span class="src">            .<span class="nm">expireAfterWrite</span>(LOCAL_TTL)</span></div>
+  <div class="cn"><span class="k">在防：</span><b>它是一致性的唯一兜底</b>（见 4.4 那条红字）——别的实例改了数据，本机这份<b>没有任何代码路径能主动清掉</b>，
+  <b>只有 TTL 到期这一条路</b>。所以这个值<b>直接等于"多级缓存能容忍的最长脏数据时间"</b>。
+  <br><span class="r">去掉会：</span>和 <code>maximumSize</code> 一样<b>不报错</b>，但后果更隐蔽：
+  <b>有些 key 一直有人读所以永不触发淘汰，有些 key 没人读所以永远占着位置</b> →
+  缓存内容<b>逐渐变成一份没人维护的历史快照</b>，而监控上"命中率 95%"一切正常。
+  <br><span class="cm">⚠️ <b>必须是 <code>expireAfterWrite</code>，不能用 <code>expireAfterAccess</code></b>：
+  后者<b>读一次就续命</b>，热 key 永不过期，一致性窗口<b>变成无限</b>。
+  这正是决策 ⑥，也是第 7 节那道陷阱题。</div>
+  <div class="cl hot"><span class="ln"> 6</span><span class="src">            .<span class="nm">recordStats</span>()   <span class="cm">// 不开这个，第 9 节的排障手段全部失效</span></span></div>
+  <div class="cn"><span class="k">在防：</span><b>可观测性。</b>开了之后 <code>cache.stats().hitRate()</code> 才有数。
+  <br><span class="r">去掉会：</span>本地缓存<b>静默不生效</b>时你<b>没有任何证据</b>——
+  和 Day26 那个"序列化器配了没生效"是同一类病：
+  <b>失败模式是"性能没上去"，而不是"报错"，所以必须有指标才能发现。</b>
+  <br><span class="cm">⚠️ 这里有个成本认知要更新：<code>recordStats()</code> <b>不是零成本</b>，
+  它会为每次读写做计时与计数（LongAdder）。<b>本项目可以接受</b>（本地缓存量小），
+  但如果哪天在<b>极高频路径</b>上开它，要重新算这笔账。</div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">            .build();   <span class="cm">// 返回 Cache（不是 LoadingCache，见块 2 替代方案）</span></span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src">}</div></div>
+</div>
+
+<h3>块 2 · <code>TwoLevelCacheTemplate</code> — 读路径（今天 L1 的心脏）</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">common/cache/TwoLevelCacheTemplate.java · 读路径</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 9</span><span class="src"><span class="cm">/** 唯一的读入口。L1 本地 → L2 Redis → DB，回源后<b>倒着回填</b>。</span></span></div>
+  <div class="cl"><span class="ln">10</span><span class="src">     * 本方法永不抛异常：本地缓存不会失败，Redis 失败被降级成 miss。</span></span></div>
+  <div class="cl hot"><span class="ln">11</span><span class="src"><span class="kw">public</span> &lt;T&gt; T load(String key, Class&lt;T&gt; type, Supplier&lt;T&gt; loader) {</span></div>
+  <div class="cn"><span class="k">在防：</span>和 Day26 同一个理由——<b>把"从哪读""怎么回填""怎么降级"三件事收敛到一个方法</b>。
+  今天加的 L1 只是<b>在原方法开头插入一次查询</b>，<b>接入点一行都不用改</b>。
+  这就是 Day26 那句"以后所有改动只改这一个类"的兑现。
+  <br><span class="r">去掉会（接入点各写各的）：</span>3 个接入点就有 3 份"读 L1 → 读 L2 → 回源"的代码，
+  漏一处回填就少一处性能损失，<b>而且漏的那处永远不会告诉你</b>。
+  </div>
+  <div class="cl"><span class="ln">12</span><span class="src">    <span class="cm">// ── ① L1：进程内。miss 是正常情况，<b>没有异常</b>，所以不需要 try-catch</span></span></div>
+  <div class="cl hot"><span class="ln">13</span><span class="src">    T cached = localCache.getIfPresent(key);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>把最便宜的一层挡在最前面。</b><code>getIfPresent</code> 是纯内存读，
+  <b>纳秒级、零拷贝、零故障</b>——它是整个读路径里唯一一个"不可能失败"的查询。
+  <br><span class="r">去掉会（直接从 L2 开始）：</span>功能<b>完全正常</b>，只是每次都多一次 TCP 往返（0.2–1ms）。
+  <b>这是今天整页最反直觉的一行：去掉它不会让任何测试变红，但它就是今天要写这页代码的全部理由。</b>
+  <br><span class="cm">⚠️ 为什么用 <code>getIfPresent</code> 而不是 <code>get(key, loader)</code>：
+  后者能让 Caffeine 保证"同一个 key 并发只有一个线程执行 loader"（自带的防击穿），
+  但<b>它的 loader 必须是一步到位</b>，而我们的加载是"L2 再 DB"两步。
+  强行套进去会把降级逻辑塞进 lambda，<b>异常处理变得无法收口</b>。→ 完整对比见块末"替代方案"。</div>
+  <div class="cl hot"><span class="ln">14</span><span class="src">    <span class="kw">if</span> (cached != <span class="kw">null</span>) { <span class="kw">return</span> copy(cached); }</span></div>
+  <div class="cn"><span class="k">在防：</span><b>两层东西</b>——① <code>copy</code> 是 3.3 那个坑的落点：<b>本地缓存里是同一个引用</b>，
+  业务代码改它就污染缓存；② 早返回：命中就不碰 Redis、更不碰 DB。
+  <br><span class="r">去掉 copy：</span>调用方拿到 <code>content</code> 后随便 <code>setViewCount(x)</code> →
+  <b>缓存里的对象同步被改</b> → 后续所有请求都读到被污染的值 → <b>浏览量自己涨，且没有任何报错</b>。
+  <br><span class="r">去掉 <code>if</code>（直接往下走）：</span>L1 命中了也不返回 → <b>命中率恒为 0，且监控上看不出异常</b>（因为读确实发生了）。
+  <br><span class="cm">⚠️ <code>copy</code> 的成本要说得出：它只在<b>命中路径</b>上执行。
+  <b>命中率高说明这是热点数据，拷贝几 KB 的成本远低于一次网络往返</b>——这笔交易是划算的。
+  反过来，如果命中率只有 5%，这笔拷贝就是纯浪费。</span></div>
+  <div class="cl"><span class="ln">15</span><span class="src">    <span class="cm">// ── ② L2：Day26 那条链，异常在这一层被吃掉</span></span></div>
+  <div class="cl hot"><span class="ln">16</span><span class="src">    Object remote = safeRedisGet(key);</span></div>
+  <div class="cn"><span class="k">在防：</span><code>safeRedisGet</code> 是 Day26 的原封不动——<b>fail-open</b>：Redis 异常降级成 miss，继续回源。
+  今天这一行<b>一字未改</b>，这就是"逻辑收敛到一个类"的红利。
+  <br><span class="r">去掉会：</span>Redis 一挂，<b>详情页 500</b>——而详情页的数据 100% 在 MySQL 里，Redis 的边际价值为 0。
+  </div>
+  <div class="cl hot"><span class="ln">17</span><span class="src">    <span class="kw">if</span> (NULL_PLACEHOLDER.equals(remote)) { <span class="kw">return</span> <span class="kw">null</span>; }  <span class="cm">// ★不回填 L1</span></span></div>
+  <div class="cn"><span class="k">在防：</span><b>空值不进本地缓存</b>（决策 ②）。理由两层：
+  <b>①</b> 本地缓存的价值是挡 Redis，不是挡 DB——<b>它对防穿透零贡献</b>，回填它纯属浪费；
+  <b>②</b> <code>maximumSize</code> 是固定的，让成千上万个"不存在"的 id 占了位置，
+  <b>把真正的热点内容挤出去</b>（这叫<b>缓存污染</b>）。
+  <br><span class="r">去掉会（把占位符也回填 L1）：</span>攻击者用一个不存在的 id 脚本刷一遍，
+  <b>你的本地缓存就被清空了</b>，之后所有真实请求全部 miss 去打 Redis。
+  <b>本地缓存没有 Redis 那样的 KEYS 命令保护，它就是一张裸的 HashMap。</b>
+  <br><span class="cm">⚠️ <code>NULL_PLACEHOLDER.equals(remote)</code> 用常量在前：<code>remote</code> 为 null 时
+  <b>不会 NPE</b>，直接进 miss 分支。<b>写成 <code>remote.equals(...)</code> 在这里就是一个必现的 NPE。</b>
+  这正是 Day26 块 1 热行 ① 强调过的"零成本的防御习惯"——今天它直接决定了一个分支能不能走对。</div>
+  <div class="cl hot"><span class="ln">18</span><span class="src">    <span class="kw">if</span> (remote != <span class="kw">null</span>) {</span></div>
+  <div class="cn"><span class="k">在防：</span>分出"L2 命中"这条<b>最短的次优路径</b>——它<b>不碰 DB</b>，但要把值<b>回填给 L1</b>。
+  <br><span class="r">去掉 <code>return</code> 或去掉回填（后面热行 ①）：</span><b>L1 的价值归零</b>——
+  每个请求都要走一次到 Redis 的往返，而 L1 里明明什么都没有。
+  <b>这就是"多级缓存里回填比查询更重要"的原因：查不到可以回源，不回填则每层都要重查。</b>
+  <br><span class="cm">⚠️ 为什么判 <code>remote != null</code> 而<b>不是</b>判"上次是否命中"：
+  <b>因为 L2 的语义是"没有缓存这个 key"</b>，它的空占位符已经在上一行处理掉了。
+  <b>两层的 miss 语义不同，所以判断代码不能合并</b>——这是"抽象相似但语义不同"最容易被强行统一的地方。</div>
+  <div class="cl hot"><span class="ln">19</span><span class="src">        localPut(key, remote);   <span class="cm">// ★ 回填①：这是 L1 的<b>唯一数据来源</b></span></span></div>
+  <div class="cn"><span class="k">在防：</span><b>L1 里 99% 的数据是这一行填进去的</b>（DB 回源的路径是少数）。
+  去掉它 → 本地缓存只在"DB 回源时"才有数据 → <b>命中率极低，L1 白配</b>。
+  <br><span class="r">去掉会：</span>L1 <b>几乎是空的</b>。监控上 hitRate 接近 0，而你配了本地缓存、写进了设计文档、
+  还在面试里讲了 W-TinyLFU。<b>这类"配了但没生效"的静默失败，你只能靠 recordStats 发现。</b></div>
+  <div class="cl"><span class="ln">20</span><span class="src">        <span class="kw">return</span> copy(type.cast(remote));</span></div>
+  <div class="cl"><span class="ln">21</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">22</span><span class="src">    <span class="cm">// ── ③ 回源：DB（+ Feign）。这是最贵的一步</span></span></div>
+  <div class="cl"><span class="ln">23</span><span class="src">    T value = loader.get();</span></div>
+  <div class="cl hot"><span class="ln">24</span><span class="src">    safeRedisSet(key, value == <span class="kw">null</span> ? NULL_PLACEHOLDER : value);  <span class="cm">// 回填② 先远</span></span></div>
+  <div class="cn"><span class="k">在防：</span><b>回填顺序的第一半：先填 L2（Redis）。</b>
+  <br><span class="r">去掉会（或者写成"只填本地不填 Redis"）：</span><b>多级缓存退化成单级</b>，
+  而且是最糟的那种——本机很快，<b>别的实例全都在打 DB</b>。
+  <br><span class="cm">⚠️ 为什么是"先远后近"而不是"先近后远"——这是今天<b>第一个必须自己想明白</b>的取舍：
+  <br>· <b>先填 Redis</b>：如果这一步失败（瞬时网络抖），<b>本机 L1 没数据 → 下次请求会重试 L2</b>，
+  <b>自愈</b>；只是这次请求慢一点。
+  <br>· <b>先填本地</b>：如果 Redis 写失败，<b>本机 L1 有了、Redis 没有</b> →
+  <b>本机以为命中、别的实例永远 miss</b> → ① 缓存对 DB 的削减效果被悄悄打折；
+  ② 更糟：<b>本机那份可能是旧值却对所有人"看起来很快"</b>，
+  你在监控上看到 hitRate 90%，实际只有一台机器享受到了。
+  <br>· <b>通用规则：从"权威/共享"往"局部/派生"回填。</b>共享层是真相的传播通道，
+  派生层只是它的影子。<b>影子写失败没有代价，通道写失败会截断传播。</b></div>
+  <div class="cl hot"><span class="ln">25</span><span class="src">    localPut(key, value);              <span class="cm">// 回填③ 后近</span></div>
+  <div class="cn"><span class="k">在防：</span>回填顺序的第二半。<b>它必须在 Redis 之后</b>，
+  且<b>即使上一步 Redis 写失败了也要执行</b>（<code>safeRedisSet</code> 内部吞了异常，不会跳到这里）。
+  <br><span class="r">去掉会：</span>DB 回源路径拿不到本地缓存 → <b>但这个影响远小于上一行</b>
+  （因为 L1 的主要来源是热行 ① 的 L2 回填）。
+  <b>能说清"哪一行的缺失影响大、哪一行影响小"，比记住代码顺序更重要。</b>
+  <br><span class="cm">⚠️ 顺序反了（先 localPut 再 safeRedisSet）的实际后果，
+  见块末那张表——它不像"删掉一行"那样明显，而是<b>制造了一个只能靠监控发现的偏差</b>。</span></div>
+  <div class="cl"><span class="ln">26</span><span class="src">    <span class="kw">return</span> value;</span></div>
+  <div class="cl"><span class="ln">27</span><span class="src">}</span></div>
+  <div class="cl"><span class="ln">28</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln">29</span><span class="src"><span class="cm">/** L1 写入：<b>只缓存非空</b>（空值不进本地，见热行 ①） */</span></span></div>
+  <div class="cl hot"><span class="ln">30</span><span class="src"><span class="kw">private void</span> localPut(String key, Object value) {</span></div>
+  <div class="cn"><span class="k">在防：</span>把"<b>空值不进本地</b>"这条规则<b>收在一个方法里</b>，
+  而不是让每个调用点自己判（热行 ① 和 ③ 各调一次，<b>两处都要判就会漏</b>）。
+  <br><span class="r">去掉会（把判断交给调用点）：</span>两处调用点里漏一处 → 占位符进了 L1 →
+  <b>本地缓存被无效 key 逐渐填满</b>。表现是<b>命中率缓慢下降、容量占用异常</b>，
+  <b>没有任何异常和告警</b>——纯靠 <code>recordStats</code> 的 hitRate 曲线能看出来。
+  <br><span class="cm">与项目记忆里那条判据同源：<b>"判断有没有这个东西"要收口到一个函数</b>，
+  组件和测试共同引用。你在 Day22 就因为判据散落在两处而踩过（评论回复箭头随机消失）。</div>
+  <div class="cl"><span class="ln">31</span><span class="src">    <span class="kw">if</span> (value == <span class="kw">null</span>) { <span class="kw">return</span>; }</span></div>
+  <div class="cl hot"><span class="ln">32</span><span class="src">    localCache.put(key, copy(value));</span></div>
+  <div class="cn"><span class="k">在防：</span><b>3.3 那个坑的落点。</b>存进去的必须是副本。
+  <br><span class="r">去掉 copy：</span>缓存里存的是 <code>loader.get()</code> 返回的那个对象——
+  <b>它同时还被别处持有</b>（比如 MyBatis 的 session 缓存、Feign 的返回对象），
+  任何一方改它，<b>另一方跟着变</b>。这是最隐蔽的一类别名 bug：<b>你甚至找不到"是谁改的"</b>，
+  因为栈里没有一行是你的代码。
+  <br><span class="cm">⚠️ <code>put</code> 会触发 <code>maximumSize</code> 的淘汰检查，
+  所以<b>它不是严格 O(1)</b>，但仍是<b>均摊 O(1)</b>——Caffeine 的论文级设计，
+  不需要你在面试里背，但<b>不能说它"每次 put 都是常数时间"</b>。</span></div>
+  <div class="cl"><span class="ln">33</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<div class="flow" style="margin-top:4px"><b>块 2 替代方案对比（面试可讲）：为什么不用 <code>Caffeine</code> 的 <code>LoadingCache</code>？</b>
+
+<b>写法 A（今天选的手写两层）</b>            <b>写法 B（Caffeine 原生 LoadingCache）</b>
+─────────────────────────────────────    ─────────────────────────────────────
+localCache.getIfPresent(key)               localCache.get(key, k -&gt; {
+  → miss 则手工走 L2 → DB                      T v = safeRedisGet(key);   ← 降级逻辑被塞进 lambda
+  → 回填顺序显式可控                            if (v != null) return type.cast(v);
+  → 异常处理在方法层收口                        return loader.get();        ← DB 失败会直接抛穿
+  → 空值不进 L1 是显式的一行                  })
+                                        ⚠️ ① lambda 里没有"回填 L1"这一步 → L2 命中不回填
+                                        ⚠️ ② DB 抛异常 = 穿透 L2 的 try-catch = <b>整个接口 500</b>
+                                        ⚠️ ③ 只有一个 Cache，无法区分"本地表"和"远程表"
+<b>Caffeine 保证：同一个 key 并发只算一次</b>
+  → 这是 B 唯一的优势（自带 L1 级防击穿）
+  → 但它<b>只对 L1 内部的并发有效</b>，跨实例依然要靠 L2/DB 那一层的方案（Day28）</div>
+
+<div class="crit">
+<b>🔴 块 2 最该记住的一条：<code>LoadingCache.get(key, loader)</code> 的"自动加载"是一个<b>陷阱形状</b>。</b><br>
+它看起来是"配一次 loader 就永远自动加载"，很优雅。但当你的加载链是<b>多级且需要降级</b>时，
+<b>它把降级逻辑逼进了 lambda 里</b>——而 lambda 里的异常<b>直接穿透调用栈</b>，
+上面那套精心设计的 fail-open 就失效了。<br>
+<b>通用判据：框架提供的"自动加载"只在"加载是一步、且不需要异常处理"时才值得用。</b>
+你的加载是"网络 + 数据库"两步 → <b>手写展开，收益是可控性，成本是多几行代码。</b>
+</div>
+
+<h3>块 3 · <code>evict</code> — 失效路径（今天最容易写漏的一处）</h3>
+<div class="cb">
+  <div class="cbhead"><span class="t">TwoLevelCacheTemplate.java · 写路径</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln">34</span><span class="src"><span class="cm">/** 失效：<b>两层都必须删</b>，且顺序不能反。key 同名是前提（决策 ③） */</span></span></div>
+  <div class="cl hot"><span class="ln">35</span><span class="src">    <span class="kw">public void</span> evict(String key) {</span></div>
+  <div class="cn"><span class="k">在防：</span><b>这是今天新增 L1 之后<b>必须改</b>的那一行。</b>
+  Day26 的 <code>evict</code> 只有 <code>redis.delete(key)</code>；今天如果照抄，
+  <b>本机 Caffeine 里的旧值永远不会被删</b> → 直到 30 秒 TTL 到期。
+  <br><span class="r">去掉 L1 那一行：</span><b>功能测试 100% 通过</b>（本机测试时你多半会在 TTL 内等一下或者直接改 Redis）。
+  表现是<b>线上"审核下架了，还有用户能打开"</b>，且<b>只有别的实例的用户会遇到</b>——
+  <b>测试环境的单实例根本复现不出来。</b>这比 Day26 的"VO 串号"更难查，因为它<b>依赖实例分布</b>。
+  <br><span class="cm">⚠️ 补一句：多实例环境下<b>"本地有旧值"是常态而不是异常</b>，
+  设计文档里必须写明"一致窗口 = 本地 TTL = 30s"，否则运营会来问"为什么刚下架还能看到"。</div>
+  <div class="cl hot"><span class="ln">36</span><span class="src">        localCache.invalidate(key);   <span class="cm">// ① L1：进程内，一定成功</span></span></div>
+  <div class="cn"><span class="k">在防：</span>先删<b>一定成功且零成本</b>的那一层。
+  <b>它没有 try-catch，这是对的</b>——Caffeine 在进程内，<code>invalidate</code> 失败等于你的 JVM 有问题，
+  <b>那不是它能吞掉的异常。</b>
+  <br><span class="r">去掉会：</span>见上，本机脏数据 30 秒。
+  <br><span class="r">加上 try-catch（错误做法）：</span>你会得到一个<b>永远不触发、也永远查不到的 catch 块</b>，
+  以及"我明明做了失效为什么还有旧数据"的困惑。<b>不是所有失败都值得兜底。</b></div>
+  <div class="cl hot"><span class="ln">37</span><span class="src">        safeRedisDelete(key);        <span class="cm">// ② L2：可能失败，吞掉</span></span></div>
+  <div class="cn"><span class="k">在防：</span>Day26 的原话仍然成立：<b>DB 已经提交了</b>，
+  Redis 删不掉不该让发布/审核接口 500——用户刷新一下就好了。此时抛异常等于骗他说"你没成功"，
+  他一重试就撞上 Day12 的幂等问题。
+  <br><span class="r">去掉会：</span>Redis 一抖 → <b>发布接口全线 500，但数据其实写进去了</b>。
+  <br><span class="cm">⚠️ 但这里有个<b>今天新增的连带问题</b>：L1 已经在 ① 删掉了，
+  所以这次请求之后<b>本机是对的、别的实例还是旧的（Redis 没删成功）</b> →
+  <b>不一致窗口从"30 秒"退化成"Redis 的 30 分钟 TTL"</b>。→ 所以 <code>safeRedisDelete</code>
+  里<b>那条 warn 日志在今天比 Day26 更重要</b>，它不再是"等一下就好"，而是真的可能脏 30 分钟。</div>
+  <div class="cl"><span class="ln">38</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">39</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln">40</span><span class="src"><span class="cm">/** 批量失效：给首页榜单这类"整体重建"用。<b>两级都要清</b> */</span></span></div>
+  <div class="cl hot"><span class="ln">41</span><span class="src">    <span class="kw">public void</span> evictAll() {</span></div>
+  <div class="cn"><span class="k">在防：</span>首页 Top10 是<b>一个整体</b>（key 固定为 <code>codemark:home:top10</code>），
+  发布/审核/下架<b>任何一个</b>都会让整个榜单变。所以它需要"整张表清掉"，而不是按 id 删。
+  <br><span class="r">去掉会（只 <code>invalidateAll()</code> L1）：</span>本机榜单立刻变新，
+  <b>别的实例还是旧榜单，直到 30 秒</b>——而且因为是"整体 key"，
+  <b>它的脏数据影响面是整个首页</b>，比单条详情严重得多。
+  <br><span class="cm">⚠️ <code>invalidateAll()</code> 是 <b>O(n)</b> 的（清理整个内部表），
+  所以<b>不能放在高频写路径上</b>。发布内容是写路径 → 这里确实该调用，
+  但要意识到它的成本；如果将来发现发布 QPS 很高，<b>正确的做法是改用"版本号 key"而不是清表</b>：
+  key 里带一个版本号，改内容就把版本号 +1，旧版本的数据自然过期。<b>那才是本地缓存的正解。</b></div>
+  <div class="cl"><span class="ln">42</span><span class="src">        localCache.invalidateAll();</span></div>
+  <div class="cl"><span class="ln">43</span><span class="src">        redisTemplate.delete(<span class="st">"codemark:home:top10"</span>);</span></div>
+  <div class="cl"><span class="ln">44</span><span class="src">    }</span></div>
+  </div>
+</div>
+
+<h3>块 4 · 接入点 — <b>今天真正要讲清的第二件事：什么数据配放本地</b></h3>
+<div class="card">
+<h4>4.1 三个候选，按"能不能忍 30 秒不一致"排序</h4>
+<table>
+<tr><th style="width:20%">候选</th><th style="width:14%">配放 L1？</th><th>判据</th></tr>
+<tr><td><b>首页 Top10 榜单</b></td><td class="ok">✅ <b>放</b></td><td><b>读极多</b>（所有人每次进来都查）、<b>写极少</b>、<b>30 秒延迟无感</b>（榜单差一位没人会在意）。
+  <b>这是"命中率 × 容错度"双高的唯一一类数据</b>——收益最大、风险最小</td></tr>
+<tr><td>内容详情</td><td class="warn">⚠️ 可放可不放</td><td>读也多，但<b>它是"详情页"，用户对内容正确性敏感</b>（比如刚被下架的作品）。
+  <b>本项目的取舍：详情页 key 是按 id 的，热点集中度远不如榜单</b>，
+  <b>所以 L1 只放榜单，详情仍走 L2</b> → <b>L1 容量全给命中率最高的那个 key</b>。
+  <span class="pill p-amber">这一条要能说清</span> 否则面试问"哪些数据放本地"你会答"都放"</td></tr>
+<tr><td><b>点赞态 / 关注态</b></td><td class="danger">❌ <b>绝对不放</b></td><td><b>按用户变化。</b>放进去就是 Day26 那个"VO 串号"bug 的跨实例加强版：
+  A 在实例 ① 缓存了 liked=true，B 请求落到实例 ① → <b>B 命中 A 的点赞态</b> → B 看到"已点赞"却从没点过，
+  一点就变成取消。<b>而且这个 bug 在单实例测试环境 100% 复现不出来。</b></td></tr>
+<tr><td>用户昵称 / 头像</td><td class="warn">⚠️ 不放</td><td>虽然不按用户变化，但<b>它走 Feign 且有降级逻辑</b>（<code>AuthorAssembler</code> 已经处理得很干净），
+  <b>再套一层缓存只是多一处要失效的地方，收益不大。</b>——<b>判断标准是"缓存这一层能省掉什么"，
+  省不掉 Feign 的调用就别加</b></td></tr>
+</table>
+<div class="know">
+<b>一句话记住判据：</b><b>放进 L1 的数据要同时满足两条——
+① 读多写少（否则失效比命中更频繁，缓存是负收益）；
+② 30 秒的旧数据没人会投诉（否则你只是在用一致性换性能）。</b><br>
+违反第 ① 条的典型：点赞计数（写比读还频繁）。
+违反第 ② 条的典型：点赞态（差一个状态用户立刻会点错）。
+</div>
+</div>
+
+<div class="card">
+<h4>4.2 接入点代码（Top10 走 L1 + L2，详情只走 L2）</h4>
+<div class="cb">
+  <div class="cbhead"><span class="t">content/cache/HomeRankCache.java</span></div>
+  <div class="g">
+  <div class="cl"><span class="ln">45</span><span class="src"><span class="kw">public</span> List&lt;ContentBriefVO&gt; top10() {</span></div>
+  <div class="cl hot"><span class="ln">46</span><span class="src">    <span class="kw">return</span> rankCache.load(RANK_KEY, LIST_TYPE, <span class="kw">this</span>::queryTopFromDb);</span></div>
+  <div class="cn"><span class="k">在防：</span><b>同一个模板，既做 L1 也做 L2</b>——因为榜单这个 key 天然适合两层，
+  而详情那个 key 我们选择<b>只走 L2</b>（<code>TwoLevelCacheTemplate</code> 上加一个
+  <code>loadWithoutLocal</code>，或者给不同 key 配不同的 <code>Cache</code> 实例）。
+  <br><span class="r">去掉会（给榜单单独写一套读逻辑）：</span>回到 Day26 的老问题——<b>样板代码第二份</b>。
+  你在 Day25 刚因为"两份 <code>toVO</code>"踩过一次，症状一模一样。
+  <br><span class="cm">⚠️ <code>this::queryTopFromDb</code> 是方法引用，等价于 <code>() -&gt; queryTopFromDb()</code>。
+  <b>它的意义是"延迟到回源时才执行"</b>——命中时这个 lambda 根本不会被创建调用。
+  如果写成 <code>List&lt;ContentBriefVO&gt; data = queryTopFromDb(); return load(..., () -&gt; data);</b>，
+  <b>每次请求都会先查一遍 DB</b>，缓存白加。这是个非常常见的 eagar 陷阱。</span></div>
+  <div class="cl"><span class="ln">47</span><span class="src">}</div></div>
+</div>
+<div class="crit"><b>⚠️ 注意 <code>LIST_TYPE</code> 这个坑：榜单是 <code>List&lt;ContentBriefVO&gt;</code>，
+而 <code>copy()</code> 对集合必须做<b>浅拷贝集合 + 拷贝元素</b>，不能直接返回缓存里那个 List。
+<b>否则调用方拿到 list 后 <code>list.add(...)</code> 就把缓存污染了</b>——
+和块 2 热行 ③ 是同一个坑的"集合版本"，<b>而且更容易被忽略，因为 List 看起来就是个值</b>。
+→ 这条要写进交给 AI 的<b>红灯清单</b>：<b>"验证缓存里的对象被调用方修改后不会影响下一次读"</b>。</div>
+</div>
+
+<!-- ===================== 6 · 找 ===================== -->
+<h2 id="s6">6 · 找：下面这段代码被我改动过，找出动了哪里</h2>
+<p class="mini">埋了 <b>5 处雷</b>，性质各不相同（<b>一致性 / 污染 / 顺序 / 容量 / 语义反转</b>）。
+先自己找，找完再点开对答案。目标：5 处找全。</p>
+<div class="cb">
+  <div class="cbhead"><span class="t">TwoLevelCacheTemplate.java · 「被改动版」（有雷）</span><button class="btn" onclick="toggleAll(this)">展开本关全部</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"> 1</span><span class="src"><span class="kw">private static final</span> Duration LOCAL_TTL = Duration.ofMinutes(<span class="st">30</span>);  <span class="cm">// ★雷1</span></span></div>
+  <div class="cl"><span class="ln"> 2</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln"> 3</span><span class="src"><span class="kw">public</span> &lt;T&gt; T load(String key, Class&lt;T&gt; type, Supplier&lt;T&gt; loader) {</span></div>
+  <div class="cl"><span class="ln"> 4</span><span class="src">    T cached = localCache.getIfPresent(key);</span></div>
+  <div class="cl"><span class="ln"> 5</span><span class="src">    <span class="kw">if</span> (cached != <span class="kw">null</span>) { <span class="kw">return</span> cached; }   <span class="cm">// ★雷2</span></span></div>
+  <div class="cl"><span class="ln"> 6</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln"> 7</span><span class="src">    Object remote = safeRedisGet(key);</span></div>
+  <div class="cl"><span class="ln"> 8</span><span class="src">    <span class="kw">if</span> (remote == <span class="kw">null</span>) {</span></div>
+  <div class="cl"><span class="ln"> 9</span><span class="src">        localPut(key, NULL_PLACEHOLDER);   <span class="cm">// ★雷3</span></span></div>
+  <div class="cl"><span class="ln">10</span><span class="src">        T value = loader.get();</span></div>
+  <div class="cl"><span class="ln">11</span><span class="src">        localPut(key, value);                  <span class="cm">// ★雷4（回填顺序反了）</span></span></div>
+  <div class="cl"><span class="ln">12</span><span class="src">        safeRedisSet(key, value == <span class="kw">null</span> ? NULL_PLACEHOLDER : value);</span></div>
+  <div class="cl"><span class="ln">13</span><span class="src">        <span class="kw">return</span> value;</span></div>
+  <div class="cl"><span class="ln">14</span><span class="src">    }</span></div>
+  <div class="cl"><span class="ln">15</span><span class="src">    localPut(key, remote);</span></div>
+  <div class="cl"><span class="ln">16</span><span class="src">    <span class="kw">return</span> type.cast(remote);</span></div>
+  <div class="cl"><span class="ln">17</span><span class="src">}</span></div>
+  <div class="cl"><span class="ln">18</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln">19</span><span class="src"><span class="kw">public void</span> evict(String key) {</span></div>
+  <div class="cl"><span class="ln">20</span><span class="src">    redisTemplate.delete(key);</span></div>
+  <div class="cl"><span class="ln">21</span><span class="src">}</span></div>
+  <div class="cl"><span class="ln">22</span><span class="src">&nbsp;</span></div>
+  <div class="cl"><span class="ln">23</span><span class="src"><span class="kw">@Bean</span></div>
+  <div class="cl"><span class="ln">24</span><span class="src"><span class="kw">public</span> Cache&lt;String, Content&gt; contentLocalCache() {</span></div>
+  <div class="cl"><span class="ln">25</span><span class="src">    <span class="kw">return</span> Caffeine.newBuilder()</span></div>
+  <div class="cl"><span class="ln">26</span><span class="src">            .expireAfterWrite(LOCAL_TTL)</span></div>
+  <div class="cl"><span class="ln">27</span><span class="src">            .<span class="nm">expireAfterAccess</span>(Duration.ofDays(<span class="st">7</span>))   <span class="cm">// ★雷5</span></span></div>
+  <div class="cl"><span class="ln">28</span><span class="src">            .build();</span></div>
+  <div class="cl"><span class="ln">29</span><span class="src">}</span></div>
+  </div>
+</div>
+
+<details>
+<summary>🔴 雷 1（第 1 行）· <b>一致性窗口</b> · <code>LOCAL_TTL</code> 写成 30 分钟（正确值 30 秒）</summary>
+<div class="body">
+<b>后果：</b>一致性窗口从 30 秒<b>变成 30 分钟</b>——与没有本地缓存时一样。
+<b>而且更糟</b>：因为本机有一份"很快"的缓存，你<b>永远不会察觉</b>它有多脏。
+表现是审核下架了、别的实例的用户 <b>30 分钟内</b>还能打开，而且<b>打开得特别快</b>，
+<b>监控上一切正常</b>（hitRate 很高）。<br>
+<span class="pill p-red">谁会发现</span> 运营投诉"下架了还能看" → 查日志什么都正常 →
+<b>这类问题最贵的不是修，是定位。</b>
+</div>
+</details>
+
+<details>
+<summary>🔴 雷 2（第 5 行）· <b>引用污染</b> · <code>return cached;</code> 少了 <code>copy()</code></summary>
+<div class="body">
+<b>后果：</b>返回<b>缓存里的同一个对象引用</b>。调用方（<code>toDetail</code> 里处理浏览量、
+或任何 setter）一改，<b>缓存内容同步被改</b>。<br>
+<b>具体症状：</b>用户刷新详情页，浏览量自己 +1、而且一直涨；本地 TTL 结束前都不会恢复。
+<b>任何"打开详情 → 断言字段非空"的测试都会通过</b>。<br>
+<span class="pill p-red">谁会发现</span> 没有人自动发现。只有用户在评论区说"这文章浏览量好高"。
+</div>
+</details>
+
+<details>
+<summary>🔴 雷 3（第 9 行）· <b>缓存污染</b> · L2 miss 时把空占位符回填进了 L1</summary>
+<div class="body">
+<b>后果：</b>① <b>挤占容量</b>——攻击者用不存在的 id 刷一遍，本地缓存就被占满，
+真热点被 <code>maximumSize</code> 的淘汰挤出去；
+② <b>防穿透价值为零</b>——本地缓存根本不打 DB，缓存一个空值对"保护 DB"毫无帮助；
+③ <b>逻辑还错</b>：这一支是"DB 回源后为 null"，它<b>已经查过 DB 了</b>，
+和"L2 里的空占位符"是两回事，<b>混在一个 localPut 里就没有区别了</b>。<br>
+<span class="pill p-red">谁会发现</span> 命中率缓慢下降、容量占用异常，<b>没有异常日志</b>。
+</div>
+</details>
+
+<details>
+<summary>🔴 雷 4（第 11–12 行）· <b>回填顺序</b> · 先 <code>localPut</code> 后 <code>safeRedisSet</code></summary>
+<div class="body">
+<b>后果（最难查的一个，因为它不报错）：</b>若 Redis 写失败（瞬时抖），
+<b>本机 L1 已经有数据、Redis 没有</b> → ① 本机命中、<b>别的实例永远 miss</b>，
+缓存对 DB 的削减效果<b>被悄悄打折</b>；② 监控上 hitRate 90%，<b>但只有一台机器受益</b>。<br>
+⚠️ 而且它和雷 5（<code>expireAfterAccess(7天)</code>）<b>叠加后会变成灾难</b>：
+本机那份数据<b>读一次续命、7 天不过期</b> → 别的实例改了数据，本机<b>7 天不变</b>。<br>
+<span class="pill p-red">谁会发现</span> 压测时命中率好看、但<b>DB QPS 没降下来</b>。
+两个指标打架，没人知道该信哪个。
+</div>
+</details>
+
+<details>
+<summary>🔴 雷 5（第 26–27 行）· <b>语义反转 + 崩溃</b> · 用 <code>expireAfterAccess(7天)</code>，且没有 <code>maximumSize</code></summary>
+<div class="body">
+<b>后果 A（语义反转）：</b><code>expireAfterAccess</code> 是<b>读一次续命</b>——
+热数据<b>永不过期</b>，一致性窗口<b>变成无限</b>。这和"设了 TTL 就有一致性保证"的直觉<b>完全相反</b>。<br>
+<b>后果 B（缺 maximumSize）：</b><b>堆内 OOM</b>。这是今天唯一会让服务<b>整体崩溃</b>的雷。
+没有上限 + 有 7 天 TTL = 7 天内可以无限增长。<br>
+<span class="pill p-red">谁会发现</span> 跑一段时间后 <code>OutOfMemoryError</code>，
+而堆快照里它是"其中之一"，<b>排查方向会被带偏</b>。
+</div>
+</details>
+
+<!-- ===================== 7 · 预测 ===================== -->
+<h2 id="s7">7 · 预测：先说会返回什么，再对答案</h2>
+<p class="mini">纪律：<b>先在心里给出答案，再点开。</b>预测错的地方才是真正的认知缺口。
+第 5、6 题是<b>陷阱题</b>——直觉答案是错的。</p>
+
+<div class="q"><div class="qt">第 1 题 · 三层命中各返回什么？</div>
+<p>三个请求依次到达同一台实例：请求 A 到达时缓存全空；请求 B 在 A 之后 1 秒；请求 C 在 A 之后 40 秒（L1 TTL=30s，Redis TTL=30min）。
+<b>分别说出每个请求打了几次 SQL、几次网络往返、命中了哪一层。</b></p>
+<details><summary>对答案</summary><div class="body">
+<table>
+<tr><th style="width:12%">请求</th><th style="width:14%">L1</th><th style="width:14%">L2</th><th style="width:12%">SQL</th><th style="width:16%">网络往返</th><th>为什么</th></tr>
+<tr><td><b>A</b> (t=0)</td><td>miss</td><td>miss</td><td>3 次 + 2 Feign</td><td>1 次（GET）+ 1 次（SETEX）</td><td>两层全空，必须回源；回填顺序<b>先 L2 后 L1</b></td></tr>
+<tr><td><b>B</b> (t=1s)</td><td><b>命中</b></td><td>—</td><td><b>0</b></td><td><b>0</b></td><td>L1 TTL 30s，还没过期</td></tr>
+<tr><td><b>C</b> (t=40s)</td><td><b>过期 miss</b></td><td><b>命中</b>（t=0 写入，30min TTL）</td><td><b>0</b></td><td>1 次 GET</td><td>C <b>没有打 DB</b>——L2 接住了，而且<b>回填 L1 后 C 之后的请求又快了</b></td></tr>
+</table>
+<p class="mini"><b>这道题考的是：C 的存在证明了多级缓存的价值</b>——本地 TTL 短(30s)但 Redis TTL 长(30min)，
+两者<b>互补</b>：短的负责大部分请求，长的负责短 TTL 到期后的那一段。
+<b>如果两者 TTL 一样，这个结构就退化成单级。</b></p>
+</div></details></div>
+
+<div class="q"><div class="qt">第 2 题 · 空值会不会进 L1？（考决策 ②）</div>
+<p>请求一个<b>不存在的 contentId=9999</b>，L2 里没有，会回源 DB 返回 null。<b>回源之后，L1 里会不会有这个 key？</b></p>
+<details><summary>对答案</summary><div class="body">
+<p><b>不会。</b>两处都要挡：① <code>localPut()</code> 方法开头 <code>if (value == null) return;</code>；
+② L2 命中空占位符那一支<b>直接 return，不走 localPut</b>。</p>
+<p><b>为什么这很重要（而不只是"多写一行"）：</b>如果放进去了，攻击者用一个脚本遍历 id，
+你的 L1 会被<b>大量不存在的 key 占满</b>，<code>maximumSize(1000)</code> 一满就开始淘汰——
+<b>真正的热点内容被挤出去</b>，命中率断崖式下跌，而<b>数据库一条 SQL 都没多打</b>（因为空值本来也不打 DB）。
+<b>这就是"缓存污染"：攻击打不穿 DB，但能把缓存打空。</b></p>
+<p class="mini">⚠️ 对比 Day26：<b>Redis 层必须存空占位符</b>（那里是"每次 miss 都要打 DB"，代价极高），
+<b>本地层不该存</b>（这里"打的是 Redis"，代价很低，且要占固定容量）。
+<b>同一件事在两层上结论相反，判据是"每层要防的东西不同"。</b>这道题就是这道判据的考法。</p>
+</div></details></div>
+
+<div class="q"><div class="qt">第 3 题 · 跨实例的一致性（考 4.4 那张表）</div>
+<p>集群里有<b>实例 ① 和实例 ②</b>。t=0 时管理员下架了内容 1001，<code>evict</code> 在<b>实例 ① 上执行</b>（成功）。
+问：<b>①</b> 实例 ② 在 t=5s 时请求内容 1001，看到什么？<b>②</b> 实例 ② 在 t=35s 时请求，看到什么？
+<b>③</b> 如果代码里 <code>evict</code> 只调了 <code>redisTemplate.delete(key)</code> 没调 <code>localCache.invalidate(key)</code>，第 ② 问的答案会变成什么？</p>
+<details><summary>对答案</summary><div class="body">
+<p><b>① t=5s：旧内容（还能打开）。</b>实例 ② 的 L1 里还有 1001 的旧副本，
+Redis 被删了它也不知道——<b>它压根不会去查 Redis</b>。</p>
+<p><b>② t=35s：新内容（下架状态，接口报 2001）。</b>L1 的 30s TTL 过期 → 查 Redis →
+Redis 在 t=5s 时被别的请求回填过新值 → 拿到新值。<b>注意：不是 t=0 就写进 Redis 的，
+是 5 秒内某个请求回填的</b>，所以最坏窗口是 <b>30s（本地 TTL）</b>。</p>
+<p><b>③ 变成：一直旧，直到 30 分钟。</b>因为实例 ② 的 L1 从头到尾没被清过，
+它<b>要一直命中到本地 TTL 到期</b>。而如果本地 TTL 恰好也是 30 分钟（雷 1），
+那它和单级缓存一样慢、一样脏——<b>多级缓存白加了</b>。</p>
+<p class="mini"><b>这道题真正的考点：</b>第 ③ 问告诉你 <b>"evict 必须删两层"不是洁癖，是功能正确性</b>。
+而且它<b>在单实例测试环境永远测不出来</b>——测试机只有一台，evict 执行的就是请求命中的那台，天然一致。</p>
+</div></details></div>
+
+<div class="q"><div class="qt">第 4 题 · 为什么不用 expireAfterAccess？（考决策 ⑥）</div>
+<p>假设有人把 <code>expireAfterWrite(30s)</code> 换成 <code>expireAfterAccess(30s)</code>，其他都不变。
+<b>功能测试会红吗？最坏脏数据窗口变成多少？</b></p>
+<details><summary>对答案</summary><div class="body">
+<p><b>功能测试不会红</b>（读一次就返回，读不会报错）。<b>最坏窗口 = 无限。</b></p>
+<p><b>机制：</b><code>expireAfterAccess</code> 的语义是"<b>最后一次读写之后</b> 30 秒过期"——
+<b>每次读都会把这个计时器重置</b>。首页 Top10 是<b>全站访问最频繁的 key</b>，
+每秒都在被读 → <b>计时器永远被重置 → 永不过期</b>。</p>
+<p><b>后果：</b>榜单一旦被缓存进去，就<b>永远是那份旧的</b>。发布 100 条新内容，首页榜单<b>纹丝不动</b>，
+直到<b>流量掉到 0</b>（凌晨无人访问）才会过期。<b>而"没人访问时自动更新"恰恰是最没用的时机。</b></p>
+<p class="mini"><b>这道题的陷阱在于：直觉会答"也是 30 秒"。</b>
+因为人在想"TTL = 30 秒"这个数字，忘了<b>Access 是会被读重置的</b>。
+<b>这就是"参数类型/名字相同 ≠ 语义相同"——你在 Day27 之前已经因为 <code>content.status</code>
+和 <code>content_comment.status</code> 的 0/1 含义相反踩过一次同类坑。</b></div></details></div>
+
+<div class="q"><div class="qt">第 5 题 · ⚠️ 陷阱题：业务代码改一下会怎样？</div>
+<p>调用方拿到详情后做了这个操作：<code>content.setViewCount(content.getViewCount() + 1);</code>（这是真实项目里的浏览量自增逻辑）。
+<b>接下来的 30 秒内，其他用户的请求会看到什么？</b></p>
+<details><summary>对答案</summary><div class="body">
+<p><b>他们会看到 viewCount 一直涨，而且这个涨是"每次请求 +1"、直接反映在响应里的。</b></p>
+<p><b>为什么（这就是雷 2）：</b>如果 <code>return copy(cached)</code> 的 copy 被省掉了，
+调用方拿到的就是<b>缓存里那个对象本身</b>，<code>setViewCount</code> <b>直接改在缓存上</b>。
+于是"每个请求都 +1"变成了"<b>读操作本身在持续修改缓存</b>"——一个<b>只读接口产生了写副作用</b>。</p>
+<p><b>而且它有正反馈：</b>用户 A 打开（缓存变成 +1）→ 用户 B 打开（看到 +1 的基数，再 +1）→
+用户 C 打开看到 +2……<b>浏览量增长速度等于访问速度的平方</b>。</p>
+<p><b>为什么难查：</b>① 没有任何异常；② 队列里的日志全是正常访问日志；
+③ 数据库里的 view_count <b>是对的</b>（因为自增走的是另一条 UPDATE 路径），
+<b>只有缓存里的值是错的</b>——<b>而缓存是你查不到的地方</b>（你甚至不会想到去 <code>redis-cli</code> 看）。
+④ 重启即恢复 → <b>运维会认为"是偶发"</b>。</p>
+<p class="mini"><b>正确答法要说出三件事：</b>① 会污染；② <b>因为共享同一个引用</b>；
+③ <b>而 Redis 层不会有这个问题</b>——它每次反序列化出新对象。
+<b>能指出"同一件事在两层上结论相反"，就是本题的满分。</b></p>
+</div></details></div>
+
+<div class="q"><div class="qt">第 6 题 · ⚠️ 陷阱题：三层同时 miss，Redis 又恰好挂了</div>
+<p>一个请求到来：L1 miss、L2 miss、<b>Redis 服务刚好宕机</b>。此时 <code>safeRedisGet</code> 返回什么？
+最终这个请求<b>成功还是失败</b>？DB 会被打几次？</p>
+<details><summary>对答案</summary><div class="body">
+<p><b>成功。</b><code>safeRedisGet</code> 内部 catch 掉 <code>RedisConnectionFailureException</code>，
+<b>返回 null</b>（fail-open），控制流继续往下走：<code>loader.get()</code> 查 DB 拿到数据，
+回填 L1 + 尝试回填 Redis（失败，只记 warn），<b>正常返回 200</b>。</p>
+<p><b>DB 被打 1 次</b>（就这一次请求），后续每个请求都会重复这个模式——
+<b>所以 Redis 宕机期间，DB 的 QPS 会等于应用总 QPS</b>，而这正是 Day26 装缓存要防的事。</p>
+<p><b>⚠️ 这道题真正的陷阱：<b>别把"Redis 挂"和"本地缓存挂了"搞混。</b></b><br>
+· <b>Redis 挂</b> = 进程外的东西挂了 → <b>fail-open，系统降级变慢，功能正常</b>。
+· <b>本地缓存"挂"</b> = <b>你的 JVM 有问题</b> → 整个服务已经在崩溃的边缘了，
+<b>不存在"降级"这个选项</b>。<br>
+<b>所以这两层虽然长得像（都是缓存），但故障模型完全相反：L2 挂了可以降级，L1 挂了没有降级可言。</b>
+面试时说清这一条，比背任何缓存八股都有用。</p>
+</div></details></div>
+
+<div class="q"><div class="qt">第 7 题 · 找不出来就没学会（自检）</div>
+<p>不点答案，先问自己四个问题：<br>
+① 为什么回填要"先 Redis 后本地"，反过来会怎样？<br>
+② 为什么本地缓存<b>不存</b>空值？而 Redis <b>要存</b>？<br>
+③ 本地 TTL 为什么必须比 Redis TTL <b>短</b>？长一点会怎样？<br>
+④ 本地缓存里存的如果是<b>同一个对象引用</b>，最严重的后果是什么？</p>
+<details><summary>对答案（自检用，四问全答出才算过关）</summary><div class="body">
+<p><b>①</b> Redis 是<b>真相的传播通道</b>，本地只是它的影子。先填通道：填失败下个请求会重试、自愈；
+先填影子：<b>本机以为有、别的实例没有</b>，命中率的统计还会骗人。</p>
+<p><b>②</b> 本地层<b>不打 DB</b>，所以防穿透对它没有价值；而它有固定的 <code>maximumSize</code>，
+存无效 key 会<b>把真热点挤出去</b>。Redis 层不一样——那里每次 miss 都要打 DB，必须存。</p>
+<p><b>③</b> 因为<b>别的实例改了数据，本机那份没有任何代码路径能清掉</b>——TTL 是唯一的兜底。
+本地 TTL 就是"多级缓存能容忍的最长脏数据时间"。长一点 → 4.4 那张表里的 30 秒变成 30 分钟，
+<b>加本地层就白加了</b>（收益没拿到，风险多担了一份）。</p>
+<p><b>④</b> <b>浏览量自己涨、持续涨，而数据库里的值是对的</b>——最难查的一类脏数据，
+因为缓存是你不会去查的地方，<b>而且重启即恢复，运维会当成偶发</b>。
+<b>解法是存时拷贝 + 读时拷贝。</b></p>
+</div></details></div>
+
+<!-- ===================== 8 · 变异题 ===================== -->
+<h2 id="s8">8 · 变异题（改一行让它出错，说出后果 + 触发场景 + 谁能发现）</h2>
+<p class="mini">规则：<b>先自己说，再点开。</b>只说"会出错"不算，要说出<b>触发场景</b>和<b>谁会发现、怎么发现</b>。</p>
+
+<div class="q"><div class="qt">变异题 A · 把 <code>evict</code> 的两行顺序对调</div>
+<p>改成先 <code>safeRedisDelete(key)</code> 再 <code>localCache.invalidate(key)</code>。<b>后果是什么？</b></p>
+<details><summary>对答案</summary><div class="body">
+<p><b>后果：在正常路径下没有区别。</b>这是这道题的"反直觉点"——
+<b>很多人会硬找一个后果，找不出来就以为题目错了。</b></p>
+<p><b>但存在一个真实窗口：</b>如果 <code>safeRedisDelete</code> 内部<b>不是原子的</b>
+（它内部要经过"序列化 key → 发命令 → 等响应"三步，而这三步之间 <code>localCache</code> 还留着旧值），
+那么在<b>这个窗口内</b>（大约 0.2–1ms）进来的请求：<br>
+<b>如果它命中 L1</b> → 返回旧值 → 之后 L1 被清 → 下次查 Redis 发现没有 → 回源 DB → 拿到新值 → <b>最终一致</b>；<br>
+<b>如果它没命中 L1</b> → 查 Redis（可能已删）→ 回源 DB → 拿到新值 → <b>顺手回填 L1（新值）</b>
+→ 然后 <code>localCache.invalidate(key)</code> 执行 → <b>把刚刚回填进去的<b>新值</b>也删了</b>！<br>
+<b>后果不严重（下次请求重新回源而已），但这一下的浪费是真实的。</b></p>
+<p><b>触发场景：</b>高并发 + 高频失效的写路径（发布、审核）。</p>
+<p><b>谁能发现：</b>单实例测试<b>发现不了</b>（窗口太窄）；压测时能看到 DB QPS 有微小上浮，
+<b>但没人会把 0.5% 的偏差和这行代码联系起来</b>。</p>
+<p class="mini"><b>这道题的真正教学点：</b><b>"会出错"不等于"性能不优雅"。</b>
+顺序对调<b>不产生错误数据</b>，只产生一次多余的回源。
+<b>如果你的第一反应是"这题一定有 bug"，那说明你在用"找 bug"的框架套一道"找取舍"的题。</b>
+→ <b>反过来也成立：如果你连这种"不优雅"都找不到，你可能在用"非此即彼"的方式判断代码。</b></p>
+</div></details></div>
+
+<div class="q"><div class="qt">变异题 B · 把 <code>copy()</code> 改成"只在存入时拷，读取时不拷"</div>
+<p>即 <code>localPut</code> 保留 <code>copy</code>，但命中路径 <code>return cached;</code>。<b>这样能防住污染吗？</b></p>
+<details><summary>对答案</summary><div class="body">
+<p><b>防不住，只解决了一半。</b></p>
+<p><b>它挡住了什么：</b>调用方改对象不会污染缓存。<b>因为缓存里那个副本从未被交出去过。</b>
+这一半是正确的，而且是这段代码<b>最核心的保护</b>。</p>
+<p><b>它没挡住什么：</b><b>调用方之间会互相污染。</b><br>
+用户 A 打开详情 → 拿到对象 X → <code>X.setViewCount(X.getViewCount()+1)</code>；
+用户 B 打开 → <b>拿到的是同一个 X</b>（因为没有 copy，是缓存里那一份）→ B 看到的是 <b>A 改过的值</b>。
+<b>A 的副作用泄漏给了 B。</b>并发下还会出现 <code>LostUpdate</code>（两个请求同时读到 +5 前的值，各自 +1，最后存回 +6 而非 +7）。</p>
+<p><b>触发场景：</b><b>任何对返回对象有写操作的代码</b>。本项目就有一处：浏览量自增。</p>
+<p><b>谁能发现：</b>两个用户同时打开同一个内容，<b>看到对方的浏览量</b>。
+<b>单用户测试 100% 复现不出来。</b>这就是 Day26 那条记忆——「跨用户/跨实例的断言没有任何功能测试会覆盖」——
+<b>它的第三个变体。</b></p>
+<p class="mini"><b>所以正确答案是"存时拷、读时拷，两处都要"</b>。
+<b>而且读时那次的拷贝成本才是大头</b>——存时拷是一次，读时拷是每次命中。</p>
+</div></details></div>
+
+<div class="q"><div class="qt">变异题 C · 把 L1 的 key 加一个实例专属前缀</div>
+<p>每个实例把自己的标识（如主机名）拼进 key：<code>codemark:{instanceId}:content:detail:1001</code>，Redis 那边也用带实例前缀的 key。<b>后果是什么？</b></p>
+<details><summary>对答案</summary><div class="body">
+<p><b>后果：多级缓存退回单级缓存，但代码全绿、功能全对。</b></p>
+<p><b>逐层看：</b><br>
+① <b>L1 还是命中</b>（key 自洽）→ 速度不变，<b>本地缓存这一层没白加</b>；<br>
+② <b>L2 变成每实例一份</b> → <b>3 个实例就是 3 份 Redis 数据</b>，
+而 Redis 的价值恰恰是"一份数据、全部实例共享"；<br>
+③ <b>内存占用 ×实例数</b>（小问题）；<br>
+④ <b>真正的损失：一致性变成"每实例各自维护"</b>，
+一个实例下架了内容，其他两个实例的 Redis 里<b>还是旧的</b>——<b>evict 只删了本实例那一份</b>。</p>
+<p><b>触发场景：</b>灰度发布、扩容、以及"为了调试给 key 加个环境后缀"这种善意改动——
+<b>这个改动看起来完全无害，甚至更"干净"</b>。</p>
+<p><b>谁能发现：</b><b>最难发现的一个。</b>功能 100% 正常、命中率还很好看。
+只有当你<b>对比"DB 的 QPS"和"总 QPS"</b>时才会发现缓存对 DB 的削减效果不如预期；
+或者用户反馈"有的机器上能看、有的不能看"。</p>
+<p class="mini"><b>这道题接的是决策 ③（两层必须用同一个 key）。</b>
+<b>为什么必须同名？</b>因为 <code>evict(key)</code> 这个方法的<b>入参只有一个</b>，
+它<b>承诺了"我删掉的就是你要失效的那份"</b>。key 不同名 = 这个承诺是假的。
+<b>而一个不成立的契约，比一个明显的 bug 更危险——因为它让 <code>evict</code> 看起来是安全的。</b></p>
+</div></details></div>
+
+<!-- ===================== 9 · 异常与兜底 ===================== -->
+<h2 id="s9">9 · 常见异常与兜底</h2>
+<table>
+<tr><th style="width:15%">异常类型</th><th style="width:18%">触发条件</th><th style="width:16%">现象</th><th style="width:12%">影响范围</th><th style="width:9%">导致崩溃</th><th style="width:15%">处理方案</th><th>兜底方案</th></tr>
+<tr><td class="danger">🔴 <b>内存</b></td><td>不设 <code>maximumSize</code>，或缓存了超大对象</td><td><code>OutOfMemoryError</code>，GC 频率飙升</td><td><b>整个 content-service（含登录）</b></td><td><b>是</b></td><td><b>硬上限 <code>maximumSize</code> + <code>recordStats</code> 观察</b></td><td>无。<b>这是唯一没有兜底的一类</b>——OOM 之后 JVM 已不可用</td></tr>
+<tr><td class="danger">🔴 <b>引用污染</b></td><td>命中后业务代码修改返回对象</td><td>浏览量自己涨、跨用户串值</td><td>单个内容/单个 key</td><td>否</td><td><b>存时拷 + 读时拷</b></td><td>TTL 30s 自动恢复。<b>但期间数据是错的</b></td></tr>
+<tr><td class="danger">🔴 <b>失效漏层</b></td><td><code>evict</code> 只删一层</td><td>下架了还能打开</td><td><b>所有非执行实例的用户</b></td><td>否</td><td><b>两层都删 + key 同名</b></td><td>本地 TTL 30s / Redis TTL 30min</td></tr>
+<tr><td class="warn">🟠 <b>缓存击穿</b></td><td>热点 key 在 L1 过期瞬间，N 个请求同时穿透到 L2</td><td>DB QPS 瞬时尖峰</td><td>DB 连接池</td><td>可能（池满）</td><td>今天不加锁（<b>接受</b>）</td><td><b>Day28 Redisson 锁</b>；或 <code>refreshAfterWrite</code> 提前异步刷新</td></tr>
+<tr><td class="warn">🟠 <b>缓存污染</b></td><td>大量不存在的 id 回填进 L1</td><td>命中率下降、真热点被淘汰</td><td>本地缓存整体</td><td>否</td><td><b>L1 不存空值</b></td><td><code>maximumSize</code> 兜底，但真热点已被挤掉</td></tr>
+<tr><td class="warn">🟠 <b>静默不生效</b></td><td>bean 名不对 / key 不同名 / TTL 配反</td><td><b>功能全对，只是慢</b></td><td>整条缓存链路</td><td>否</td><td><code>recordStats()</code> + 命中率告警</td><td>无。<b>只能靠可观测性提前发现</b></td></tr>
+<tr><td>🟡 <b>序列化不兼容</b></td><td>改包名 / 改对象结构</td><td>L2 反序列化失败，日志刷 warn</td><td>L2</td><td>否</td><td>独立 ObjectMapper + 灰度改结构</td><td>手动清 key。<b>L1 不受影响</b>（进程内存）</td></tr>
+<tr><td>🟡 <b>雪崩</b></td><td>大批 key 同时过期</td><td>DB QPS 整体抬升</td><td>DB</td><td>可能</td><td>TTL 加随机偏移（Day30 展开）</td><td>DB 扛得住</td></tr>
+</table>
+
+<div class="crit">
+<b>🔴 今天必须能自己回答的一条：哪些异常会导致服务崩溃？</b><br>
+<b>只有一类：本地缓存导致的 OOM。</b>理由要讲清楚：<br>
+① Redis OOM → 只影响缓存（<code>noeviction</code> 策略下 Redis 不删你的 key，返回错误 → 你的代码 fail-open），
+<b>你的进程活着</b>；<br>
+② 本地缓存 OOM → <b>JVM 堆满 → 整个进程无法分配内存 → content-service 全部接口（包括跟缓存无关的登录）一起挂</b>，
+而且<b>没有 fail-open 这种选项</b>——你不能"当缓存没有"。<br>
+<b>所以"本地缓存加 maximumSize"不是性能调优，是一条稳定性红线</b>，和"上传要校验大小"（Day15 那个 OOM 坑）属于同一类。
+</div>
+
+<!-- ===================== 10 · 话术 ===================== -->
+<h2 id="s10">10 · 面试话术 / 考点</h2>
+
+<div class="card">
+<h4>10.1 一分钟版（背景 → 问题 → 方案 → 取舍）</h4>
+<div class="good">
+"我们的内容详情每次要 3 次 SQL 加 2 次跨服务调用，是全站最重的读路径，所以 Day26 先做了 Redis 缓存，
+采用 Cache-Aside 模板——读路径统一走一个泛型方法，写路径一律<b>删缓存而不是更新缓存</b>，
+因为更新缓存在并发下会写旧值，而缓存拿不到数据库的事务提交顺序。<br><br>
+Day27 我在这之上加了一层 Caffeine 本地缓存。多级缓存的价值不只是快一档，
+它还<b>把一致性窗口从 Redis 的 30 分钟压到了本地 TTL 的 30 秒</b>——
+因为别的实例改了数据，本地那份只能靠 TTL 自愈，<b>TTL 就是唯一的兜底，所以我把它设得很短</b>。<br><br>
+<b>取舍也很明确：本地缓存是拿一致性换性能。</b>我只把它放在首页 Top10 上——
+读极多、写极少、30 秒旧数据没人会有意见；点赞态这种按用户变化的数据绝对不能进本地。
+而且今天也踩到一个本地缓存特有的坑：<b>它存的是同一个对象引用，不像 Redis 每次反序列化出新对象</b>，
+业务代码改一下就污染缓存了，所以存和读都要拷贝。"
+</div>
+</div>
+
+<div class="card">
+<h4>10.2 三个追问（面试官最可能问的三个）</h4>
+
+<h4 style="color:var(--red)">追问 ①：为什么本地缓存不用 <code>expireAfterAccess</code>？</h4>
+<p>"因为 <code>expireAfterAccess</code> <b>读一次就续命</b>。首页榜单是访问最频繁的 key，
+计时器会被无限重置，<b>永不过期</b>，一致性窗口变成无限——而榜单一旦发布新内容就是旧的，
+直到凌晨没流量时才过期。所以本地层必须用 <code>expireAfterWrite</code>，
+<b>TTL 直接等于我能容忍的最长脏数据时间</b>。"</p>
+
+<h4 style="color:var(--red)">追问 ②：回填为什么先 Redis 后本地？</h4>
+<p>"因为 Redis 是<b>真相的传播通道</b>，本地只是它的影子。先填通道，失败了下个请求会重试、<b>自愈</b>；
+先填影子的话，一旦 Redis 写失败，<b>本机有、别的实例没有</b>，
+统计上命中率很好看，但实际只有一个实例受益，DB 压力没降下来。<b>通用规则是从权威往派生回填。</b>"</p>
+
+<h4 style="color:var(--red)">追问 ③：本地缓存怎么保证一致性？</h4>
+<p><b>先承认做不到，再给出边界</b>："<b>做不到强一致，这是明确的取舍。</b>
+本机那份只能靠 TTL 自愈，所以我把本地 TTL 设成 30 秒——
+最坏情况下别的实例的用户会看到 30 秒的旧数据，这个对首页榜单是可以接受的。<br>
+如果哪天的数据不能忍这个延迟，就<b>不能放本地</b>。更强的方案是广播失效，
+比如 Redis Pub-Sub 通知所有实例清本地，或者干脆只用单级缓存——
+<b>多级缓存的收益就是这个一致性窗口的价码</b>。"</p>
+<p class="mini">⚠️ <b>第 ③ 问的关键是"不夸大"。</b>敢说"做不到强一致，但边界是 30 秒且业务能接受"，
+比强行说"我们通过广播保证一致"（其实没做）可信一万倍。
+<b>你在 Day31 已经学过这个道理：说取舍比说最优更有说服力。</b></p>
+</div>
+
+<div class="card">
+<h4>10.3 今日核心面试考点（八股清单）</h4>
+<table>
+<tr><th style="width:32%">考点</th><th style="width:12%">优先级</th><th>一句话答案</th></tr>
+<tr><td>为什么用多级缓存</td><td><b>必须掌握</b></td><td>省掉到 Redis 的网络往返；<b>且把一致性窗口压缩到本地 TTL</b>（这才是多级缓存的正收益）</td></tr>
+<tr><td>Caffeine vs Guava Cache</td><td><b>必须掌握</b></td><td>W-TinyLFU（window 区 + 频率草图投票）抗扫描污染；Guava 是分段 LRU，Caffeine 是其继任者</td></tr>
+<tr><td>为什么本地缓存只放热点</td><td><b>必须掌握</b></td><td>读多写少（否则失效比命中频繁，负收益）＋ 脏数据可容忍（<b>两条缺一不可</b>）</td></tr>
+<tr><td>回填顺序</td><td><b>必须掌握</b></td><td>先远后近：从权威往派生，通道写失败会截断传播，影子写失败无代价</td></tr>
+<tr><td><code>expireAfterWrite</code> vs <code>expireAfterAccess</code></td><td><b>必须掌握</b></td><td>后者读一次续命 → 热 key 永不过期 → 一致性窗口无限</td></tr>
+<tr><td><code>maximumSize</code> 为什么必须写</td><td><b>必须掌握</b></td><td>本地缓存吃的是 JVM 堆，<b>OOM 会让整个服务挂，没有 fail-open 这种选项</b></td></tr>
+<tr><td>Caffeine 是中间件吗</td><td>知道即可</td><td>不是。jar 包里的数据结构，<b>没有端口、没有连接、没有序列化</b>，和 JVM 同生共死</td></tr>
+<tr><td><code>maximumWeight</code> + <code>weigher</code></td><td>知道即可</td><td>按权重（通常是内存字节）淘汰，与 <code>maximumSize</code> <b>互斥</b></td></tr>
+<tr><td><code>refreshAfterWrite</code></td><td>知道即可</td><td>异步刷新，<b>会有一瞬间返回旧值</b>，是防击穿的利器但有一致性代价，Day30 展开</td></tr>
+<tr><td>广播失效（Pub-Sub）</td><td>知道即可</td><td>更强的本地缓存失效方案，<b>本项目明确不做</b>，要在文档里写清取舍</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h4>10.4 跨天连接（今天和前后哪些知识相关）</h4>
+<table>
+<tr><th style="width:22%">相关天</th><th>连接点</th></tr>
+<tr><td><b>Day26</b></td><td><b>今天就是往那 30 行里插一层。</b>它的 <code>fail-open</code>、空占位符、<code>jitter</code> TTL 全部原样保留。
+  <b>而 <code>evict</code> 那一行被今天改成了必须删两层——这就是"加一层之后要重新审计所有路径"的现场。</b></td></tr>
+<tr><td><b>Day15 上传校验</b></td><td>同样是<b>本地内存</b>的保护。<code>maximumSize</code> 和 <code>MaxUploadSizeExceededException</code>
+  是同一个道理的两面：<b>一个防"存太多进内存"，一个防"一次读太多进内存"</b></td></tr>
+<tr><td><b>Day19–22 降级方向</b></td><td><code>safeRedisGet</code> 的 fail-open 是同一套判断；但今天新增了一条<b>反向</b>的：
+  <b>本地缓存没有降级可言，因为它是进程内的</b></td></tr>
+<tr><td><b>Day13 浏览量自增</b></td><td>🔴 <b>今天欠它一个交代</b>——Day26 埋的"详情被缓存后 <code>view_count</code> 读旧值"那个问题，
+  今天因为"共享引用"而<b>升级成了污染问题</b>。要么在 <code>toDetail</code> 之后走一条<b>独立的异步自增</b>，
+  要么就在 copy 之后再改。<b>这个决策今天必须定下来，否则 Day29 做浏览量 Redis 计数时会发现地基是错的。</b></td></tr>
+<tr><td><b>Day28</b></td><td>今天"故意不加锁"的击穿窗口，Day28 用 Redisson 补。
+  <b>注意衔接</b>：Day28 的锁是<b>分布式</b>锁，它解决的是"跨实例同时回源"，
+  而<b>今天这个"同实例 L1 过期瞬间的多请求"其实 Caffeine 自己就能解决</b>（<code>get(key, loader)</code> 的原子加载）——
+  <b>说清这个区别，你对锁粒度的理解就超过大多数人。</b></td></tr>
+<tr><td><b>Day29 / 30</b></td><td>一致性更新路径、延迟双删、随机 TTL、refreshAfterWrite 防击穿
+  —— <b>今天所有"只能靠 TTL 兜底"的地方，都是 Day29/30 要正式解决的问题</b></td></tr>
+</table>
+</div>
+
+<!-- ===================== 11 · 完成度 ===================== -->
+<h2 id="s11">11 · 今日完成度声明（下次复制这段）</h2>
+<div class="know">
+<b>⚠️ 这一段是给你<b>明天贴给我</b>用的进度声明。必须诚实——说"已完成"但没做完，
+我会按 0.3 的欠账清单帮你记上，而<b>假装会了比没学更危险</b>。
+特别是 ④：预测题错了几道，那个数字比任何"学会了"的声明都诚实。</b>
+</div>
+<div class="cb" id="decl" style="margin-top:10px">
+  <div class="cbhead"><span class="t">复制下面这段，粘到明天第一条消息里</span><button class="btn" onclick="copyDecl()">复制</button></div>
+  <div class="g">
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">当前进度：Day1～Day26 已完成</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">确认跑通：Day26 Redis 接入（依赖已引，代码未实现）；Day27 多级缓存（教学页已完成，代码未实现）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">没完全跑通、想回补：</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#f0b429">  · __（例：本机 Redis 未安装，Day26 实测块跳过）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">今天进入：Day28（Redisson 分布式锁）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">预测题答对：__ / 7（其中陷阱题 __ / 2）</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">找雷答对：__ / 5</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">L1 能力清单：+1「多级缓存读顺序 / 倒着回填 / 本地引用污染」</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#c3e88d">坑位本（说不下去的行 / 答错的题）：</span></div>
+  <div class="cl"><span class="ln"></span><span class="src" style="color:#f0b429">  · __</span></div>
+  </div>
+</div>
+
+<div class="tip" style="margin-top:16px">
+<b>今天交给 AI 的骨架（你 review，不是你写）：</b>
+① <code>common/cache/CaffeineConfig</code>：一个 bean，<code>maximumSize(1000)</code> + <code>expireAfterWrite(30s)</code> + <code>recordStats()</code>；
+② <code>common/cache/TwoLevelCacheTemplate</code>：把 Day26 的 <code>load</code> 扩成 L1→L2→DB，<b>回填倒序</b>，
+   <b>存时拷 + 读时拷</b>，L1 不存空值；
+③ <code>evict</code> 改成删两层；<code>evictAll</code> 给榜单用；
+④ 接入点：<b>只有首页 Top10 走 L1</b>，详情仍走 L2。<br><br>
+<b>⛔ 硬性禁止事项（写进提示词）：</b><br>
+· <b>不引</b> <code>com.github.ben-manes.caffeine:caffeine</code> 直接依赖，<b>只引 <code>spring-boot-starter-cache</code> 且不写版本号</b>；
+· <b>不写</b> <code>maximumSize</code> 之外的"临时方案"（不许留 TODO 占位）；<br>
+· <b>不许用</b> <code>expireAfterAccess</code>、<b>不许用</b> <code>LoadingCache.get(key, loader)</code> 包住多级加载；<br>
+· <b>不许缓存</b> <code>ContentDetailVO</code>（含 per-user 字段）；<br>
+· <b>不许</b> 把业务对象直接 <code>put</code> 进 Caffeine（必须 copy）。
+</div>
+
+<div class="crit" style="margin-top:16px">
+<b>🔴 今天最该带走的一句（写进 L1 清单当标题）：</b><br>
+<b>多级缓存的收益是"省一次网络往返"，代价是"一致性窗口从 Redis TTL 缩短到本地 TTL"。</b>
+而本地那一层<b>唯一的兜底就是 TTL</b>——因为别的实例改了数据，你的进程里那份副本<b>没有任何代码路径能主动清掉</b>。<br>
+<b>所以"本地 TTL 该设多少"不是性能问题，是产品问题：它等于你能容忍的最长脏数据时间。</b>
+</div>
+
+</div>
+
+<script>
+  document.querySelectorAll('.cl.hot').forEach(function(line){
+    line.addEventListener('click', function(){
+      var note = line.nextElementSibling;
+      if (note && note.classList.contains('cn')) {
+        note.classList.toggle('show'); line.classList.toggle('open');
+      }
+    });
+  });
+  function toggleAll(btn){
+    var block = btn.closest('.cb').querySelector('.g');
+    var notes = block.querySelectorAll('.cn');
+    var allShown = Array.prototype.every.call(notes, function(n){ return n.classList.contains('show'); });
+    notes.forEach(function(n){ n.classList.toggle('show', !allShown); });
+    block.querySelectorAll('.cl.hot').forEach(function(l){ l.classList.toggle('open', !allShown); });
+    btn.textContent = allShown ? '展开本关全部' : '收起本关全部';
+  }
+  function copyDecl(){
+    var lines = [];
+    document.querySelectorAll('#decl .src').forEach(function(s){ lines.push(s.textContent); });
+    var text = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){ alert('已复制'); });
+    } else {
+      var ta = document.createElement('textarea'); ta.value = text;
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta); alert('已复制');
+    }
+  }
+</script>
+</body>
+</html>
