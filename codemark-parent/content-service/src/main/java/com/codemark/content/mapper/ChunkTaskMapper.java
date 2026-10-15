@@ -5,6 +5,8 @@ import com.codemark.content.entity.ChunkTask;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
+
 /**
  * 分片上传任务表。SQL 在同包 XML 里。
  *
@@ -22,10 +24,21 @@ public interface ChunkTaskMapper extends BaseMapper<ChunkTask> {
     /**
      * 按 uploadId 取任务；已过期的视为不存在（返回 null）。
      *
-     * <p>过期判断放在 SQL 里而不是查出来再比：少一次往返，也避免「应用服务器
-     * 时钟与数据库不一致」导致同一条任务在不同实例上结论不同。</p>
+     * <p>过期判断放在 SQL 里而不是查出来再比：少一次往返，也避免同一条任务
+     * 在不同实例上得出不同结论。</p>
+     *
+     * <p><b>{@code now} 传应用时钟，不是数据库的 NOW()。</b>
+     * 因为 {@code expire_at} 是用应用时钟算出来写进去的（见
+     * {@code ChunkUploadServiceImpl.init}）—— 两边都用应用钟才对称。
+     * 混用（写入用应用钟、判断用 DB 钟）会在两台机器时钟有偏差时
+     * 把没到期的任务判成过期，或让过期任务迟迟不被判掉。</p>
+     *
+     * <p>为什么不改成 {@code DATE_ADD(NOW(), INTERVAL 24 HOUR)} 落库：
+     * MySQL 5.6 不支持非常量列的 DEFAULT 表达式；而改成数据库算之后，
+     * 响应里的 {@code expireAt} 又与库里存的值不同源，前端回显仍要多查一次。</p>
      */
-    ChunkTask selectByUploadId(@Param("uploadId") String uploadId);
+    ChunkTask selectByUploadId(@Param("uploadId") String uploadId,
+                                @Param("now") LocalDateTime now);
 
     /** UPLOADING → MERGING。返回 1 表示抢到，0 表示已被别人抢走或任务不在该状态 */
     int markMerging(@Param("uploadId") String uploadId);

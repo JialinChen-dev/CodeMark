@@ -3,13 +3,18 @@ import { ref } from 'vue'
 import { listDanmaku, sendDanmaku } from '@/api/interaction'
 import { BusinessError } from '@/api/http'
 import { DanmakuScheduler } from '@/utils/danmaku'
+import {
+  mergeById,
+  neededSegments,
+  segmentRange,
+} from '@/utils/danmaku-segments'
 import type { Danmaku } from '@/api/types'
 
 /**
  * 弹幕播放调度
  * ------------------------------------------------------------
  * 由详情页持有（因为播放控制在详情页），负责：
- *   1. 拉取弹幕数据
+ *   1. **分段**拉取弹幕数据（契约 3.6.1）
  *   2. 把播放时间转成「这一帧该出现哪些弹幕」
  *   3. 发送新弹幕并增量插入调度器
  *
@@ -38,26 +43,94 @@ export function useDanmakuPlayback(
   let lastTime = 0
   let loadedContentId: string | null = null
 
-  /** 进度条拖动时抑制弹幕补发，避免拖动过程中疯狂喷弹幕 */
+  /** 进度条拖动时抑制弹幕补发，避免拖动过程中喷弹幕 */
   const seeking = ref(false)
 
-  async function load(contentId: string): Promise<void> {
+  /**
+   * 已加载的段号 —— 决定「哪段还要拉」。
+   *
+   * 换内容时必须清空，否则会带着上一条视频的段号去判断新视频的段，
+   * 表现为「切了视频但弹幕一直不出来」（段号都以为已加载）。
+   */
+  let loadedSegments = new Set<number>()
+
+  /**
+   * 请求代号（`gen`）：用来丢弃过期的异步结果。
+   *
+   * 🔑 拖进度条时会对同一批段并发发多个请求，返回顺序**不保证**与发出顺序一致。
+   * 没有 gen 的话，一个「拖到 60 秒」的慢响应可能后到，
+   * 把「拖到 30 秒」的快响应覆盖掉 —— 表现为快速来回拖动时弹幕随机缺失，
+   * 且完全依赖时序，极难复现。这是 walkthrough 页第 6 节讲的那个坑。
+   */
+  let gen = 0
+
+  /**
+   * 拉取指定段。返回是否成功（失败不抛，弹幕是增强功能不该影响播放）。
+   */
+  async function loadSegment(
+    contentId: string,
+    index: number,
+    myGen: number,
+  ): Promise<boolean> {
+    const { start, end } = segmentRange(index)
+    try {
+      const list = await listDanmaku({ contentId, start, end })
+      // 响应回来时已经切了内容或又拖了一次 → 这次结果作废
+      if (myGen !== gen || loadedContentId !== contentId) return false
+
+      items.value = mergeById(items.value, list)
+      scheduler.setItems(items.value)
+      loadedSegments.add(index)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * 加载入口：切换视频时调用一次。
+   *
+   * 只拉当前段 + 下一段（预取），不拉全量 —— 实测 6000 条时全量 18.8ms
+   * vs 60 秒窗口 4.1ms。详见 utils/danmaku-segments.ts 的说明。
+   */
+  async function load(contentId: string, startTime = 0): Promise<void> {
     loadedContentId = contentId
+    gen += 1
+    const myGen = gen
+    loadedSegments = new Set<number>()
+
     loading.value = true
     loadFailed.value = false
-    try {
-      const list = await listDanmaku({ contentId })
-      items.value = list
-      scheduler.setItems(list)
-      lastTime = 0
-    } catch {
-      // 弹幕加载失败不该影响视频播放 —— 它是增强功能，不是主功能
-      items.value = []
-      scheduler.setItems([])
-      loadFailed.value = true
-    } finally {
-      loading.value = false
-    }
+    items.value = []
+    scheduler.setItems([])
+    lastTime = 0
+
+    const results = await Promise.all(
+      neededSegments(startTime, loadedSegments).map((index) =>
+        loadSegment(contentId, index, myGen),
+      ),
+    )
+
+    // 全部失败才算失败：预取的下一段拿不到，当前段有内容就还能播
+    loadFailed.value = results.length > 0 && results.every((ok) => !ok)
+    loading.value = false
+  }
+
+  /**
+   * 播放推进时按需补段。
+   *
+   * 每次 timeupdate 都调，但绝大多数时候 `neededSegments` 返回空数组
+   * （当前段和下一段都已加载），所以不会发出任何请求。
+   */
+  async function ensureSegments(time: number): Promise<void> {
+    if (!loadedContentId || loadedContentId === null) return
+    const pending = neededSegments(time, loadedSegments)
+    if (pending.length === 0) return
+
+    const myGen = gen
+    await Promise.all(
+      pending.map((index) => loadSegment(loadedContentId!, index, myGen)),
+    )
   }
 
   /**
@@ -67,6 +140,11 @@ export function useDanmakuPlayback(
    * 真实的播放推进每帧只有几十毫秒，绝不会跨过这个阈值。
    */
   function onTimeUpdate(time: number): void {
+    // 先补段再推进：反过来的话，跨段的那一帧会因为数据还没到而漏发弹幕。
+    // 不 await 是有意的 —— 网络请求不能挡住视频的播放时钟，
+    // 补段是「尽力而为」，晚一点到也只是晚一点显示弹幕，不会卡住画面。
+    void ensureSegments(time)
+
     if (seeking.value) {
       lastTime = time
       return
@@ -91,9 +169,10 @@ export function useDanmakuPlayback(
     seeking.value = true
   }
 
-  /** 进度条拖动结束：按新位置重新定位 */
+  /** 进度条拖动结束：按新位置重新定位，并补齐该位置所在的段 */
   function endSeek(time: number): void {
     seeking.value = false
+    void ensureSegments(time)
     scheduler.seek(time).forEach(spawn)
     lastTime = time
   }
@@ -134,7 +213,7 @@ export function useDanmakuPlayback(
         mode,
       })
 
-      items.value = [...items.value, created]
+      items.value = mergeById(items.value, [created])
       // 增量插入：不重置游标，之前飞过的弹幕不会重播
       scheduler.add(created)
       // 立即让这条弹幕出现在屏幕上，不必等下一次 timeupdate

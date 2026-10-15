@@ -4,7 +4,13 @@
 
 <mapper namespace="com.codemark.content.mapper.ChunkTaskMapper">
 
-    <!-- 过期任务当作不存在：expire_at 落在 WHERE 里而不是查出来再比 -->
+    <!-- 过期判断用「调用方传进来的应用时间」，不是数据库的 NOW()。
+         原因：expire_at 是用应用时钟算出来写进去的（见 ChunkUploadServiceImpl.init），
+         两边都用 DB 时钟才对称；混用（写入用应用钟、判断用 DB 钟）在两台机器
+         时钟有偏差时会提前判过期或迟迟不判过期。
+         刻意不写成 DATE_ADD(NOW(), INTERVAL 24 HOUR) 落库 —— MySQL 5.6 不支持
+         非常量列的 DEFAULT 表达式，且那样响应里的 expireAt 就与库里存的值
+         不是同一个来源，回显仍然要再查一次。 -->
     <select id="selectByUploadId" resultType="com.codemark.content.entity.ChunkTask">
         SELECT id,
                upload_id    AS uploadId,
@@ -20,7 +26,7 @@
                updated_at   AS updatedAt
         FROM chunk_task
         WHERE upload_id = #{uploadId}
-          AND expire_at > NOW()
+          AND expire_at > #{now}
     </select>
 
     <!-- CAS：影响行数是唯一的裁决依据。status 写死字面量而不是参数，

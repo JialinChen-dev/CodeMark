@@ -13,14 +13,8 @@ import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
 /**
- * 弹幕 WebSocket 配置（契约 3.8，Day19）。
+ * 弹幕 WebSocket 配置
  *
- * <h3>端点与 destination</h3>
- * <pre>
- *   连接端点        /ws/danmaku
- *   客户端发到      /app/danmaku
- *   服务端推到      /topic/danmaku/{contentId}
- * </pre>
  *
  * <h3>为什么 in-memory broker 就够，暂不引外部 broker</h3>
  * 单实例阶段 {@code enableSimpleBroker} 完全够用。引Redis / RabbitMQ relay 是为了

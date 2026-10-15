@@ -29,12 +29,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -156,13 +158,13 @@ class ChunkUploadServiceImplTest {
                 .extracting(e -> ((BusinessException) e).getCode())
                 .isEqualTo(400);
 
-        verify(taskMapper, never()).selectByUploadId(anyString());
+        verify(taskMapper, never()).selectByUploadId(anyString(), any());
     }
 
     @Test
     @DisplayName("任务不存在 → 2009")
     void chunkRejectsUnknownTask() {
-        when(taskMapper.selectByUploadId(anyString())).thenReturn(null);
+        when(taskMapper.selectByUploadId(anyString(), any())).thenReturn(null);
 
         assertThatThrownBy(() -> service.uploadChunk(7L, UPLOAD_ID, 0, part("AAAA")))
                 .isInstanceOf(BusinessException.class)
@@ -442,6 +444,60 @@ class ChunkUploadServiceImplTest {
         }
     }
 
+    // ==================== 落状态失败的兜底 ====================
+    // 这一组防的是「markMerged 的返回值被丢弃」那个洞：
+    // 文件已写完、状态没落成，却照样返回 200 —— 用户下次 merge 只会拿到 2011，
+    // 而分片目录已经被删、补片也救不回来。
+
+    @Test
+    @DisplayName("落状态影响 0 行但任务已是 MERGED → 按幂等返回库里那个 url，并删掉本次写出的孤儿文件")
+    void mergeLostStateRaceReturnsFirstResult() throws IOException {
+        givenTask(7L, 2, 6);
+        service.uploadChunk(7L, UPLOAD_ID, 0, part("AAA"));
+        service.uploadChunk(7L, UPLOAD_ID, 1, part("BBB"));
+        allowCas();
+
+        // 用一个内存库模拟「落状态没命中，但库里其实已经被另一个请求合并成 MERGED」。
+        // 不按「第几次调用」来 stub —— 那样测试会随无关的读库次数变化而漂移，
+        // 而「状态被抢占」这件事本身才是要模拟的。
+        ChunkTask merged = newTask(7L, 2, 6);
+        merged.setStatus(ChunkStatus.MERGED.getCode());
+        merged.setUrl("/media/video/2026/10/first.mp4");
+        AtomicReference<ChunkTask> db = new AtomicReference<>(currentTask);
+        when(taskMapper.selectByUploadId(eq(UPLOAD_ID), any())).thenAnswer(inv -> db.get());
+        when(taskMapper.markMerged(anyString(), anyString())).thenAnswer(inv -> {
+            db.set(merged);
+            return 0;
+        });
+
+        UploadVO vo = service.merge(7L, UPLOAD_ID);
+
+        assertThat(vo.getUrl()).isEqualTo("/media/video/2026/10/first.mp4");
+        // 本次写出的文件在库里没有对应 url，属于无主文件，必须删掉否则一直占盘
+        try (Stream<Path> files = Files.walk(videoRoot)) {
+            assertThat(files.filter(Files::isRegularFile)).isEmpty();
+        }
+        assertThat(chunkDir()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("落状态影响 0 行且任务不是 MERGED → 2011，且不留下无主的输出文件")
+    void mergeLostStateRaceRejectsWhenNotMerged() throws IOException {
+        givenTask(7L, 2, 6);
+        service.uploadChunk(7L, UPLOAD_ID, 0, part("AAA"));
+        service.uploadChunk(7L, UPLOAD_ID, 1, part("BBB"));
+        allowCas();
+        when(taskMapper.markMerged(anyString(), anyString())).thenReturn(0);
+
+        assertThatThrownBy(() -> service.merge(7L, UPLOAD_ID))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getCode())
+                .isEqualTo(2011);
+
+        assertNoVideoFile();
+        assertNoTmpResidue();
+    }
+
     @Test
     @DisplayName("跨用户 merge → 2009")
     void mergeRejectsOtherOwner() {
@@ -479,7 +535,18 @@ class ChunkUploadServiceImplTest {
         return new MockMultipartFile("file", "0.part", "application/octet-stream", body.getBytes());
     }
 
+    /** givenTask 最近一次交给 mock 的任务，让用例能在后面按它做「状态被抢占」的模拟 */
+    private ChunkTask currentTask;
+
     private ChunkTask givenTask(long userId, int totalChunks, long fileSize) {
+        ChunkTask task = newTask(userId, totalChunks, fileSize);
+        currentTask = task;
+        when(taskMapper.selectByUploadId(eq(UPLOAD_ID), any())).thenReturn(task);
+        return task;
+    }
+
+    /** 只构造不 stub —— 需要「同一次 merge 里第一次读到 UPLOADING、第二次读到 MERGED」时用 */
+    private ChunkTask newTask(long userId, int totalChunks, long fileSize) {
         ChunkTask task = new ChunkTask();
         task.setUploadId(UPLOAD_ID);
         task.setUserId(userId);
@@ -487,7 +554,6 @@ class ChunkUploadServiceImplTest {
         task.setFileSize(fileSize);
         task.setTotalChunks(totalChunks);
         task.setStatus(ChunkStatus.UPLOADING.getCode());
-        when(taskMapper.selectByUploadId(UPLOAD_ID)).thenReturn(task);
         return task;
     }
 

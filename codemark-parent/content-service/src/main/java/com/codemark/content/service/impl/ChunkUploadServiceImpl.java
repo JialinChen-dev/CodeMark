@@ -214,7 +214,7 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
 
     /** 跨用户用 2009（404 语义）而不是 403：403 等于告诉对方这个 uploadId 确实存在 */
     private ChunkTask requireOwnedTask(String uploadId, Long userId) {
-        ChunkTask task = taskMapper.selectByUploadId(uploadId);
+        ChunkTask task = taskMapper.selectByUploadId(uploadId, LocalDateTime.now());
         if (task == null || !Objects.equals(task.getUserId(), userId)) {
             throw new BusinessException(ErrorCode.UPLOAD_TASK_NOT_FOUND);
         }
@@ -351,17 +351,56 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
         return null;
     }
 
+    /**
+     * 合并 → 落状态 → 清分片目录。
+     *
+     * <p><b>{@code markMerged} 的返回值必须检查</b>。它是 CAS，影响 0 行意味着
+     * 状态没落成，而此刻文件已经写完 —— 若还当成功返回 200，用户拿到的是
+     * 「这次成功、下次 2011」的诡异组合：库里 status 仍是 MERGING、url 为空，
+     * 下次 merge 会被 {@code requireMergingCas} 挡成「状态不允许」，
+     * 而分片目录已经被删、补片也救不回来。契约写的是
+     * 「重复 merge 返回首次结果」，那就必须把这条路径走通。</p>
+     */
     private UploadVO writeMergedFile(ChunkTask task, int[] indexes) throws IOException {
-        String yearMonth = YEAR_MONTH.format(LocalDate.now());
         String storeName = UUID.randomUUID() + ".mp4";
+        String yearMonth = YEAR_MONTH.format(LocalDate.now());
+        String url = "/media/video/" + yearMonth + "/" + storeName;
         long written = mergeIntoPlace(task, indexes, yearMonth, storeName);
+
+        if (taskMapper.markMerged(task.getUploadId(), url) != 1) {
+            return resolveLostMergeRace(task, yearMonth, storeName);
+        }
 
         // 先落状态、后清磁盘：状态丢了用户永远拿不到 url（不可容忍），
         // 清理失败还有定时任务兜底（可容忍）。顺序反了就是把容忍度搞反。
-        String url = "/media/video/" + yearMonth + "/" + storeName;
-        taskMapper.markMerged(task.getUploadId(), url);
         deleteChunkDirQuietly(task.getUploadId());
         return UploadVO.of(url, storeName, written);
+    }
+
+    /**
+     * 落状态没命中时的两条分支。
+     *
+     * <p><b>先删掉本次写出的文件再判定</b>：一旦判定失败，这个文件就是无主的
+     * （库里没有它的 url，没有任务能指向它）。留着它不会有人报错、只会一直占盘。</p>
+     *
+     * <p>判「已被抢先合并」而不是一律抛错，是因为契约承诺了幂等：用户重试、
+     * 狂点提交都可能让第二个请求走到这里，那时它应该拿到首次结果而不是 2011。</p>
+     */
+    private UploadVO resolveLostMergeRace(ChunkTask task, String yearMonth, String storeName) {
+        deleteQuietly(videoRoot.resolve(yearMonth).resolve(storeName));
+        deleteChunkDirQuietly(task.getUploadId());
+
+        ChunkTask latest = taskMapper.selectByUploadId(task.getUploadId(), LocalDateTime.now());
+        if (latest != null && latest.getStatus() == ChunkStatus.MERGED.getCode()
+                && latest.getUrl() != null && !latest.getUrl().isBlank()) {
+            log.warn("落状态未命中但任务已是 MERGED，按幂等返回首次结果 uploadId={} url={}",
+                    task.getUploadId(), latest.getUrl());
+            return mergedResult(latest);
+        }
+
+        log.warn("合并后状态异常：落状态影响 0 行且任务非 MERGED uploadId={} 残留文件={}",
+                task.getUploadId(), yearMonth + "/" + storeName);
+        throw new BusinessException(ErrorCode.UPLOAD_STATE_NOT_ALLOWED, "合并状态异常，请重新上传");
     }
 
     private long mergeIntoPlace(ChunkTask task, int[] indexes, String yearMonth, String storeName)

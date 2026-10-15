@@ -32,7 +32,7 @@ jwt:
   secret: chenjialin0712codemarkservice0910
   expire: 7200   # 秒
 
-# Day19：STOMP 心跳。必须配，否则半开连接会让服务端的连接表一直涨（内存泄漏 + 僵尸连接）。
+# STOMP 心跳。必须配，否则半开连接会让服务端的连接表一直涨（内存泄漏 + 僵尸连接）。
 codemark:
   danmaku:
     heartbeat:

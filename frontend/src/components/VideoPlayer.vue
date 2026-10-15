@@ -47,6 +47,21 @@ const emit = defineEmits<{
   (event: 'seeked', time: number): void
   (event: 'loadedmetadata', duration: number): void
   (event: 'waiting'): void
+  /**
+   * 缓冲结束（已能继续播放）。
+   *
+   * ⚠️ 2026-10-05 卡死修复的必要一环：`waiting` 只在「开始缓冲」时可靠，
+   * **没有对应的「缓冲结束」事件**。父组件原先只在 `play` 里清遮罩，
+   * 而拖动进度条时视频是暂停的、play 永不触发 → 遮罩永不消失 →
+   * 盖住控制条 → 用户点不到进度条、只能刷新。
+   *
+   * `canplay` 与 `playing` 都转发：前者是"数据够了"，后者是"真的在播"，
+   * 两个都监听才能覆盖暂停态与播放态两种恢复路径。
+   */
+  (event: 'canplay'): void
+  (event: 'playing'): void
+  /** 视频源换了。父组件应借此清掉「播放失败」「缓冲中」等与旧源相关的状态 */
+  (event: 'sourcechange'): void
   (event: 'ready'): void
   (event: 'error'): void
 }>()
@@ -128,6 +143,11 @@ function createPlayer(): Player | null {
   // 播放器内部的 readyState 判定比我们自己算要准得多
   player.on('waiting', () => emit('waiting'))
 
+  // 缓冲结束。见 emit 类型处的注释：waiting 没有配对的结束事件，
+  // 父组件不能只靠 play 来撤遮罩（暂停态拖动时 play 永不触发）。
+  player.on('canplay', () => emit('canplay'))
+  player.on('playing', () => emit('playing'))
+
   player.on('error', () => emit('error'))
 
   player.on('ready', () => emit('ready'))
@@ -152,6 +172,13 @@ watch(
     const player = playerRef.value
     if (!player || !next) return
     player.src({ src: next, type: 'video/mp4' })
+    // 换源等于换了一个资源：父组件那边与旧源相关的状态（播放失败、缓冲中）
+    // 都得清掉，否则新视频明明能播却顶着旧源的遮罩。
+    //
+    // 这里刻意发 sourcechange 而不是复用 canplay —— 换源那一刻播放器
+    // 并没有"缓冲好"，发 canplay 是拿一个语义不符的事件搭便车，
+    // 将来谁把 canplay 改成"只在真的有数据时触发"就会静默失效。
+    emit('sourcechange')
   },
 )
 

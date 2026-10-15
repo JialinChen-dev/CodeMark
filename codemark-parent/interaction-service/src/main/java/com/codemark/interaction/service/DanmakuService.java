@@ -18,13 +18,13 @@ import java.util.List;
 public interface DanmakuService extends IService<Danmaku> {
 
     /**
-     * 按时间区间取历史弹幕（契约 3.6）。
+     * 按时间区间取历史弹幕
      *
      * <p>闭区间 {@code [start, end]}。服务端<b>不认识「段」</b>：
      * 60 秒分段是前端的调用策略（契约 3.6.1），这里永远只做一次区间查询。</p>
      *
      * @param contentId 视频内容 ID
-     * @param start起始秒，默认 0
+     * @param start 起始秒，默认 0
      * @param end      结束秒，null 表示不限
      */
     List<DanmakuVO> listByRange(Long contentId, BigDecimal start, BigDecimal end);
