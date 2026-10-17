@@ -3,17 +3,8 @@ package com.codemark.content.dto;
 import com.codemark.content.service.ContentStatusMachine;
 
 /**
- * 后台审核列表的筛选参数（契约 4.1）。
- *
- * <p>⚠️ 这里刻意<b>不直接用契约语义去查库</b>：
- * 契约 4.1 的 {@code status} 就是库里语义（0 待审 / 1 已发布 / 2 已下架），
- * 两者方向一致，所以不需要翻译。但<b>「不传」要翻译成「待审」</b> ——
- * 审核队列天然只关心待办。</p>
- *
- * <p>对比用户列表（4.3）：那里不传 = <b>不筛选</b>，默认全部。
- * 两个接口对「不传」的处理刻意不同，
- * 因为管理员打开「审核队列」时想看的是待办，打开「用户管理」时想看的是全部。
- * 把它们统一成一种语义，管理员每次都要多点一下「筛选」才能看到该看的东西。</p>
+ * 后台审核列表的筛选参数（契约 4.1）：契约的 status 就是库里语义（0 待审 / 1 已发布 / 2 已下架），方向一致直查无需翻译；
+ * 仅「不传」要翻译成「待审」—— 审核队列天然只关心待办（对比与差异见 {@link #normalizeStatus}）。
  *
  * @param keyword  标题模糊匹配；null / 空白 = 不筛选
  * @param dbStatus 库里语义的 status；<b>null = 待审核</b>（不是不筛选！）
@@ -26,14 +17,18 @@ public record AdminContentQuery(String keyword, Byte dbStatus) {
     /**
      * 归一化。
      *
-     * <p>非法值一律<b>当未传</b>而不是报错：后台是内部页面，
+     * <p>
+     * 非法值一律<b>当未传</b>而不是报错：后台是内部页面，
      * 一个手滑的 {@code status=abc} 不该弹 400 让管理员以为系统坏了。
-     * 而「当未传」= 待审核，正是这个页面最该看到的默认视图。</p>
+     * 而「当未传」= 待审核，正是这个页面最该看到的默认视图。
+     * </p>
      *
-     * <p>⚠️ {@code "all"} 是契约里的显式值（{@code status=int 或 all}），
+     * <p>
+     * ⚠️ {@code "all"} 是契约里的显式值（{@code status=int 或 all}），
      * 所以归一化<b>只能接受 String</b>：
      * Controller 用 {@code Byte} 接会在参数绑定阶段就抛 400，
-     * 根本到不了这里。接参类型必须跟着契约的联合类型走。</p>
+     * 根本到不了这里。接参类型必须跟着契约的联合类型走。
+     * </p>
      */
     public static AdminContentQuery of(String keyword, String status) {
         return new AdminContentQuery(
@@ -43,8 +38,10 @@ public record AdminContentQuery(String keyword, Byte dbStatus) {
 
     /**
      * 契约 status → 库里 status。
-     *
-     * <p>只有三种结果：待审 / 指定状态 / 全部（all）。</p>
+     * 只有三种结果：待审 / 指定状态 / 全部（all）。
+     * 「不传 = 待审」与用户列表（契约 4.3）的「不传 = 不筛选，默认全部」刻意不同：
+     * 管理员打开「审核队列」时想看的是待办，打开「用户管理」时想看的是全部；
+     * 统一成一种语义，管理员每次都要多点一下「筛选」才能看到该看的东西。
      */
     private static Byte normalizeStatus(String status) {
         if (status == null || status.isBlank()) {
@@ -63,12 +60,11 @@ public record AdminContentQuery(String keyword, Byte dbStatus) {
 
     /**
      * 只接受 0 / 1 / 2 —— 与 {@link ContentStatusMachine#isKnownState} 同义。
-     *
-     * <p>⚠️ {@code Byte.parseByte} 对非数字会抛 {@code NumberFormatException}，
+     * ⚠️ {@code Byte.parseByte} 对非数字会抛 {@code NumberFormatException}，
      * 对超范围值会抛 {@code NumberFormatException} 而不是越界异常，
      * 所以 catch 住数字异常就够了。这里<b>不用 tryParse 的通用逻辑</b>，
      * 因为「abc」和「5」虽然都被拒绝，但理由不同：
-     * 前者是格式错，后者是「这个状态不存在」。</p>
+     * 前者是格式错，后者是「这个状态不存在」。
      */
     private static Byte tryParse(String v) {
         try {

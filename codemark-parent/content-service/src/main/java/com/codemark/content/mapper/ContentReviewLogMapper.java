@@ -9,15 +9,10 @@ import org.apache.ibatis.annotations.Select;
 import java.util.List;
 
 /**
- * 审核审计表 Mapper（Day24 L1）。
- *
- * <h3>⚠️ 刻意不提供 update / delete</h3>
- * <p>审计表一旦允许改写，它就不再是审计表。
- * 「出事之后查不到记录」和「记录被人改过」是同一个性质的损失 ——
- * 后者更糟，因为它连「被动过」这件事本身都查不出来。</p>
- *
- * <p>要作废一条审计，只能再插一条把状态改回去的记录（由 Service 走同一条审核路径），
- * 这条路径会把 from/to/operator 一起记下来。</p>
+ * 审核审计表 Mapper（Day24 L1）。⚠️ 刻意不提供 update / delete：审计表一旦允许改写，
+ * 它就不再是审计表 —— 「出事之后查不到记录」和「记录被人改过」是同一性质的损失，
+ * 后者更糟，连「被动过」这件事本身都查不出来。要作废一条审计，只能再插一条把状态改回去的记录
+ * （由 Service 走同一条审核路径，这条路径会把 from/to/operator 一起记下来）。
  *
  * @author codemark
  * @since 2026-10-09

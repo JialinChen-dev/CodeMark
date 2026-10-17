@@ -14,7 +14,6 @@ import org.springframework.context.annotation.ComponentScan;
 @EnableDiscoveryClient
 @EnableFeignClients(basePackages = "com.codemark.common.feign")
 public class ContentServiceApplication {
-
     public static void main(String[] args) {
         SpringApplication.run(ContentServiceApplication.class, args);
     }

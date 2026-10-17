@@ -5,20 +5,8 @@ import jakarta.validation.constraints.NotNull;
 
 /**
  * 审核请求体（契约 4.2）：{@code { "status": 1|2, "reason": "..." }}。
- *
- * <h3>⚠️ 刻意没有 {@code operatorId} 字段</h3>
- * <p>操作人只从可信头取。伪造它有两个问题：
- * 一是审计里会出现「谁做的」与「实际谁做的」不一致；
- * 二是把它放进请求体等于邀请调用方填它 ——
- * <b>契约里没有的字段，读文档的人就不会想到它</b>，
- * 这比「解析后再校验」更彻底。</p>
- *
- * <h3>⚠️ {@code reason} 不加 {@code @Size}</h3>
- * <p>长度上限是 <b>trim 之后</b> 255（契约 4.2 第 3 条），
- * 而 {@code @Size} 算的是原始长度。
- * 加上它会出现一种荒唐情况：用户粘贴 254 个字加 10 个空格，
- * trim 后其实合法，却被拦下并提示「理由过长」。
- * 这条规则属于业务，写在 Service 里。</p>
+ * ⚠️ 刻意没有 {@code operatorId} 字段：操作人只从可信头取 —— 契约里没有的字段，
+ * 读文档的人就不会想到它，比「解析后再校验」更彻底（伪造它会让审计与实际不一致）。
  */
 @Schema(name = "ContentReviewRequest", description = "审核请求")
 public class ContentReviewRequest {
@@ -28,6 +16,12 @@ public class ContentReviewRequest {
     @NotNull(message = "审核目标状态不能为空")
     private Byte status;
 
+    /**
+     * ⚠️ 刻意不加 {@code @Size}：长度上限是 <b>trim 之后</b> 255（契约 4.2 第 3 条），
+     * 而 {@code @Size} 算的是原始长度。加上它会出现一种荒唐情况：用户粘贴 254 个字
+     * 加 10 个空格，trim 后其实合法，却被拦下并提示「理由过长」。
+     * 这条规则属于业务，写在 Service 里。
+     */
     @Schema(description = "下架理由，trim 后 ≤255 个字符")
     private String reason;
 

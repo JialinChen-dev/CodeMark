@@ -24,25 +24,6 @@ import java.util.Set;
 
 /**
  * 系统通知实现（Day23 L1）。
- *
- * <h3>同步 / 异步边界（今天最需要讲清的一件事）</h3>
- * <table border="1">
- *   <caption>Day23 的边界</caption>
- *   <tr><th>步骤</th><th>同步/异步</th><th>为什么</th></tr>
- *   <tr><td>写 notification 表</td><td><b>同步</b></td>
- *       <td>通知表是用户<b>唯一可见</b>的来源。改成异步就意味着"发消息即返回"，
- *           入队失败时<b>静默失效</b> —— 没有任何错误信号能指向它</td></tr>
- *   <tr><td>跨库 Feign 调用</td><td><b>同步</b></td>
- *       <td>同上。代价是多一次网络往返（用户感知不到），
- *           换来"点赞接口返回成功 ⇒ 通知一定在"</td></tr>
- *   <tr><td>WebSocket 推送</td><td>二期</td>
- *       <td>推是加速器不是真相来源，丢了下次拉能补（api.md 7.1）</td></tr>
- *   <tr><td>落库本身异步化（Kafka）</td><td>Day33</td>
- *       <td>那时才有 Kafka 的重试兜底</td></tr>
- * </table>
- *
- * <p>⚠️ <b>去重是正常路径，不是错误</b>。捕获 1062 后只 {@code log.debug}，
- * 绝不外抛 —— 外抛会让"点赞 → 取消 → 再点赞"的用户看到报错。</p>
  */
 @Service
 public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Notification>
@@ -58,12 +39,16 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
     /**
      * 「没发出去」的返回值：被过滤（自己操作自己 / 无接收人）或已存在。
      *
-     * <p>用 0 而不是 null：通知 id 是雪花 ID（19 位正数），
-     * 0 永远不会与真实 id 冲突 —— 与 {@link #NO_RELATION} 同一个理由。</p>
+     * <p>
+     * 用 0 而不是 null：通知 id 是雪花 ID（19 位正数），
+     * 0 永远不会与真实 id 冲突 —— 与 {@link #NO_RELATION} 同一个理由。
+     * </p>
      *
-     * <p>⚠️ 刻意<b>不区分</b>「被过滤」与「已存在」：
+     * <p>
+     * ⚠️ 刻意<b>不区分</b>「被过滤」与「已存在」：
      * 调用方（content-service 审核）拿到这两种情况的处理方式完全相同 ——
-     * 都不打断流程。所以细分它们只会让调用方多写一个用不上的分支。</p>
+     * 都不打断流程。所以细分它们只会让调用方多写一个用不上的分支。
+     * </p>
      */
     private static final long NOT_SENT = 0L;
 
@@ -82,9 +67,11 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
     /**
      * 评论摘要的最大长度。
      *
-     * <p>算出来的：{@code content} 列是 varchar(255)，
+     * <p>
+     * 算出来的：{@code content} 列是 varchar(255)，
      * 加上「有人评论了你的内容：」这个前缀（约 30 字符），
-     * 摘要留 200 字最宽裕，留多了反而把整条通知撑成一屏文字。</p>
+     * 摘要留 200 字最宽裕，留多了反而把整条通知撑成一屏文字。
+     * </p>
      */
     private static final int PREVIEW_MAX = 200;
 
@@ -92,7 +79,7 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
     private final ContentCommentMapper commentMapper;
 
     public NotificationServiceImpl(NotificationAssembler notificationAssembler,
-                                   ContentCommentMapper commentMapper) {
+            ContentCommentMapper commentMapper) {
         this.notificationAssembler = notificationAssembler;
         this.commentMapper = commentMapper;
     }
@@ -110,19 +97,23 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
      * 发评论通知（幂等）。
      *
      * <h3>⚠️ {@code relatedId} 必须是 contentId，不能是 commentId</h3>
-     * <p>契约 3.9 写明 {@code relatedId} 是「<b>前端跳转的依据</b>（点通知跳对应内容）」，
+     * <p>
+     * 契约 3.9 写明 {@code relatedId} 是「<b>前端跳转的依据</b>（点通知跳对应内容）」，
      * 而前端 {@code NotificationsView} 确实拿它当 {@code contentId} 拼路由。
      * 填 commentId 会让用户点通知跳到一个打不开的地址 ——
-     * <b>通知发出去了，但点进去是 404</b>，比不发通知更让人困惑。</p>
+     * <b>通知发出去了，但点进去是 404</b>，比不发通知更让人困惑。
+     * </p>
      *
-     * <p>代价是去重粒度变粗：唯一索引
+     * <p>
+     * 代价是去重粒度变粗：唯一索引
      * {@code (receiver_id, type, related_id, actor_id)} 会把
      * 「同一个人对同一条内容的多条评论」压成一条。
      * 之所以能接受，是因为<b>文案里带了评论摘要</b> ——
      * 去重键相同而文案不同的情况由唯一索引处理不了，
      * 所以这里在入库前用「文案是否相同」补一道判重，
      * 让「同一个人连发两条一模一样的评论」不至于刷屏，
-     * 而「说了不同的话」仍然各有一条通知。</p>
+     * 而「说了不同的话」仍然各有一条通知。
+     * </p>
      */
     @Override
     public void notifyComment(Long receiverId, Long actorId, Long contentId, Long commentId) {
@@ -133,9 +124,11 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
     /**
      * 评论摘要：从库里取这条评论的正文，截断到能放进 255 字文案的长度。
      *
-     * <p>⚠️ 取不到就返回固定文案，<b>不返回 null 也不抛</b>：
+     * <p>
+     * ⚠️ 取不到就返回固定文案，<b>不返回 null 也不抛</b>：
      * 通知文案为空会让通知中心出现一条什么都没有的条目，
-     * 而 {@code content} 是 NOT NULL 列，写 null 会直接抛 SQL 异常。</p>
+     * 而 {@code content} 是 NOT NULL 列，写 null 会直接抛 SQL 异常。
+     * </p>
      */
     private String preview(Long commentId) {
         if (commentId == null) {
@@ -158,8 +151,10 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
     /**
      * 发系统通知。没有触发者，所以 actorId / relatedId 都是哨兵值 0。
      *
-     * <p>0 永远不会与真实用户 id 冲突吗？会 —— 用户表雪花 ID 是 19 位正数，
-     * 不可能是 0。所以 0 作为哨兵是安全的。</p>
+     * <p>
+     * 0 永远不会与真实用户 id 冲突吗？会 —— 用户表雪花 ID 是 19 位正数，
+     * 不可能是 0。所以 0 作为哨兵是安全的。
+     * </p>
      */
     @Override
     public void notifySystem(Long receiverId, String content) {
@@ -169,10 +164,12 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
     /**
      * 通用发通知（跨服务用）。
      *
-     * <p>⚠️ {@code type} 在这里做<b>校验</b>而其他三个方法不校验：
+     * <p>
+     * ⚠️ {@code type} 在这里做<b>校验</b>而其他三个方法不校验：
      * 它们用的是本类的私有常量，天然合法；而这个方法的 type 来自
      * 另一个服务的 HTTP 参数，不校验就等于
-     * 「往库里写一个谁都不认识的 type」—— 那种通知在通知中心里既不显示也不报错。</p>
+     * 「往库里写一个谁都不认识的 type」—— 那种通知在通知中心里既不显示也不报错。
+     * </p>
      */
     @Override
     public Long notify(Long receiverId, Long actorId, Integer type, Long relatedId, String content) {
@@ -187,6 +184,13 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
 
     /**
      * 唯一的发通知出口。三道过滤 + 一次幂等插入，全部在这里。
+     *
+
+     *
+     * <p>
+     * ⚠️ <b>去重是正常路径，不是错误</b>。捕获 1062 后只 {@code log.debug}，
+     * 绝不外抛 —— 外抛会让"点赞 → 取消 → 再点赞"的用户看到报错。
+     * </p>
      *
      * @param relatedId 关联业务 ID；系统通知传 {@link #NO_RELATION}
      */
@@ -238,15 +242,15 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
             return n.getId();
         } catch (DuplicateKeyException e) {
             // ← Day23 的 L1：唯一索引 uk_receiver_type_biz_actor 是唯一正确性来源。
-            //   应用层没有前置查询（冲突率低时它反而拖慢主流程），
-            //   冲突就意味着「这件事通知过了」，是正常路径不是错误。
+            // 应用层没有前置查询（冲突率低时它反而拖慢主流程），
+            // 冲突就意味着「这件事通知过了」，是正常路径不是错误。
             //
             // ⚠️ 绝对不要外抛：用户「点赞 → 取消 → 再点赞」会看到报错，
-            //   而这在业务上完全合法。契约 3.11 第 6 条明确要求去重。
+            // 而这在业务上完全合法。契约 3.11 第 6 条明确要求去重。
             //
             // ⚠️ 只 catch DuplicateKeyException，不 catch Exception：
-            //   连接池耗尽、SQL 语法错必须外抛，吞了就变成
-            //   「点赞成功但没通知」且无迹可寻。
+            // 连接池耗尽、SQL 语法错必须外抛，吞了就变成
+            // 「点赞成功但没通知」且无迹可寻。
             log.debug("通知已存在，跳过：receiver={} type={} related={} actor={}",
                     receiverId, type, relatedId, actorId);
             // 重复也返回 0：调用方拿到「0」与「已存在」是同一件事 ——
@@ -257,16 +261,14 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
 
     /**
      * 「同一人对同一关联对象说过同样的话」是否已通知过。
-     *
-     * <p>只对<b>内容为非空</b>的通知生效：系统通知没有 content 语义，
-     * 而且它本来就不该被这条规则过滤（每次审核都是独立事件）。</p>
-     *
-     * <p>查不到 / 查失败都返回 false（继续发）——
+     * 只对<b>内容为非空</b>的通知生效：系统通知没有 content 语义，
+     * 而且它本来就不该被这条规则过滤（每次审核都是独立事件）。
+     * 查不到 / 查失败都返回 false（继续发）——
      * 前置查询失败时选择「宁可多一条通知，也不要静默不通知」：
-     * 多一条是噪音，漏一条是功能坏了，后者严重得多。</p>
+     * 多一条是噪音，漏一条是功能坏了，后者严重得多。
      */
     private boolean alreadyNotifiedWithSameText(Long receiverId, byte type, Long relatedId,
-                                                Long actorId, String content) {
+            Long actorId, String content) {
         if (content == null || content.isBlank()) {
             return false;
         }
@@ -293,7 +295,7 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
 
     @Override
     public PageVO<NotificationVO> list(Long receiverId, Integer isRead, Integer type,
-                                      Long page, Long size) {
+            Long page, Long size) {
         int pageNo = (page == null || page < 1) ? 1 : page.intValue();
         int pageSize = (size == null || size < 1) ? 10 : (int) Math.min(size, 50);
 

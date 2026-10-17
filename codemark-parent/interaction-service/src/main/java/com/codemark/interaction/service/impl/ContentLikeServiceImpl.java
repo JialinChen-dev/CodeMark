@@ -16,24 +16,6 @@ import java.util.List;
 
 /**
  * 点赞实现（Day21 L1）。
- *
- * <h3>三层防线，各管一件事（ADR-018 决策 B）</h3>
- * <ol>
- *   <li><b>前置查询</b> —— 性能优化。已点过就直接返回，省一次「插入尝试 + 异常构造」。
- *       实测冲突率 99.95% 时 112 us vs 487 us，快约 4 倍。<b>它不保证正确性。</b></li>
- *   <li><b>唯一索引兜底</b> —— 唯一正确性来源。{@code uk_content_user(content_id, user_id)}
- *       冲突时 MySQL errno 1062 → {@link DuplicateKeyException}。
- *       前置查询是 TOCTOU：两个并发请求都查到 count=0，然后都往下走。
- *       只有数据库能原子地判定「这个组合已经存在」。</li>
- *   <li><b>捕获 1062 翻译成语义</b> —— 冲突不是错误，是「目标状态已达成」。
- *       吞掉它并返回成功；<b>关键是吞掉之后绝不能再改计数</b>，
- *       因为把行插进去的那个请求已经加过了。</li>
- * </ol>
- *
- * <h3>为什么计数不在这里改</h3>
- * {@code like_count} 在 content_db，点赞行在 interaction_db，<b>跨库没有事务</b>。
- * 所以顺序定成「先落点赞行、再改计数」—— 宁可少不错：
- * 少计数可以靠 Day33 对账补上，多计数只能重算。
  */
 @Service
 public class ContentLikeServiceImpl extends ServiceImpl<ContentLikeMapper, ContentLike>
@@ -45,6 +27,26 @@ public class ContentLikeServiceImpl extends ServiceImpl<ContentLikeMapper, Conte
         this.contentFeignClient = contentFeignClient;
     }
 
+    /**
+     * 三层防线，各管一件事（ADR-018 决策 B）：
+     * <ol>
+     * <li><b>前置查询</b> —— 性能优化。已点过就直接返回，省一次「插入尝试 + 异常构造」。
+     * 实测冲突率 99.95% 时 112 us vs 487 us，快约 4 倍。<b>它不保证正确性。</b></li>
+     * <li><b>唯一索引兜底</b> —— 唯一正确性来源。{@code uk_content_user(content_id, user_id)}
+     * 冲突时 MySQL errno 1062 → {@link DuplicateKeyException}。
+     * 前置查询是 TOCTOU：两个并发请求都查到 count=0，然后都往下走。
+     * 只有数据库能原子地判定「这个组合已经存在」。</li>
+     * <li><b>捕获 1062 翻译成语义</b> —— 冲突不是错误，是「目标状态已达成」。
+     * 吞掉它并返回成功；<b>关键是吞掉之后绝不能再改计数</b>，
+     * 因为把行插进去的那个请求已经加过了。</li>
+     * </ol>
+     *
+     * <p>
+     * 为什么计数不在这里改：{@code like_count} 在 content_db，点赞行在 interaction_db，
+     * <b>跨库没有事务</b>。所以顺序定成「先落点赞行、再改计数」—— 宁可少不错：
+     * 少计数可以靠 Day33 对账补上，多计数只能重算。
+     * </p>
+     */
     @Override
     public LikeResultVO like(Long contentId, Long userId) {
         if (isLiked(contentId, userId)) {
@@ -76,11 +78,15 @@ public class ContentLikeServiceImpl extends ServiceImpl<ContentLikeMapper, Conte
     /**
      * 批量查已点赞的 contentId 子集（content-service 填详情 liked 用）。
      *
-     * <p>空入参短路：{@code IN ()} 是 SQL 语法错误而非「没命中」，
-     * 空集合是正常输入（列表页一页可能全是未登录内容），不该惊动数据库。</p>
+     * <p>
+     * 空入参短路：{@code IN ()} 是 SQL 语法错误而非「没命中」，
+     * 空集合是正常输入（列表页一页可能全是未登录内容），不该惊动数据库。
+     * </p>
      *
-     * <p>不查库的空集合也顺手把 userId 为 null 挡在外面 —— 未登录的 caller
-     * 应该由 content-service 短路，不该走到这里。</p>
+     * <p>
+     * 不查库的空集合也顺手把 userId 为 null 挡在外面 —— 未登录的 caller
+     * 应该由 content-service 短路，不该走到这里。
+     * </p>
      */
     @Override
     public List<Long> listLikedContentIds(Long userId, List<Long> contentIds) {
@@ -94,12 +100,16 @@ public class ContentLikeServiceImpl extends ServiceImpl<ContentLikeMapper, Conte
     /**
      * 插入点赞行。返回 {@code false} 表示撞了唯一索引，即并发下已有别的请求插成功。
      *
-     * <p>只 catch {@link DuplicateKeyException}，不 catch Exception ——
-     * 连接池耗尽、SQL 语法错这些必须往外抛，吞了就变成「点了赞但没存」且无迹可寻。</p>
+     * <p>
+     * 只 catch {@link DuplicateKeyException}，不 catch Exception ——
+     * 连接池耗尽、SQL 语法错这些必须往外抛，吞了就变成「点了赞但没存」且无迹可寻。
+     * </p>
      *
-     * <p>为什么返回值决定「还要不要加计数」：唯一索引只在<b>冲突</b>时说明
+     * <p>
+     * 为什么返回值决定「还要不要加计数」：唯一索引只在<b>冲突</b>时说明
      * 「插这一行的那个请求已经把计数加过了」。所以冲突路径必须跳过计数修改，
-     * 这是三层防线的第三层最容易漏的一环。</p>
+     * 这是三层防线的第三层最容易漏的一环。
+     * </p>
      */
     private boolean insertLikeRow(Long contentId, Long userId) {
         ContentLike row = new ContentLike();

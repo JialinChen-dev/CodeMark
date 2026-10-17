@@ -11,14 +11,9 @@ import java.util.List;
 
 /**
  * 系统通知表 Mapper（契约 3.9–3.11）。
- *
- * <p>三条<b>刻意带条件</b>的写/读语句，全是安全边界：</p>
- * <ul>
- *   <li>{@link #updateReadByIdAndReceiver} —— WHERE 带 receiver_id。
- *       去掉它就是 IDOR：用户遍历 id 能把全站通知都标已读。</li>
- *   <li>{@link #countUnread} / {@link #countNotifications} ——
- *       receiver_id 恒定，少了它就会算成全站未读数。</li>
- * </ul>
+ * 三条<b>刻意带条件</b>的写/读语句，全是安全边界：{@link #updateReadByIdAndReceiver} 的 WHERE 带
+ * receiver_id（去掉就是 IDOR：用户遍历 id 能把全站通知都标已读）；
+ * {@link #countUnread}/{@link #countNotifications} 的 receiver_id 恒定（少了就会算成全站未读数）。
  */
 @Mapper
 public interface NotificationMapper extends BaseMapper<Notification> {

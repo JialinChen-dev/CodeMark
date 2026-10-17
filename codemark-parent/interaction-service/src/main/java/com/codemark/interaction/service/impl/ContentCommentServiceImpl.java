@@ -27,28 +27,6 @@ import java.util.stream.Collectors;
 
 /**
  * 评论实现（Day22 L1）。
- *
- * <h3>折叠是「折叠」，不是「拒绝」</h3>
- * 用户点了一条<b>回复</b>的"回复"按钮，如果直接拒绝，界面上就是按钮坏了。
- * 所以这里的做法是把结构折回两层，同时记住真实被回复者：
- * <pre>
- *   根评论 A ──&gt; 回复 B，用户点 B 的回复按钮
- *     存入 parent_id     = A      （结构：折回根，让查询能捞到）
- *     存入 reply_user_id = B的作者 （语义：界面显示「回复 @B」）
- * </pre>
- * 两列各管一件事：{@code parent_id} 决定"挂在哪"，{@code reply_user_id} 决定"@谁"。
- * 合成一列就必然牺牲其中一个 —— 这是 Day22 唯一需要记住的结构决策。
- *
- * <h3>分页对象是「根评论」，不是「全部评论」</h3>
- * 3 根 + 97 回复时：{@code records} 是那 3 条根评论（各自带自己的 replies），
- * {@code total = 3}。<b>若 total 按全量算成 100，前端显示 10 页，翻到第 2 页返回 0 条</b> ——
- * 用户看到"有 100 条评论"却翻出空白。这是最容易被忽略、也最难被单测发现的一类错
- * （两个数字各自都对，只有放在一起才错）。
- *
- * <h3>为什么根评论用 0 而不是 null</h3>
- * DDL 是 {@code parent_id BIGINT NOT NULL DEFAULT 0}，0 是哨兵值。
- * 用 null 会让"判断根评论"和"按 parent_id 分组"变成两套逻辑，
- * 而且 MySQL 唯一索引不认为两个 NULL 互为重复（notification.actor_id 已踩过）。
  */
 @Slf4j
 @Service
@@ -58,7 +36,15 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
     /**
      * 根评论哨兵值：{@code parent_id = 0} 表示"没有父评论"。
      *
-     * <p>与 DDL 的 DEFAULT 0 保持一致，这里不能写 null。</p>
+     * <p>
+     * 与 DDL 的 DEFAULT 0 保持一致，这里不能写 null。
+     * </p>
+     *
+     * <p>
+     * 为什么根评论用 0 而不是 null：DDL 是 {@code parent_id BIGINT NOT NULL DEFAULT 0}，
+     * 0 是哨兵值。用 null 会让"判断根评论"和"按 parent_id 分组"变成两套逻辑，
+     * 而且 MySQL 唯一索引不认为两个 NULL 互为重复（notification.actor_id 已踩过）。
+     * </p>
      */
     private static final Long ROOT_ID = 0L;
 
@@ -72,14 +58,14 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
     /**
      * 三个依赖各有各的必要性，少一个都会让「通知」或「清理权」静默失效：
      * <ul>
-     *   <li>{@code commentAssembler} —— 组装作者昵称（3.3 / 3.4 的内联字段）</li>
-     *   <li>{@code notificationService} —— 3.4 的副作用，缺了它通知永远不发</li>
-     *   <li>{@code contentFeignClient} —— 根评论要通知内容作者，必须能查作者</li>
+     * <li>{@code commentAssembler} —— 组装作者昵称（3.3 / 3.4 的内联字段）</li>
+     * <li>{@code notificationService} —— 3.4 的副作用，缺了它通知永远不发</li>
+     * <li>{@code contentFeignClient} —— 根评论要通知内容作者，必须能查作者</li>
      * </ul>
      */
     public ContentCommentServiceImpl(CommentAssembler commentAssembler,
-                                     NotificationService notificationService,
-                                     ContentFeignClient contentFeignClient) {
+            NotificationService notificationService,
+            ContentFeignClient contentFeignClient) {
         this.commentAssembler = commentAssembler;
         this.notificationService = notificationService;
         this.contentFeignClient = contentFeignClient;
@@ -92,10 +78,12 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
     /**
      * 落库 + 组装出参 + 发通知。
      *
-     * <p>组装<b>必须</b>走 {@link #toVO} 这条与列表共用的路径：
+     * <p>
+     * 组装<b>必须</b>走 {@link #toVO} 这条与列表共用的路径：
      * 它保证 {@code replyUserNickname} 被填上。Controller 里曾经另有一份
      * toVO，漏了这个字段 —— 表现是列表里「回复 @某人」正常，
-     * 而用户刚发的那条看不出在回复谁。两份组装逻辑必然漂移。</p>
+     * 而用户刚发的那条看不出在回复谁。两份组装逻辑必然漂移。
+     * </p>
      */
     @Override
     public CommentVO create(Long userId, CommentCreateDTO dto) {
@@ -124,27 +112,35 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
      * 发评论通知（契约 3.4 的副作用）。
      *
      * <h3>🔴 通知写侧曾整段没接线</h3>
-     * <p>{@code NotificationServiceImpl} 把三道过滤和幂等插入都写好了，
+     * <p>
+     * {@code NotificationServiceImpl} 把三道过滤和幂等插入都写好了，
      * 但整个 interaction-service 的<b>主代码里没有一个地方调用它</b> ——
      * 只有测试和 {@code InternalNotificationController}（给审核通知用的那个入口）用。
      * 症状是「评论发出去了，被回复者永远收不到通知」，
      * 而且<b>没有任何报错</b>：接口返回 200，评论确实入库了，
-     * 唯一"没发生"的是一条谁也没去查的通知。</p>
+     * 唯一"没发生"的是一条谁也没去查的通知。
+     * </p>
      *
      * <h3>接收人是谁：回复→被回复者，根评论→内容作者</h3>
-     * <p>两条规则的依据是「谁有权关心这件事」：
+     * <p>
+     * 两条规则的依据是「谁有权关心这件事」：
      * 回复某人时，被回复者是最该知道的人（内容作者未必关心别人之间的对话）；
-     * 而根评论没有回复对象，能通知的就只有内容作者。</p>
+     * 而根评论没有回复对象，能通知的就只有内容作者。
+     * </p>
      *
-     * <p>⚠️ <b>回复时只通知被回复者，不再同时通知内容作者</b> ——
+     * <p>
+     * ⚠️ <b>回复时只通知被回复者，不再同时通知内容作者</b> ——
      * 两个人回复同一段对话时，内容作者会收到一串与自己无关的通知，
-     * 红点涨了却不知道该点进哪一条，这是通知系统最典型的劝退体验。</p>
+     * 红点涨了却不知道该点进哪一条，这是通知系统最典型的劝退体验。
+     * </p>
      *
      * <h3>为什么降级是 fail-open 而不是 fail-close</h3>
-     * <p>通知发不出去绝不能让评论发不出去：评论已经落库了，
+     * <p>
+     * 通知发不出去绝不能让评论发不出去：评论已经落库了，
      * 让用户看到「评论失败」只会让他以为白写了，然后重发一遍 ——
      * 数据里就多了一条重复评论。这里 catch 住只 warn，
-     * 与 {@code ContentReviewServiceImpl.notifyAuthor} 的决策一致。</p>
+     * 与 {@code ContentReviewServiceImpl.notifyAuthor} 的决策一致。
+     * </p>
      */
     private void notifyRecipients(ContentComment comment, Long replyUserId) {
         try {
@@ -174,9 +170,11 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
     /**
      * 内容作者 id，走 content-service 的<b>作者查询</b>。
      *
-     * <p>⚠️ 刻意不用 {@code getStats}：那个入参是 userIds、返回的是入参回显，
+     * <p>
+     * ⚠️ 刻意不用 {@code getStats}：那个入参是 userIds、返回的是入参回显，
      * 传 contentId 进来会把 contentId 自己当成作者（详见
-     * {@code ContentFeignClient.findContentAuthor} 的注释）。</p>
+     * {@code ContentFeignClient.findContentAuthor} 的注释）。
+     * </p>
      */
     private Long resolveContentAuthor(Long contentId) {
         try {
@@ -190,8 +188,23 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
     /**
      * 把「客户端传来的 parentId」翻译成「该存进哪两列」。
      *
-     * <p>这是 Day22 的 L1 心脏。折叠的那两行就在
-     * {@link #storedParentId(ContentComment)} 里。</p>
+     * <p>
+     * 这是 Day22 的 L1 心脏。折叠的那两行就在
+     * {@link #storedParentId(ContentComment)} 里。
+     * </p>
+     *
+     * <h3>折叠是「折叠」，不是「拒绝」</h3>
+     * 用户点了一条<b>回复</b>的"回复"按钮，如果直接拒绝，界面上就是按钮坏了。
+     * 所以这里的做法是把结构折回两层，同时记住真实被回复者：
+     * 
+     * <pre>
+     *   根评论 A ──&gt; 回复 B，用户点 B 的回复按钮
+     *     存入 parent_id     = A      （结构：折回根，让查询能捞到）
+     *     存入 reply_user_id = B的作者 （语义：界面显示「回复 @B」）
+     * </pre>
+     * 
+     * 两列各管一件事：{@code parent_id} 决定"挂在哪"，{@code reply_user_id} 决定"@谁"。
+     * 合成一列就必然牺牲其中一个 —— 这是 Day22 唯一需要记住的结构决策。
      *
      * @param requestedParentId 客户端想回复的评论 id，null 或 0 表示建根评论
      * @param userId            当前用户（用来拒绝回复自己）
@@ -224,13 +237,17 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
     /**
      * 折叠本体：该存进 {@code parent_id} 的值。
      *
-     * <p>父评论自己就是根 → 存它自己；父评论是回复（{@code parent_id != 0}）→
-     * 存<b>它的根</b>，而不是它自己。</p>
+     * <p>
+     * 父评论自己就是根 → 存它自己；父评论是回复（{@code parent_id != 0}）→
+     * 存<b>它的根</b>，而不是它自己。
+     * </p>
      *
-     * <p>为什么不能存父评论自己：那会让这条新评论变成第三层。后果有两层 ——
+     * <p>
+     * 为什么不能存父评论自己：那会让这条新评论变成第三层。后果有两层 ——
      * ① 前端按"根评论 → 回复列表"渲染，结构塌成错位；
      * ② 契约 3.3 的列表是「按 parentId 查某根下的回复」，
-     * 这条挂在了一个"被当作根"的回复下面，按根查永远查不到它。</p>
+     * 这条挂在了一个"被当作根"的回复下面，按根查永远查不到它。
+     * </p>
      */
     private Long storedParentId(ContentComment parent) {
         return (parent.getParentId() != null && !ROOT_ID.equals(parent.getParentId()))
@@ -244,6 +261,12 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
 
     /**
      * 查评论列表（契约 3.3）。
+     *
+     * <h3>分页对象是「根评论」，不是「全部评论」</h3>
+     * 3 根 + 97 回复时：{@code records} 是那 3 条根评论（各自带自己的 replies），
+     * {@code total = 3}。<b>若 total 按全量算成 100，前端显示 10 页，翻到第 2 页返回 0 条</b> ——
+     * 用户看到"有 100 条评论"却翻出空白。这是最容易被忽略、也最难被单测发现的一类错
+     * （两个数字各自都对，只有放在一起才错）。
      *
      * @param contentId 内容 ID
      * @param parentId  null 或 0 = 根评论；传值 = 某根评论下的回复
@@ -288,8 +311,10 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
     /**
      * 收集需要跨服务取信息的用户 id：所有作者 + 所有被回复者。
      *
-     * <p>漏掉被回复者会让 {@code replyUserNickname} 永远是占位昵称，
-     * 而契约 3.3 要求它内联 —— 前端少发一次请求就靠这个字段。</p>
+     * <p>
+     * 漏掉被回复者会让 {@code replyUserNickname} 永远是占位昵称，
+     * 而契约 3.3 要求它内联 —— 前端少发一次请求就靠这个字段。
+     * </p>
      */
     private static Set<Long> usersToFetch(List<ContentComment> roots, List<ContentComment> replies) {
         Set<Long> ids = new java.util.LinkedHashSet<>();
@@ -309,6 +334,7 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
         Map<Long, UserBriefVO> users = commentAssembler.byIds(usersToFetch(List.of(), rows));
         return rows.stream().map(c -> toVO(c, users, null)).toList();
     }
+
     /**
      * 单行转 VO。
      *
@@ -316,7 +342,7 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
      *                两种情况都会得到空列表 —— 语义上「最多两层」，回复行不再嵌套。
      */
     private CommentVO toVO(ContentComment c, Map<Long, UserBriefVO> users,
-                            List<ContentComment> replies) {
+            List<ContentComment> replies) {
         CommentVO vo = new CommentVO();
         vo.setId(c.getId());
         vo.setContentId(c.getContentId());
@@ -350,12 +376,16 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
     /**
      * 删除评论（契约 3.5，逻辑删除）。
      *
-     * <p><b>权限三选一</b>：评论作者本人 / 内容作者 / 管理员。
+     * <p>
+     * <b>权限三选一</b>：评论作者本人 / 内容作者 / 管理员。
      * 注意「内容作者」这条 —— 评论是别人发在我内容下的，
-     * 我作为内容作者有清理自己评论区垃圾的权利。</p>
+     * 我作为内容作者有清理自己评论区垃圾的权利。
+     * </p>
      *
-     * <p><b>幂等</b>：已删除的再删一次返回成功，不报 3008。
-     * 用户重复点删除、或网络重试，不该看到报错。</p>
+     * <p>
+     * <b>幂等</b>：已删除的再删一次返回成功，不报 3008。
+     * 用户重复点删除、或网络重试，不该看到报错。
+     * </p>
      *
      * @param userId        当前用户
      * @param commentId     评论 id

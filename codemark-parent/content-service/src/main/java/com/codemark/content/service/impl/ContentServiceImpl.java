@@ -113,19 +113,15 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     /**
      * 发布内容：content / video_meta（仅视频）/ content_tag_rel 三张表同生共死。
      *
-     * <p>
-     * 事务边界 = 原子操作的边界（Day12 决策 1）：框住全部写序列，
+     * <p>事务边界 = 原子操作的边界（Day12 决策 1）：框住全部写序列，
      * 任一步失败整体回滚 —— 只框 insertContent 的话，绑定标签失败就会留下
      * 「不挂在任何标签下、业务上永远查不到」的静默脏数据。
      * {@code rollbackFor} 必须显式配（决策 2）：Spring 默认只回滚
-     * RuntimeException/Error，受检异常会照常提交，那是最阴的脏数据来源。
-     * </p>
+     * RuntimeException/Error，受检异常会照常提交，那是最阴的脏数据来源。</p>
      *
-     * <p>
-     * 主流程一行一个动宾短语（AGENT.md 红线 #1 的 5 行上限）；
+     * <p>主流程一行一个动宾短语（AGENT.md 红线 #1 的 5 行上限）；
      * 所有失败路径都在写之前被卫语句拦下。事务内禁止 Feign/HTTP 等慢 IO ——
-     * 事务越长连接占用越久，并发下连接池打满即全服务雪崩。
-     * </p>
+     * 事务越长连接占用越久，并发下连接池打满即全服务雪崩。</p>
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -140,11 +136,9 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     /**
      * 内容列表（契约 2.2 + Day13 决策 1/2/3/5）：纯读无事务。
      *
-     * <p>
-     * 两段式组装 —— 第一段分页查卡片投影（无 content_text），
+     * <p>两段式组装 —— 第一段分页查卡片投影（无 content_text），
      * 第二段收集 userIds/contentIds 各发一次批量查询（作者跨库走一次批量 Feign），
-     * 内存 groupingBy 拼装。查询次数与页大小无关，这就是防 N+1。
-     * </p>
+     * 内存 groupingBy 拼装。查询次数与页大小无关，这就是防 N+1。</p>
      */
     @Override
     public PageVO<ContentBriefVO> listBriefs(PageParams params, ContentListQuery query) {
@@ -157,10 +151,8 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
      * 内容搜索（契约 2.10）。取数与组装都复用 {@link #listBriefs} 那套 ——
      * 搜索结果的卡片字段必须与首页完全一致，否则用户会看到「搜索页的卡片少个标签」。
      *
-     * <p>
-     * 与列表唯一的差别是<b>排序</b>：列表按时间，搜索按相关性
-     * （标题命中优先，见 {@code selectSearchPage} 的 ORDER BY）。
-     * </p>
+     * <p>与列表唯一的差别是<b>排序</b>：列表按时间，搜索按相关性
+     * （标题命中优先，见 {@code selectSearchPage} 的 ORDER BY）。</p>
      */
     @Override
     public PageVO<ContentBriefVO> searchBriefs(PageParams params, String keyword) {
@@ -180,18 +172,14 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
      * 搜索关键词的卫语句（契约 2.10：1–32 字符，<b>trim 后</b>计算长度）。
      *
      * <h3>⚠️ 为什么 trim 要在这里做，而不是让 SQL 自己忽略</h3>
-     * <p>
-     * {@code ?keyword=%20%20} 与 {@code ?keyword=} 对用户是同一件事
+     * <p>{@code ?keyword=%20%20} 与 {@code ?keyword=} 对用户是同一件事
      * ——「他没输入有效内容」。若把空白直接丢给 SQL，LIKE 会匹配到<b>所有</b>内容
-     * （'%' 是通配符，空白 LIKE '% %' 匹配不到什么，但空串 LIKE '%%' 匹配全部），
-     * 于是「没输关键词」会变成「列出全站内容」—— 而契约要求这是 400。
-     * </p>
+     * （'%' 是通配符，空白 LIKE '%  %' 匹配不到什么，但空串 LIKE '%%' 匹配全部），
+     * 于是「没输关键词」会变成「列出全站内容」—— 而契约要求这是 400。</p>
      *
      * <h3>⚠️ 长度按 trim 后算</h3>
-     * <p>
-     * 否则用户粘贴了一段前后带空格的 32 字关键词，会被判成 34 字而 400，
-     * 但内容其实刚好在上限内 —— 契约明确要求按 trim 后算。
-     * </p>
+     * <p>否则用户粘贴了一段前后带空格的 32 字关键词，会被判成 34 字而 400，
+     * 但内容其实刚好在上限内 —— 契约明确要求按 trim 后算。</p>
      */
     private String requireSearchKeyword(String keyword) {
         String kw = keyword == null ? "" : keyword.trim();
@@ -223,12 +211,6 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
 
     /**
      * 后台审核列表（契约 4.1）。
-     *
-     * <p>
-     * 取数与组装都直接复用公开列表那套，<b>不另建一套</b> ——
-     * 审核员看到的卡片字段与用户在首页看到的一致，这不是巧合而是要求：
-     * 审核员判内容该不该上架，依据的正是用户会看到的东西。
-     * </p>
      */
     @Override
     public PageVO<ContentBriefVO> pageAdminContents(PageParams params, AdminContentQuery query) {
@@ -244,9 +226,9 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     }
 
     /**
-     * 内容详情（契约 2.3）：读路径 Cache-Aside。
-     * 可见性判定永远执行（E12），命中时只是输入从 DB 行换成缓存载荷；
-     * liked / 作者昵称 / view_count 不进缓存，命中也逐请求取（B7 / E16）。
+     * 内容详情（契约 2.3 + Day13 决策 6）：卫语句顺序 2001 → 2002 ——
+     * 不存在就没资格谈可见性；status≠1 时只有作者本人和管理员可见，
+     * 未登录必然非作者（所以是 2002 不是 401）。
      */
     @Override
     public ContentDetailVO getDetail(Long contentId, UserContext requester) {

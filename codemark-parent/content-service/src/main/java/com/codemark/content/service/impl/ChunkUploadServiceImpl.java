@@ -41,24 +41,9 @@ import static java.nio.file.StandardOpenOption.TRUNCATE_EXISTING;
 import static java.nio.file.StandardOpenOption.WRITE;
 
 /**
- * 分片上传实现
- *
- * <h3>三条不可动摇的顺序</h3>
- * <ol>
- *   <li><b>先写盘、后记账</b>。两种顺序的失败态代价不对称：先记账后写盘，
- *       崩溃留下「库里有、盘上没有」→ 合并时 NoSuchFile → 整个任务报废；
- *       反过来留下「盘上有、库里没记」→ 重传这一片即可。</li>
- *   <li><b>先写 tmp 再原子改名</b>。直接往目标文件写，合并期间（或崩溃后）
- *       半个文件就已经对外可见了。</li>
- *   <li><b>状态流转走 CAS</b>。{@code SELECT status} 再 {@code UPDATE} 有竞态窗口，
- *       两个并发 merge 都能通过检查，然后两个流交错写同一个文件 —— 且因为传的是
- *       同一片相同内容，总字节数可能完全正确，校验抓不住，接口返回 200，
- *       用户点开是坏的。这类 bug 不可能在测试环境复现。</li>
- * </ol>
- *
- * <h3>这里没有锁，是刻意的</h3>
- * <p>唯一索引与 CAS 就是乐观锁，正确性由数据库裁决。加锁反而把「担保人」
- * 从数据库换成锁组件，是倒退（Day11 标签去重已确立的原则）。</p>
+ * 分片上传实现（init / 收分片 / merge 三段流程）。
+ * 这里没有锁，是刻意的：唯一索引与 CAS 就是乐观锁，正确性由数据库裁决 ——
+ * 加锁反而把「担保人」从数据库换成锁组件，是倒退（Day11 标签去重已确立的原则）。
  */
 @Slf4j
 @Service
@@ -176,6 +161,11 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
 
     // ==================== ② 上传分片 ====================
 
+    /**
+     * 收一片。三条铁律之一：<b>先写盘、后记账</b> —— 两种顺序的失败态代价不对称：
+     * 先记账后写盘，崩溃留下「库里有、盘上没有」→ 合并时 NoSuchFile → 整个任务报废；
+     * 反过来留下「盘上有、库里没记」→ 重传这一片即可。
+     */
     @Override
     public ChunkUploadVO uploadChunk(Long userId, String uploadId, int chunkIndex, MultipartFile file)
             throws IOException {
@@ -240,6 +230,8 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
     /**
      * 随机 tmp 后缀是必需的：并发两个请求写同一个 tmp 路径会变成两个流交错写。
      * 改名用 {@code ATOMIC_MOVE + REPLACE_EXISTING}，保证磁盘上的 .part 永远是完整的一片。
+     * 三条铁律之二：<b>先写 tmp 再原子改名</b> —— 直接往目标文件写，合并期间（或崩溃后）
+     * 半个文件就已经对外可见了。
      */
     private long writePartAtomically(ChunkTask task, int chunkIndex, MultipartFile file, Path dir)
             throws IOException {
@@ -295,6 +287,12 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
 
     // ==================== ③ 合并 ====================
 
+    /**
+     * 合并。三条铁律之三：<b>状态流转走 CAS</b> —— {@code SELECT status} 再 {@code UPDATE}
+     * 有竞态窗口，两个并发 merge 都能通过检查，然后两个流交错写同一个文件
+     * （且因为传的是同一片相同内容，总字节数可能完全正确，校验抓不住，接口返回 200，
+     * 用户点开是坏的。这类 bug 不可能在测试环境复现）。
+     */
     @Override
     public UploadVO merge(Long userId, String uploadId) throws IOException {
         String safeId = requireUploadId(uploadId);
@@ -324,10 +322,12 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
      * 合并前的完整性校验：<b>数量对 ≠ 内容对</b>。
      * 数量校验给出准确语义，序号连续性才是正确性防线 —— 它拦的是「凑够了片数但缺了中间某一片」。
      *
-     * <p><b>失败必须把任务放回 UPLOADING</b>：缺片是可以补的。若让它停在 MERGING，
+     * <p>
+     * <b>失败必须把任务放回 UPLOADING</b>：缺片是可以补的。若让它停在 MERGING，
      * 用户补完那一片再 merge 会被 {@code requireMergingCas} 挡成 2011 ——
      * 「返回 2010 说你少了一片」然后又不让人补，等于把用户锁死。
-     * 字节数不符则不放回（那种情况文件本身不可信，补片也没用，应重新 init）。</p>
+     * 字节数不符则不放回（那种情况文件本身不可信，补片也没用，应重新 init）。
+     * </p>
      */
     private void requireComplete(ChunkTask task, int[] indexes) {
         String problem = incompleteReason(indexes, task);
@@ -354,12 +354,14 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
     /**
      * 合并 → 落状态 → 清分片目录。
      *
-     * <p><b>{@code markMerged} 的返回值必须检查</b>。它是 CAS，影响 0 行意味着
+     * <p>
+     * <b>{@code markMerged} 的返回值必须检查</b>。它是 CAS，影响 0 行意味着
      * 状态没落成，而此刻文件已经写完 —— 若还当成功返回 200，用户拿到的是
      * 「这次成功、下次 2011」的诡异组合：库里 status 仍是 MERGING、url 为空，
      * 下次 merge 会被 {@code requireMergingCas} 挡成「状态不允许」，
      * 而分片目录已经被删、补片也救不回来。契约写的是
-     * 「重复 merge 返回首次结果」，那就必须把这条路径走通。</p>
+     * 「重复 merge 返回首次结果」，那就必须把这条路径走通。
+     * </p>
      */
     private UploadVO writeMergedFile(ChunkTask task, int[] indexes) throws IOException {
         String storeName = UUID.randomUUID() + ".mp4";
@@ -380,11 +382,15 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
     /**
      * 落状态没命中时的两条分支。
      *
-     * <p><b>先删掉本次写出的文件再判定</b>：一旦判定失败，这个文件就是无主的
-     * （库里没有它的 url，没有任务能指向它）。留着它不会有人报错、只会一直占盘。</p>
+     * <p>
+     * <b>先删掉本次写出的文件再判定</b>：一旦判定失败，这个文件就是无主的
+     * （库里没有它的 url，没有任务能指向它）。留着它不会有人报错、只会一直占盘。
+     * </p>
      *
-     * <p>判「已被抢先合并」而不是一律抛错，是因为契约承诺了幂等：用户重试、
-     * 狂点提交都可能让第二个请求走到这里，那时它应该拿到首次结果而不是 2011。</p>
+     * <p>
+     * 判「已被抢先合并」而不是一律抛错，是因为契约承诺了幂等：用户重试、
+     * 狂点提交都可能让第二个请求走到这里，那时它应该拿到首次结果而不是 2011。
+     * </p>
      */
     private UploadVO resolveLostMergeRace(ChunkTask task, String yearMonth, String storeName) {
         deleteQuietly(videoRoot.resolve(yearMonth).resolve(storeName));

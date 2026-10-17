@@ -5,19 +5,11 @@ import org.springframework.http.HttpStatus;
 import java.util.Arrays;
 
 /**
- * 业务错误码的单一事实源：code + 默认文案 + HTTP 状态码 三位一体。
- *
- * <p>契约依据 {@code frontend/docs/api.md} 第 0.5 节错误码表，逐条对应。
- * 在此之前，"2003 是什么"这个知识散布在三处 —— 抛出点的文案、CodeToHttpStatus
- * 的映射注释、Controller 的 Swagger 描述 —— 新增一个错误要同步改三处，漏一处就静默漂移。
- * 收敛到这里之后：新增错误 = 加一行枚举，其余全部自动推导。</p>
- *
- * <h3>三类 code</h3>
- * <ul>
- *   <li><b>通用码（&lt; 1000）</b>：code 即 HTTP 语义（400/401/403...），枚举里只收实际被抛出的 401。</li>
- *   <li><b>细分码（&gt;= 1000）</b>：查本枚举的映射。</li>
- *   <li><b>未收录的 code</b>：走 {@link #statusOf(int)} 的兜底（先按 HTTP 语义解析，再回退 500）。</li>
- * </ul>
+ * 业务错误码的单一事实源：code + 默认文案 + HTTP 状态码 三位一体
+ * （契约依据 {@code frontend/docs/api.md} 第 0.5 节错误码表，逐条对应）。
+ * 此前"2003 是什么"这个知识散布在三处（抛出点的文案、CodeToHttpStatus 的映射注释、
+ * Controller 的 Swagger 描述），漏一处就静默漂移；收敛后新增错误 = 加一行枚举，其余全部自动推导。
+ * 三类 code 的口径见 {@link #statusOf(int)}。
  */
 public enum ErrorCode {
 
@@ -113,8 +105,9 @@ public enum ErrorCode {
     }
 
     /**
-     * code → HTTP 状态码。
-     * 已收录的查枚举；未收录的先按「code 本身是 HTTP 语义」解析，再兜底 500。
+     * code → HTTP 状态码。三类 code：通用码（&lt; 1000）code 即 HTTP 语义（400/401/403...），
+     * 枚举里只收实际被抛出的 401；细分码（&gt;= 1000）查本枚举的映射；
+     * 未收录的 code 走本方法兜底（先按「code 本身是 HTTP 语义」解析，再回退 500）。
      * 宁可暴露 500，也不返回「HTTP 200 但业务失败」的反模式。
      */
     public static HttpStatus statusOf(int code) {

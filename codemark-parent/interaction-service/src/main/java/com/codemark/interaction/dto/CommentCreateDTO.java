@@ -11,16 +11,6 @@ import java.io.Serializable;
 
 /**
  * 发表评论的请求体（契约 3.4）。
- *
- * <p>{@code parentId} 与 {@code replyUserId} 是 {@code Long} 且都可空：
- * <ul>
- *   <li>{@code parentId} 为 null 或 0 → 建根评论</li>
- *   <li>{@code parentId} 有值 → 回复，由 Service 做归一化（见 ContentCommentServiceImpl）</li>
- * </ul>
- * <b>不在这里收 {@code replyUserId}</b> —— 它必须由服务端根据 parentId 查出来。
- * 理由：客户端传来的「我要回复谁」不可信。用户点的是某条评论的回复按钮，
- * 真实被回复者是那条评论的作者；而「这条评论的作者是谁」只有服务端知道。
- * 采信客户端会导致「@ 错人」或「伪造被回复者」。
  */
 @Data
 @Builder
@@ -38,9 +28,19 @@ public class CommentCreateDTO implements Serializable {
     @Schema(description = "评论正文，1–512 字符")
     private String content;
 
+    /**
+     * 与 {@code replyUserId} 一样是 {@code Long} 且可空：
+     * 为 null 或 0 → 建根评论；有值 → 回复，由 Service 做归一化（见 ContentCommentServiceImpl）。
+     */
     @Schema(description = "父评论ID，不传或传0 = 根评论")
     private Long parentId;
 
+    /**
+     * <b>不在这里收它的真值</b> —— 必须由服务端根据 parentId 查出来。
+     * 理由：客户端传来的「我要回复谁」不可信。用户点的是某条评论的回复按钮，
+     * 真实被回复者是那条评论的作者；而「这条评论的作者是谁」只有服务端知道。
+     * 采信客户端会导致「@ 错人」或「伪造被回复者」。
+     */
     @Schema(description = "回复目标用户ID（服务端会按 parentId 重算，此字段仅作兼容）")
     private Long replyUserId;
 }

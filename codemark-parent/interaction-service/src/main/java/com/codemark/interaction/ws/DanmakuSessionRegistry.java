@@ -76,10 +76,12 @@ public class DanmakuSessionRegistry implements ChannelInterceptor {
     /**
      * 连接关闭时清理。必须做，且必须在关闭时做。
      *
-     * <p>触发时机只有这里可靠：{@code ChannelInterceptor} 只在消息流上被调用，
+     * <p>
+     * 触发时机只有这里可靠：{@code ChannelInterceptor} 只在消息流上被调用，
      * <b>纯静默断开不经过它</b>（对端直接关 TCP、或心跳超时由容器清理）。
      * 所以配一个 {@link WebSocketHandlerDecoratorFactory} 从
-     * {@code afterConnectionClosed} 反查并清理。</p>
+     * {@code afterConnectionClosed} 反查并清理。
+     * </p>
      */
     public void unregister(WebSocketSession session) {
         // session.getId() 理论上不会是 null（容器保证），
@@ -97,8 +99,10 @@ public class DanmakuSessionRegistry implements ChannelInterceptor {
     /**
      * 某用户当前有几个弹幕连接。
      *
-     * <p>比较方向是 {@code value.equals(userId)} 而不是 {@code userId.equals(value)}：
-     * 后者在 map 里存了 null 元素时会 NPE，而 userId 来自会话、理论上也可能为 null。</p>
+     * <p>
+     * 比较方向是 {@code value.equals(userId)} 而不是 {@code userId.equals(value)}：
+     * 后者在 map 里存了 null 元素时会 NPE，而 userId 来自会话、理论上也可能为 null。
+     * </p>
      */
     public int connectionCountOf(Long userId) {
         if (userId == null) {
@@ -110,9 +114,11 @@ public class DanmakuSessionRegistry implements ChannelInterceptor {
     /**
      * 把 {@link #unregister} 接到真实的关闭回调上。
      *
-     * <p>为什么必须显式接线：{@code unregister} 本身不会被 Spring 调用 ——
+     * <p>
+     * 为什么必须显式接线：{@code unregister} 本身不会被 Spring 调用 ——
      * 它是本类的一个方法，不是生命周期回调。少这一步的表现是
-     * 「功能全对、测试全绿、跑几天后内存一路涨」，因为没有任何东西会报它。</p>
+     * 「功能全对、测试全绿、跑几天后内存一路涨」，因为没有任何东西会报它。
+     * </p>
      */
     public static WebSocketHandlerDecoratorFactory cleanupOnClose(DanmakuSessionRegistry registry) {
         return handler -> new CleanupDecorator(handler, registry);
@@ -121,9 +127,11 @@ public class DanmakuSessionRegistry implements ChannelInterceptor {
     /**
      * 关闭时清映射的装饰器。
      *
-     * <p>抽成具名类而不是匿名类：匿名类里用不了 lambda 参数 {@code handler}
+     * <p>
+     * 抽成具名类而不是匿名类：匿名类里用不了 lambda 参数 {@code handler}
      * 构造父类（它不在匿名类的词法作用域里），必须先把引用存成字段 ——
-     * 具名类让这件事自然，不用再绕。</p>
+     * 具名类让这件事自然，不用再绕。
+     * </p>
      */
     private static final class CleanupDecorator extends WebSocketHandlerDecorator {
 

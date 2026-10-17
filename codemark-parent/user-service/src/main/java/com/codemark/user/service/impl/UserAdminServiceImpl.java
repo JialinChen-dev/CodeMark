@@ -26,30 +26,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 后台用户管理实现（Day24，契约 4.3 / 4.4）。
- *
- * <h3>⚠️ 本类第一号陷阱：status 的方向在库里和在契约里是反的</h3>
- * <table border="1">
- *   <caption>同一个字段，两套取值</caption>
- *   <tr><th></th><th>正常</th><th>禁用</th></tr>
- *   <tr><td>数据库 {@code sys_user.status}</td><td><b>1</b></td><td>0</td></tr>
- *   <tr><td>契约 4.4 请求体 {@code status}</td><td><b>0</b></td><td>1</td></tr>
- * </table>
- *
- * <p>为什么会反：库里那个 {@code 1=正常} 是自研时随手定的
- * （登录校验里 {@code status != 1} 就拒绝），没有语义；
- * 而 4.4 是前端已经写完并联调过的接口，{@code {status: 0}} 表示正常。
- * 两边都没错，合起来就是反向。</p>
- *
- * <p>写错的后果特别隐蔽：{@code setStatus(request.getStatus())} 一行就够，
- * 管理员点「禁用」把 1 写进库 —— 登录校验看 1 是正常，
- * 于是「禁用」让账号<b>更能用了</b>；而「启用」写 0，
- * 用户下次登录被拒 1004，被管理员自己锁在门外。
- * <b>全程 200，没有一条日志。</b></p>
- *
- * <p>本类的做法：转换只发生在
- * {@link #toDbStatus(Byte)} 这一处，且在类注释里写明方向；
- * 返回给前端的一律是契约语义。</p>
+ * 后台用户管理实现（Day24，契约 4.3 / 4.4）：4.3 用户列表 + 4.4 启用/禁用。
+ * status 的方向在库里与契约里相反，转换只发生在 {@code toDbStatus} 一处（陷阱说明见其注释）。
  */
 @Slf4j
 @Service
@@ -58,7 +36,9 @@ public class UserAdminServiceImpl implements UserAdminService {
     /**
      * 数据库侧：正常。
      *
-     * <p>⚠️ 与契约的 4.4 相反，注释写在这里就是为了让任何人改动它时先看一眼。</p>
+     * <p>
+     * ⚠️ 与契约的 4.4 相反，注释写在这里就是为了让任何人改动它时先看一眼。
+     * </p>
      */
     public static final byte DB_STATUS_ENABLED = 1;
 
@@ -78,8 +58,8 @@ public class UserAdminServiceImpl implements UserAdminService {
     private final ContentFeignClient contentFeignClient;
 
     public UserAdminServiceImpl(SysUserMapper sysUserMapper,
-                                SysUserRoleMapper sysUserRoleMapper,
-                                ContentFeignClient contentFeignClient) {
+            SysUserRoleMapper sysUserRoleMapper,
+            ContentFeignClient contentFeignClient) {
         this.sysUserMapper = sysUserMapper;
         this.sysUserRoleMapper = sysUserRoleMapper;
         this.contentFeignClient = contentFeignClient;
@@ -89,6 +69,12 @@ public class UserAdminServiceImpl implements UserAdminService {
     // 4.4 启用 / 禁用
     // ============================================================
 
+    /**
+     * ⚠️ 写错的后果特别隐蔽：{@code setStatus(request.getStatus())} 一行就够，
+     * 管理员点「禁用」把 1 写进库 —— 登录校验看 1 是正常，
+     * 于是「禁用」让账号<b>更能用了</b>；而「启用」写 0，
+     * 用户下次登录被拒 1004，被管理员自己锁在门外。<b>全程 200，没有一条日志。</b>
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public AdminUserStatusDTO setStatus(Long userId, Byte reqStatus, Long operatorId) {
@@ -151,9 +137,39 @@ public class UserAdminServiceImpl implements UserAdminService {
 
     /**
      * 契约语义 → 数据库语义。<b>全类唯一的转换点。</b>
+     * 本类的做法：转换只发生在这里一处；返回给前端的一律是契约语义。
      *
-     * <p>写成静态方法是为了让「方向」这件事在代码里是一个具名的东西，
-     * 而不是散落两处的 {@code 1 - x}。后者读代码的人无法判断它在翻什么。</p>
+     * <p>
+     * 写成静态方法是为了让「方向」这件事在代码里是一个具名的东西，
+     * 而不是散落两处的 {@code 1 - x}。后者读代码的人无法判断它在翻什么。
+     * </p>
+     *
+     * <h3>⚠️ 本类第一号陷阱：status 的方向在库里和在契约里是反的</h3>
+     * <table border="1">
+     * <caption>同一个字段，两套取值</caption>
+     * <tr>
+     * <th></th>
+     * <th>正常</th>
+     * <th>禁用</th>
+     * </tr>
+     * <tr>
+     * <td>数据库 {@code sys_user.status}</td>
+     * <td><b>1</b></td>
+     * <td>0</td>
+     * </tr>
+     * <tr>
+     * <td>契约 4.4 请求体 {@code status}</td>
+     * <td><b>0</b></td>
+     * <td>1</td>
+     * </tr>
+     * </table>
+     *
+     * <p>
+     * 为什么会反：库里那个 {@code 1=正常} 是自研时随手定的
+     * （登录校验里 {@code status != 1} 就拒绝），没有语义；
+     * 而 4.4 是前端已经写完并联调过的接口，{@code {status: 0}} 表示正常。
+     * 两边都没错，合起来就是反向。
+     * </p>
      */
     private static byte toDbStatus(byte contractStatus) {
         return contractStatus == REQ_STATUS_DISABLED ? DB_STATUS_DISABLED : DB_STATUS_ENABLED;
@@ -209,24 +225,30 @@ public class UserAdminServiceImpl implements UserAdminService {
     /**
      * 内容计数的取值结果，<b>能区分「确实 0 条」和「没取到」</b>。
      *
-     * <p>初版是一个裸的 {@code Map}，取不到时调用方 {@code getOrDefault(id, 0)} ——
+     * <p>
+     * 初版是一个裸的 {@code Map}，取不到时调用方 {@code getOrDefault(id, 0)} ——
      * 于是「content-service 挂了」和「这个人真的没发过内容」在界面上
-     * <b>长得一模一样</b>，都是 0。</p>
+     * <b>长得一模一样</b>，都是 0。
+     * </p>
      *
      * <h3>为什么这个区分是必须的（review 抓出来的 P1）</h3>
-     * <p>管理员看这一列的用途是「谁在刷量、要不要处理他」。
+     * <p>
+     * 管理员看这一列的用途是「谁在刷量、要不要处理他」。
      * 填 0 等于告诉他「这些人一条内容都没发」，
      * 结论<b>完全反了</b>，而且界面上没有任何异常提示。
      * 这类「静默的错误事实」比接口报错危险得多：
-     * 报错会被人看见，填 0 只会被人<b>当成结论</b>。</p>
+     * 报错会被人看见，填 0 只会被人<b>当成结论</b>。
+     * </p>
      *
-     * <p>那为什么不 fail-close（取不到就整个接口报错）？
+     * <p>
+     * 那为什么不 fail-close（取不到就整个接口报错）？
      * 因为 content-service 抖一下会让整个后台用户列表打不开，
      * 而「看不到这一列」比「看到错的这一列」影响小 ——
      * 管理员还有其他手段（点进详情）能查到。
      * <b>降级非对称：装饰性字段可降级，业务事实不可降级成占位值。</b>
      * 这与 {@code LikeStatusAssembler} 的同一条原则是一回事：
-     * 那边是「它挂了只该让按钮不高亮」，不能把 {@code likeCount} 填 0。</p>
+     * 那边是「它挂了只该让按钮不高亮」，不能把 {@code likeCount} 填 0。
+     * </p>
      */
     private record CountResult(Map<Long, Integer> counts, boolean available) {
 
@@ -248,11 +270,13 @@ public class UserAdminServiceImpl implements UserAdminService {
      * 内容计数。取不到就返回 {@link CountResult#unavailable()}，
      * <b>而不是全填 0</b>（理由见 {@link CountResult} 的类注释）。
      *
-     * <p>与 {@code SysUserServiceImpl.applyPublishedStats} 看着像同一个决定，
+     * <p>
+     * 与 {@code SysUserServiceImpl.applyPublishedStats} 看着像同一个决定，
      * 其实是<b>不同</b>的：那边保护的是「个人主页的装饰性统计」，
      * 填 0 顶多是主页上少几个数字；这边是「管理员做处置决定的依据」，
      * 填 0 会让人做出错误的处置决定。同一个 {@code catch} 里，
-     * 降级到什么程度取决于「这个数字错了会有人据此行动吗」。</p>
+     * 降级到什么程度取决于「这个数字错了会有人据此行动吗」。
+     * </p>
      */
     private CountResult contentCounts(List<Long> userIds) {
         Map<Long, Integer> map = new HashMap<>();
@@ -275,17 +299,23 @@ public class UserAdminServiceImpl implements UserAdminService {
     /**
      * 出参组装：逐字段显式拷贝。
      *
-     * <p>与 {@code getPublicProfile} 同一个理由：{@code BeanUtils.copyProperties}
+     * <p>
+     * 与 {@code getPublicProfile} 同一个理由：{@code BeanUtils.copyProperties}
      * 之后删敏感字段的做法，会在将来给 SysUser 加列时静默泄露 ——
-     * 加列的人不会想起这里还要删一行。</p>
+     * 加列的人不会想起这里还要删一行。
+     * </p>
      *
-     * <p>顺带：出参类型 {@link AdminUserVO} 上<b>根本没有</b> password / phone 字段，
-     * Jackson 想泄露也找不到 getter。</p>
+     * <p>
+     * 顺带：出参类型 {@link AdminUserVO} 上<b>根本没有</b> password / phone 字段，
+     * Jackson 想泄露也找不到 getter。
+     * </p>
      *
-     * <p>⚠️ 这个方法是 private，测试<b>不直接调它</b>，而是走 {@link #page} 这条真实入口 ——
+     * <p>
+     * ⚠️ 这个方法是 private，测试<b>不直接调它</b>，而是走 {@link #page} 这条真实入口 ——
      * 「为了能测而把组装方法提成接口」会让接口多出一个只有实现和测试知道的成员，
      * 将来换实现时它就成了没人敢删的包袱。契约 4.3 第 7 条要验的是
-     * <b>接口返回的东西里没有密码</b>，那就该在接口层验。</p>
+     * <b>接口返回的东西里没有密码</b>，那就该在接口层验。
+     * </p>
      */
     private AdminUserVO toAdminUserVo(SysUser user, String role, Integer contentCount) {
         AdminUserVO vo = new AdminUserVO();

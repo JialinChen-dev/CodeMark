@@ -12,23 +12,10 @@ import java.util.List;
 
 /**
  * 发布内容的请求体，契约见 {@code frontend/docs/api.md} 2.5。
- *
- * <h3>字段清单就是白名单（Day12 决策 5）</h3>
- * <p>这里<b>没有</b> {@code status}、{@code viewCount}、{@code likeCount}、{@code userId} ——
- * 发布侧没有任何路径能把内容直接写成「已发布」，也没有任何路径能伪造浏览量。
- * 安全设计的高阶形态是让恶意输入无处可放，而不是接收后再拦截它：
- * 攻击者 POST {@code {"status":1}} 时，Jackson 找不到对应字段，静默忽略。</p>
- *
- * <h3>校验分工（Day12 决策 4）</h3>
- * <ul>
- *   <li>本类只放<b>单字段静态规则</b>（无 IO、声明式），由 Controller 的 {@code @Valid} 触发；</li>
- *   <li>跨字段联动（type=2 时 videoUrl/duration 必填）注解写不出来，去 Service 卫语句；</li>
- *   <li>需要查库的校验（tagId 是否存在）去 Service，抛 2008。</li>
- * </ul>
- *
- * <p>{@code contentText} 只加 {@code @Size} 不加 {@code @NotBlank} 是刻意的：
- * 契约允许为空，服务于「零草稿焦虑」的低门槛发布（只写标题+标签即可发）。
- * 注意 {@code @Size} 对 {@code null} 放行，而 {@code @NotBlank} 才拦截 null —— 两者不能互相替代。</p>
+ * 字段清单就是白名单（Day12 决策 5）：没有 status/viewCount/likeCount/userId ——
+ * 发布侧没有任何路径能把内容直接写成「已发布」或伪造浏览量，让恶意输入无处可放，而不是接收后再拦截。
+ * 校验分工（Day12 决策 4）：本类只放<b>单字段静态规则</b>（无 IO、声明式，@Valid 触发）；
+ * 跨字段联动（type=2 时 videoUrl/duration 必填）与查库校验（tagId 是否存在，抛 2008）去 Service 卫语句。
  */
 @Getter
 @Setter
@@ -44,7 +31,12 @@ public class ContentCreateDTO {
     @Max(value = 2, message = "内容类型不合法")
     private Integer type;
 
-    /** 图文正文 / 视频简介，允许为空（零草稿焦虑） */
+    /**
+     * 图文正文 / 视频简介，允许为空（零草稿焦虑）。
+     * 只加 {@code @Size} 不加 {@code @NotBlank} 是刻意的：契约允许为空，服务于
+     * 「零草稿焦虑」的低门槛发布（只写标题+标签即可发）。
+     * 注意 {@code @Size} 对 {@code null} 放行，而 {@code @NotBlank} 才拦截 null —— 两者不能互相替代。
+     */
     @Size(max = 20000, message = "正文最长 20000 字")
     private String contentText;
 

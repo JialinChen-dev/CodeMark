@@ -9,16 +9,9 @@ import java.time.LocalDateTime;
 
 /**
  * 分片上传任务（api.md 2.9.2）。
- *
- * <h3>服务端自己记账，不信客户端</h3>
- * <p>{@code fileSize} 与 {@code totalChunks} 全部在 init 时落库，merge 只接受
- * {@code uploadId}。若改成由 merge 传这两个值，攻击者传 {@code totalChunks=1}
- * 就能让「完整性校验」只校验一片就放行，整条防线被一句话绕过。</p>
- *
- * <h3>为什么不是「任务 + 分片明细」一张表</h3>
- * <p>分片进度的真相来源是<b>磁盘目录</b>（{@code ATOMIC_MOVE} 保证「存在即完整」），
- * 这张表只记任务级的状态与最终结果。分片明细那张 {@code chunk_part} 只用于审计
- * 与查询加速，即使清空也能从磁盘目录重建 —— 见 {@code ChunkPart} 的 Javadoc。</p>
+ * 与分片明细 {@code chunk_part} 分两张表是刻意的：分片进度的真相来源是磁盘目录（ATOMIC_MOVE 保证「存在即完整」），
+ * 本表只记任务级状态与最终结果；chunk_part 仅用于审计与查询加速、清空也能从磁盘重建（见 {@code ChunkPart} 的
+ * Javadoc）。
  */
 @Data
 @TableName("chunk_task")
@@ -41,6 +34,11 @@ public class ChunkTask {
 
     private Long chunkSize;
 
+    /**
+     * init 时落库、merge 不接受客户端传值 —— 服务端自己记账，不信客户端：
+     * 若由 merge 传值，攻击者传 {@code totalChunks=1} 就能让「完整性校验」只校验一片就放行，
+     * 整条防线被一句话绕过。
+     */
     private Integer totalChunks;
 
     /** {@link ChunkStatus} 的 code */

@@ -6,27 +6,8 @@ import com.codemark.common.utils.UserContext;
 
 /**
  * 契约 1.9 的查询条件：三态判定收敛后的<b>最终入参</b>。
- *
- * <h3>为什么判定结果是一个对象，而不是散在 Controller 里的三个变量</h3>
- * <p>这个接口的危险在于「同一条路径要服务三种语义」：看自己的全部（含待审核）、
- * 看自己的某个状态、看别人的（只能已发布）。如果判定散在 Controller 里，
- * 就没人能保证「进 SQL 的 status 到底是请求值还是被强制过的值」——
- * 强制逻辑和取数逻辑之间隔了一层人肉约定，是最容易漂移的地方。
  * 收敛成一个不可变对象后，{@code status} 字段<b>只有一种含义</b>：
- * 就是那个要进 {@code WHERE} 的值。谁也绕不过去。</p>
- *
- * <h3>越权为什么必须在 SQL 层，不能在结果层</h3>
- * <p>如果在 Java 里先查全部再 {@code filter(status == 1)}，分页的 {@code total}
- * 就是过滤前的数：前端拿到 total=10 却只渲染出 3 条，分页器算出的页数是错的，
- * 用户翻到第 2 页是空的。<b>这比越权本身更隐蔽</b>——它不报错，只是数字对不上，
- * 上线几个月都可能没人发现。把 status 钉进 SQL，total 和 records 天然同源。</p>
- *
- * <h3>为什么 userId 非法是 400 而不是「当未传」</h3>
- * <p>项目现有的口径是「分页参数非法 = 当未传」（见 {@link PageParams}），
- * 因为 {@code page=abc} 回退到第 1 页无害。但 userId 是<b>主体参数</b>不是取数参数：
- * 当未传会让它变成「看我自己的内容」，匿名时还会变成 401 ——
- * 这是静默的语义篡改，调用方完全看不出来自己被换了个查询对象。
- * 取数参数可以宽容，主体参数必须严格。</p>
+ * 就是那个要进 {@code WHERE} 的值，谁也绕不过去。
  */
 public record MineContentsQuery(Long authorId, Integer status) {
 
@@ -34,27 +15,43 @@ public record MineContentsQuery(Long authorId, Integer status) {
     public static final int STATUS_PUBLISHED = 1;
 
     /**
+     * 为什么判定结果是一个对象，而不是散在 Controller 里的三个变量：
+     * 这个接口的危险在于「同一条路径要服务三种语义」——看自己的全部（含待审核）、
+     * 看自己的某个状态、看别人的（只能已发布）。判定散在 Controller 里，
+     * 就没人能保证「进 SQL 的 status 到底是请求值还是被强制过的值」，
+     * 强制逻辑和取数逻辑之间隔一层人肉约定，最容易漂移。
+     *
+     * <p>
+     * 越权必须在 SQL 层，不能在结果层：先查全部再 {@code filter(status == 1)}，
+     * 分页的 {@code total} 就是过滤前的数 —— total=10 却只渲染 3 条，页数是错的，
+     * 不报错只是数字对不上，比越权本身更隐蔽。把 status 钉进 SQL，total 和 records 天然同源。
+     * </p>
+     *
      * 三态判定（契约 1.9 表）：
      *
      * <ol>
-     *   <li>不传 {@code userId} → 查当前登录者的全部内容，{@code status} 生效；未登录 401。</li>
-     *   <li>{@code userId} 是自己 → 同上。</li>
-     *   <li>{@code userId} 是别人 → <b>强制只给已发布</b>，{@code status} 被忽略；不要求登录。</li>
+     * <li>不传 {@code userId} → 查当前登录者的全部内容，{@code status} 生效；未登录 401。</li>
+     * <li>{@code userId} 是自己 → 同上。</li>
+     * <li>{@code userId} 是别人 → <b>强制只给已发布</b>，{@code status} 被忽略；不要求登录。</li>
      * </ol>
      *
-     * <p>匿名时任何非空 userId 都会落进第 3 条（{@code equals(null)} 恒为 false），
-     * 这正是「匿名也能逛别人主页」的实现方式 —— 不需要额外的匿名分支。</p>
+     * <p>
+     * 匿名时任何非空 userId 都会落进第 3 条（{@code equals(null)} 恒为 false），
+     * 这正是「匿名也能逛别人主页」的实现方式 —— 不需要额外的匿名分支。
+     * </p>
      *
      * <h3>「status 被忽略」的边界（契约没写，这里定死）</h3>
-     * <p>契约说看别人时 status「被忽略」，但忽略的是<b>合法值</b>：
+     * <p>
+     * 契约说看别人时 status「被忽略」，但忽略的是<b>合法值</b>：
      * {@code status=0} 会被换成 1，而 {@code status=3} 仍然是 400。
      * 理由与「userId 非法必须 400」同源 —— 越界 status 是<b>无效请求</b>不是
      * 被降级的请求，静默忽略会让它看起来像「筛了但没结果」，而实际拿到的是
      * 已发布列表，这正是我们在 userId 上反对的静默语义篡改。
      * 顺带一提：契约 0.6 的「非法值当未传」只约束 {@code page}/{@code size}，
-     * 不适用主体参数与枚举参数。</p>
+     * 不适用主体参数与枚举参数。
+     * </p>
      *
-     * @param requester    当前登录者，匿名（绕过网关直连或公开路径未带 token）时为 null
+     * @param requester   当前登录者，匿名（绕过网关直连或公开路径未带 token）时为 null
      * @param userIdParam 契约里的 {@code userId} 查询参数（string）
      * @param statusParam 契约里的 {@code status} 查询参数
      */
@@ -77,7 +74,17 @@ public record MineContentsQuery(Long authorId, Integer status) {
         return currentUserId;
     }
 
-    /** 空白视为未传（与分页参数同口径）；有值但非数字则是 400，不是 null */
+    /**
+     * 空白视为未传（与分页参数同口径）；有值但非数字则是 400，不是 null。
+     *
+     * <p>
+     * 为什么 userId 非法是 400 而不是「当未传」：项目现有的口径是
+     * 「分页参数非法 = 当未传」（见 {@link PageParams}），因为 {@code page=abc}
+     * 回退到第 1 页无害。但 userId 是<b>主体参数</b>不是取数参数：当未传会让它变成
+     * 「看我自己的内容」，匿名时还会变成 401 —— 这是静默的语义篡改，
+     * 调用方完全看不出来自己被换了个查询对象。取数参数可以宽容，主体参数必须严格。
+     * </p>
+     */
     private static Long strictUserId(String raw) {
         Long parsed = ParamParsers.longOrNull(raw);
         if (parsed != null || raw == null || raw.isBlank()) {

@@ -19,23 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 内容审核（Day24 L1）。
- *
- * <h3>三件事必须绑在一个事务里</h3>
- * <ol>
- * <li><b>校验 reason</b>（契约 4.2 第 2 条：<b>必须在状态变更之前</b>）。
- * 先改状态再校验，失败时会留下「状态已改但没通知作者」的半截数据，
- * 界面上完全看不出来。</li>
- * <li><b>带 {@code WHERE status = from} 的乐观锁更新</b>。</li>
- * <li><b>写审计行</b>。审计与状态变更<b>必须同事务</b> ——
- * 分两个事务会出现「状态改了但没有审计行」，事后无法解释这次改动。</li>
- * </ol>
- *
- * <h3>为什么审计记 from 和 to 两个状态</h3>
- * <p>
- * 只记目标状态就看不出「从哪来的」，而<b>非法流转恰恰是排查的重点</b>。
- * 出了事要能回答「谁在什么时候把什么从什么改成什么」，四个字段缺一不可。
- * </p>
+ * 内容审核（Day24 L1）：内容的通过 / 下架，含状态机校验、乐观锁更新、审计与作者通知。
  */
 @Service
 public class ContentReviewServiceImpl implements ContentReviewService {
@@ -68,7 +52,15 @@ public class ContentReviewServiceImpl implements ContentReviewService {
     }
 
     /**
-     * 审核内容（契约 4.2）。
+     * 审核内容（契约 4.2）。三件事必须绑在一个事务里：
+     * <ol>
+     * <li><b>校验 reason</b>（契约 4.2 第 2 条：<b>必须在状态变更之前</b>）。
+     * 先改状态再校验，失败时会留下「状态已改但没通知作者」的半截数据，
+     * 界面上完全看不出来。</li>
+     * <li><b>带 {@code WHERE status = from} 的乐观锁更新</b>。</li>
+     * <li><b>写审计行</b>。审计与状态变更<b>必须同事务</b> ——
+     * 分两个事务会出现「状态改了但没有审计行」，事后无法解释这次改动。</li>
+     * </ol>
      *
      * @param contentId  内容 id
      * @param toStatus   目标状态：1 通过 / 2 下架。<b>不允许 0</b>（契约 4.2 第 4 条）
@@ -101,6 +93,9 @@ public class ContentReviewServiceImpl implements ContentReviewService {
         }
 
         // ---- 第 4 步：审计（与状态变更同事务）----
+        // 为什么审计记 from 和 to 两个状态：只记目标状态就看不出「从哪来的」，
+        // 而非法流转恰恰是排查的重点。出了事要能回答「谁在什么时候把什么从什么改成什么」，
+        // 四个字段缺一不可。
         ContentReviewLog audit = new ContentReviewLog();
         audit.setContentId(contentId);
         audit.setFromStatus(current.getStatus());

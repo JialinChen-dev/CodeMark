@@ -8,23 +8,10 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 分页响应的统一信封（契约 {@code frontend/docs/api.md} 0.6）。
- *
- * <p>MyBatis-Plus 的 {@code IPage} 字段名与契约不同（{@code current} vs {@code page}），
- * 这个换名必须全服务只做一次 —— 收敛到这里之后，Controller 直接返回
- * {@code PageVO.of(page)}，不再出现「这里叫 current、那里叫 page」的漂移。</p>
- *
- * <h3>为什么数字字段是 int 而不是 long</h3>
- * <p>{@code JacksonConfig} 把所有 {@code Long/long} 序列化成字符串（雪花 ID 防
- * JS 精度丢失的全局规则）。契约 0.6 要求 total/page/size/pages 是<b>数字</b>，
- * 所以这里必须用 int —— total 超过 int 上限（约 21 亿）时 {@link #toInt(long)}
- * 直接抛异常炸出来，绝不静默溢出成负数。</p>
- *
- * @param records 当前页数据
- * @param total   真实总条数 —— 无论参数怎么错，这个字段永远说真话（前端靠它算总页数）
- * @param page    当前页码（从 1 开始）
- * @param size    每页条数
- * @param pages   总页数
+ * 分页响应的统一信封（契约 {@code frontend/docs/api.md} 0.6）：MyBatis-Plus {@code IPage}
+ * 的字段名换名（current vs page）全服务只在这里做一次，Controller 直接返回 {@code PageVO.of(page)}。
+ * 数字字段用 int 而非 long：{@code JacksonConfig} 把 Long/long 序列化成字符串（雪花 ID 防 JS 精度丢失），
+ * 契约 0.6 要求它们是数字，超 int 上限时 {@link #toInt(long)} 抛异常炸出来，绝不静默溢出成负数。
  */
 @Getter
 @Schema(name = "PageVO", description = "统一分页响应")
@@ -32,10 +19,19 @@ public class PageVO<T> implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    /** 当前页数据 */
     private final List<T> records;
+
+    /** 真实总条数 —— 无论参数怎么错，这个字段永远说真话（前端靠它算总页数） */
     private final int total;
+
+    /** 当前页码（从 1 开始） */
     private final int page;
+
+    /** 每页条数 */
     private final int size;
+
+    /** 总页数 */
     private final int pages;
 
     private PageVO(List<T> records, int total, int page, int size, int pages) {
@@ -54,15 +50,19 @@ public class PageVO<T> implements Serializable {
     /**
      * 不用 MP 分页插件、手写 SQL 的场景用这个工厂（Day22 评论列表）。
      *
-     * <p>为什么需要：MP 的 {@code IPage} 会把 {@code COUNT(*)} 算在<b>全部</b>行上，
+     * <p>
+     * 为什么需要：MP 的 {@code IPage} 会把 {@code COUNT(*)} 算在<b>全部</b>行上，
      * 而评论列表的分页对象是「根评论」—— {@code WHERE parent_id = 0 OR ...}
      * 一旦合成一条，total 就变成 3 根 + 97 回复 = 100，前端会显示 10 页却翻到空白。
-     * 所以这里只能自己数根评论、自己算 offset。</p>
+     * 所以这里只能自己数根评论、自己算 offset。
+     * </p>
      *
-     * <p>pages 用<b>向上取整</b>，且<b>至少为 1</b>：
+     * <p>
+     * pages 用<b>向上取整</b>，且<b>至少为 1</b>：
      * {@code (total=0 + size=10 - 1) / 10 = 0}，而前端拿 {@code pages} 算
      * {@code v-for} 区间时，一页都渲染不出来 —— 看起来像接口挂了。
-     * 统一「至少有 1 页」让前端不必为「0 条」单独写分支。</p>
+     * 统一「至少有 1 页」让前端不必为「0 条」单独写分支。
+     * </p>
      */
     public static <T> PageVO<T> of(List<T> records, long total, long page, long size) {
         int totalInt = toInt(total);

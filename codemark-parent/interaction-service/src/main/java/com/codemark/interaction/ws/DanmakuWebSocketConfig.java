@@ -13,17 +13,7 @@ import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
 /**
- * 弹幕 WebSocket 配置
- *
- *
- * <h3>为什么 in-memory broker 就够，暂不引外部 broker</h3>
- * 单实例阶段 {@code enableSimpleBroker} 完全够用。引Redis / RabbitMQ relay 是为了
- * 多实例时把订阅关系广播出去—— 那时实例才能无状态化水平扩容。
- * <b>本项目当前单实例</b>，提前引入只会多一个依赖和一类故障（broker 连不上），
- * 却换不到任何东西。等真需要多实例时再改，这里的代码不用动。
- *
- * <p>⚠️ 但要记住 Day19 教学页里那条：引broker relay 才是「用 WebSocket」的真正理由。
- * 只为了多实例丢消息而引 relay 是本末倒置。</p>
+ * 弹幕 WebSocket 配置。
  */
 @Configuration
 @EnableWebSocketMessageBroker
@@ -35,9 +25,9 @@ public class DanmakuWebSocketConfig implements WebSocketMessageBrokerConfigurer 
     private final long receiveTimeoutMs;
 
     public DanmakuWebSocketConfig(JwtUtils jwtUtils,
-                                  DanmakuSessionRegistry sessionRegistry,
-                                  @Value("${codemark.danmaku.heartbeat.send-interval-ms:30000}") long sendIntervalMs,
-                                  @Value("${codemark.danmaku.heartbeat.receive-timeout-ms:60000}") long receiveTimeoutMs) {
+            DanmakuSessionRegistry sessionRegistry,
+            @Value("${codemark.danmaku.heartbeat.send-interval-ms:30000}") long sendIntervalMs,
+            @Value("${codemark.danmaku.heartbeat.receive-timeout-ms:60000}") long receiveTimeoutMs) {
         this.jwtUtils = jwtUtils;
         this.sessionRegistry = sessionRegistry;
         this.sendIntervalMs = sendIntervalMs;
@@ -54,6 +44,18 @@ public class DanmakuWebSocketConfig implements WebSocketMessageBrokerConfigurer 
                 .withSockJS();
     }
 
+    /**
+     * 为什么 in-memory broker 就够，暂不引外部 broker：
+     * 单实例阶段 {@code enableSimpleBroker} 完全够用。引Redis / RabbitMQ relay 是为了
+     * 多实例时把订阅关系广播出去—— 那时实例才能无状态化水平扩容。
+     * <b>本项目当前单实例</b>，提前引入只会多一个依赖和一类故障（broker 连不上），
+     * 却换不到任何东西。等真需要多实例时再改，这里的代码不用动。
+     *
+     * <p>
+     * ⚠️ 但要记住 Day19 教学页里那条：引broker relay 才是「用 WebSocket」的真正理由。
+     * 只为了多实例丢消息而引 relay 是本末倒置。
+     * </p>
+     */
     @Override
     public void configureMessageBroker(MessageBrokerRegistry config) {
         // 心跳：两个值都是必需的，少配一个的后果不同 ——
@@ -64,13 +66,14 @@ public class DanmakuWebSocketConfig implements WebSocketMessageBrokerConfigurer 
         //
         // ⚠️ 调度器必须<b>显式传</b>给 broker。踩过的两条弯路：
         // ① 只丢一个 TaskScheduler bean 进去 → broker 启动抛
-        //    IllegalArgumentException: Heartbeat values configured but no TaskScheduler provided
-        //    （broker 不做按类型自动注入，它只认显式传入的）。
+        // IllegalArgumentException: Heartbeat values configured but no TaskScheduler
+        // provided
+        // （broker 不做按类型自动注入，它只认显式传入的）。
         // ② 注册名为 messageBrokerTaskScheduler 的 bean → BeanDefinitionOverrideException，
-        //    那个名字是框架内部按名注入用的，且报错完全不提「名字冲突」这件事。
+        // 那个名字是框架内部按名注入用的，且报错完全不提「名字冲突」这件事。
         // 显式传是唯一不依赖框架内部约定的做法。
         config.enableSimpleBroker("/topic")
-                .setHeartbeatValue(new long[]{sendIntervalMs, receiveTimeoutMs})
+                .setHeartbeatValue(new long[] { sendIntervalMs, receiveTimeoutMs })
                 .setTaskScheduler(heartbeatScheduler());
         config.setApplicationDestinationPrefixes("/app");
         config.setUserDestinationPrefix("/user");
@@ -79,8 +82,10 @@ public class DanmakuWebSocketConfig implements WebSocketMessageBrokerConfigurer 
     /**
      * 心跳专用调度器。
      *
-     * <p>双线程而非默认单线程：单线程被其它任务（SockJS 的超时清理等）占住会拖住心跳，
-     * 表现是「偶发断连」—— 比完全不发心跳更难查。</p>
+     * <p>
+     * 双线程而非默认单线程：单线程被其它任务（SockJS 的超时清理等）占住会拖住心跳，
+     * 表现是「偶发断连」—— 比完全不发心跳更难查。
+     * </p>
      */
     private ThreadPoolTaskScheduler heartbeatScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
@@ -96,10 +101,12 @@ public class DanmakuWebSocketConfig implements WebSocketMessageBrokerConfigurer 
     /**
      * 把「连接关闭时清理映射」接到真实回调上。
      *
-     * <p>⚠️ 这一步<b>不能省</b>：{@code DanmakuSessionRegistry.unregister()} 是普通方法，
+     * <p>
+     * ⚠️ 这一步<b>不能省</b>：{@code DanmakuSessionRegistry.unregister()} 是普通方法，
      * Spring 不会自动调它。少注册这个 factory 的症状是
      * 「功能全对、测试全绿、跑几天后内存一路涨」——
-     * 因为半开连接与僵尸连接都不会报任何错。</p>
+     * 因为半开连接与僵尸连接都不会报任何错。
+     * </p>
      */
     @Bean
     public WebSocketHandlerDecoratorFactory danmakuSessionCleanup(DanmakuSessionRegistry sessionRegistry) {

@@ -6,26 +6,11 @@ import org.springframework.util.StringUtils;
 import java.util.List;
 
 /**
- * 公开（匿名可访问）接口的单一事实源。
- *
- * <p>在此之前，「哪些路径不用登录」写在三处且形式互不相认：
- * 网关 yml 的 white-list、common 硬编码的 BUILTIN_EXCLUDES、各服务 yml 的
- * extra-exclude-paths —— 三处不同步的直接后果就是「白名单从未生效」和
- * 「匿名接口被服务拦成 401」两次事故。收敛到这里：改一个接口的匿名性只动一处。</p>
- *
- * <h3>规则口径</h3>
- * <ul>
- *   <li><b>method 为 null</b>：任意方法都公开（登录注册、内部接口）。</li>
- *   <li><b>method 限定 GET</b>：只读公开，写操作仍要求登录 ——
- *       服务内拦截器据此独立判定，绕过网关直连服务时 POST 依然进不来（纵深防御）。</li>
- * </ul>
- *
- * <p>清单依据 {@code frontend/docs/api.md} 第 0.4 节白名单 + 仓储现状
- * （/api/user/check 是注册页的可用性校验，契约表漏列、两处现有配置均已放行，保持不变）。</p>
- *
- * <p>两个消费方挂在同一个接口上：网关过滤器（WebFlux）与各服务的
- * {@code UserContextInterceptor}（Servlet）。AntPathMatcher 是纯路径匹配，
- * 两边通用。</p>
+ * 公开（匿名可访问）接口的单一事实源：网关过滤器（WebFlux）与各服务的
+ * {@code UserContextInterceptor}（Servlet）两个消费方共用。
+ * 收敛前「哪些路径不用登录」散在三处（网关 yml white-list、common 硬编码的 BUILTIN_EXCLUDES、
+ * 各服务 yml 的 extra-exclude-paths）且互不相认，曾导致「白名单从未生效」和
+ * 「匿名接口被服务拦成 401」两次事故；现在改一个接口的匿名性只动这里。
  */
 public final class PublicPaths {
 
@@ -33,6 +18,10 @@ public final class PublicPaths {
     private record Rule(String method, String antPattern) {
     }
 
+    /**
+     * 清单依据 {@code frontend/docs/api.md} 第 0.4 节白名单 + 仓储现状
+     * （/api/user/check 是注册页的可用性校验，契约表漏列、两处现有配置均已放行，保持不变）。
+     */
     private static final List<Rule> RULES = List.of(
             // 登录注册类：请求本身拿不到用户上下文
             new Rule(null, "/api/user/register"),
@@ -51,8 +40,7 @@ public final class PublicPaths {
             new Rule("GET", "/api/content/contents/*"),
             new Rule("GET", "/api/content/tags"),
             new Rule("GET", "/api/interaction/comments"),
-            new Rule("GET", "/api/interaction/danmaku")
-    );
+            new Rule("GET", "/api/interaction/danmaku"));
 
     private static final AntPathMatcher MATCHER = new AntPathMatcher();
 
@@ -61,6 +49,15 @@ public final class PublicPaths {
 
     /**
      * 判定请求是否匿名可访问。
+     *
+     * <p>
+     * 规则口径：
+     * </p>
+     * <ul>
+     * <li><b>method 为 null</b>：任意方法都公开（登录注册、内部接口）。</li>
+     * <li><b>method 限定 GET</b>：只读公开，写操作仍要求登录 ——
+     * 服务内拦截器据此独立判定，绕过网关直连服务时 POST 依然进不来（纵深防御）。</li>
+     * </ul>
      *
      * @param method HTTP 方法名（GET/POST/...），null 视为不限
      * @param uri    请求路径，会先做 cleanPath 规范化，防 /a/b/../c 穿越绕过
