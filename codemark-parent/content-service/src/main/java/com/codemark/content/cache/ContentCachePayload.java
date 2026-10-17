@@ -6,6 +6,7 @@ import com.codemark.content.vo.VideoMetaVO;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -47,4 +48,53 @@ public class ContentCachePayload {
 
     /** 预留字段，恒 null：作者昵称已拍板不缓存，命中仍走 AuthorAssembler 实时取 */
     private AuthorBriefVO author;
+
+    /** L1 进出缓存都必须过这里（B4）：标量逐字段，tags 逐元素，video 整对象 */
+    public ContentCachePayload copy() {
+        ContentCachePayload copy = new ContentCachePayload();
+        copy.setId(id);
+        copy.setUserId(userId);
+        copy.setTitle(title);
+        copy.setType(type);
+        copy.setStatus(status);
+        copy.setContentText(contentText);
+        copy.setLikeCount(likeCount);
+        copy.setCommentCount(commentCount);
+        copy.setCreatedAt(createdAt);
+        copy.setCoverUrl(coverUrl);
+        // tags 必须换新列表 + 新元素，共享元素引用一次 set 就污染原件
+        if (tags != null) {
+            List<TagBriefVO> copiedTags = new ArrayList<>(tags.size());
+            for (TagBriefVO tag : tags) {
+                copiedTags.add(copyTag(tag));
+            }
+            copy.setTags(copiedTags);
+        }
+        copy.setVideo(copyVideo(video));
+        copy.setAuthor(author);
+        return copy;
+    }
+
+    private static TagBriefVO copyTag(TagBriefVO tag) {
+        if (tag == null) {
+            return null;
+        }
+        TagBriefVO copy = new TagBriefVO();
+        copy.setId(tag.getId());
+        copy.setTagName(tag.getTagName());
+        copy.setSort(tag.getSort());
+        return copy;
+    }
+
+    private static VideoMetaVO copyVideo(VideoMetaVO video) {
+        if (video == null) {
+            return null;
+        }
+        VideoMetaVO copy = new VideoMetaVO();
+        copy.setVideoUrl(video.getVideoUrl());
+        copy.setDuration(video.getDuration());
+        copy.setResolution(video.getResolution());
+        copy.setFileSize(video.getFileSize());
+        return copy;
+    }
 }

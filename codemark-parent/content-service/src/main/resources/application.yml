@@ -22,13 +22,15 @@ spring:
       discovery:
         server-addr: localhost:8848
   # Redis（Day26 详情缓存）。⚠️ Boot 3 前缀必须是 spring.data.redis.*，写 spring.redis.*
-  # 会静默回落 localhost；真值在 .env 的 REDIS_HOST/PORT（load-env.sh 映射），超时显式给短值（E7）
+  # 会静默回落 localhost；真值在 .env 的 REDIS_HOST/PORT（IDE 走 launch.json 的
+  # envFile 直读，bash 流走 load-env.sh），超时显式给短值（E7）
   data:
     redis:
-      host: ${SPRING_DATA_REDIS_HOST:localhost}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
       connect-timeout: 500ms
       timeout: 500ms
+      database: 0
   servlet:
     # 三层大小防线的中间层（Nginx client_max_body_size ≥ 这里 ≥ 业务上限 5MB）：
     # 配得比业务上限低，超限请求就进不了 Controller，返回 500 而不是契约规定的 2007。
@@ -80,3 +82,6 @@ codemark:
       enabled: true
       ttl-minutes: 30
       ttl-jitter-minutes: 3
+      # Day27 本地缓存 L1：本地 TTL（秒）就是跨实例一致性窗口，必须短于 ttl-minutes，装配时 fail-fast 校验
+      local-maximum-size: 1000
+      local-ttl-seconds: 30

@@ -35,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
         "codemark.cache.content.enabled=true",
         "codemark.cache.content.ttl-minutes=30",
         "codemark.cache.content.ttl-jitter-minutes=3",
+        "codemark.cache.content.local-maximum-size=1000",
+        "codemark.cache.content.local-ttl-seconds=30",
 })
 class RedisPropertyBindingTest {
 
@@ -70,6 +72,22 @@ class RedisPropertyBindingTest {
     void disabledBindsToFalse() {
         // 用另一个上下文验证「写 false」不会被当成「没配」
         assertThat(env.getProperty("codemark.cache.content.enabled", Boolean.class)).isTrue();
+    }
+
+    @Test
+    @DisplayName("🔴 Day27：L1 参数从配置绑定（kebab-case → 驼峰，写错静默用默认值）")
+    void localCachePropertiesBindFromConfig() {
+        assertThat(cacheProperties.getLocalMaximumSize()).isEqualTo(1000);
+        assertThat(cacheProperties.getLocalTtlSeconds()).isEqualTo(30);
+    }
+
+    @Test
+    @DisplayName("Day27：L1 参数默认值 1000 / 30（不配置时也安全可用）")
+    void localCacheDefaultsAreSane() {
+        CacheProperties defaults = new CacheProperties();
+
+        assertThat(defaults.getLocalMaximumSize()).isEqualTo(1000);
+        assertThat(defaults.getLocalTtlSeconds()).isEqualTo(30);
     }
 
     @Configuration

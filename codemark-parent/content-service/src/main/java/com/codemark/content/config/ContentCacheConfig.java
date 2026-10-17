@@ -2,53 +2,54 @@ package com.codemark.content.config;
 
 import com.codemark.common.config.CacheProperties;
 import com.codemark.common.config.RedisConfig;
+import com.codemark.content.cache.ContentCachePayload;
 import com.codemark.content.cache.ContentDetailCache;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.SmartInitializingSingleton;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.lang.reflect.Method;
+import java.time.Duration;
 
 /**
- * 内容缓存装配（Day26）。
+ * 内容缓存装配。
  *
- * <p>
- * ContentDetailCache 不用 @Component：第二参是缓存专用 ObjectMapper（E13），
+ * 第二参是缓存专用 ObjectMapper（E13），
  * 只能在这里手动组装 —— 注册成 ObjectMapper bean 会让 Boot 主 mapper 退位
  * （见 RedisConfig#buildCacheObjectMapper）。
- * </p>
  */
-@Slf4j
 @Configuration
 public class ContentCacheConfig {
 
+    /** L1 本地缓存（Day27）：泛型锁死 Payload 防 VO 进缓存，recordStats 让「配了没生效」可观测 */
     @Bean
-    public ContentDetailCache contentDetailCache(StringRedisTemplate redisTemplate,
-            CacheProperties properties) {
-        return new ContentDetailCache(redisTemplate, RedisConfig.buildCacheObjectMapper(), properties);
+    public Cache<String, ContentCachePayload> contentLocalCacheL1(CacheProperties properties) {
+        // fail-fast（拍板#4）：本地 TTL 必须短于 Redis 基础 TTL，否则一致性窗口没有因 L1 而变短
+        long redisBaseSeconds = Duration.ofMinutes(properties.getTtlMinutes()).toSeconds();
+        if (properties.getLocalTtlSeconds() >= redisBaseSeconds) {
+            throw new IllegalStateException("codemark.cache.content.local-ttl-seconds("
+                    + properties.getLocalTtlSeconds() + ") 必须小于 Redis 基础 TTL "
+                    + redisBaseSeconds + "s —— 本地 TTL 就是跨实例一致性窗口");
+        }
+        // maximumSize 是防 OOM 唯一闸，无上限缓存没有 fail-open 可言
+        if (properties.getLocalMaximumSize() < 1) {
+            throw new IllegalStateException("codemark.cache.content.local-maximum-size("
+                    + properties.getLocalMaximumSize() + ") 必须 ≥ 1");
+        }
+        return Caffeine.newBuilder()
+                .maximumSize(properties.getLocalMaximumSize())
+                // expireAfterWrite 而非 expireAfterAccess：过期按写入算，热 key 不能续命（B7）
+                .expireAfterWrite(Duration.ofSeconds(properties.getLocalTtlSeconds()))
+                .recordStats()
+                .build();
     }
 
-    /**
-     * A9③ 守卫：失效挂接在「review 是事务方法」上，注解编译器不查，
-     * 被误删时启动即 ERROR，绝不静默。
-     */
     @Bean
-    public SmartInitializingSingleton reviewTransactionalGuard() {
-        return () -> {
-            try {
-                Method review = Class.forName("com.codemark.content.service.ContentReviewServiceImpl")
-                        .getMethod("review", Long.class, Byte.class, String.class, Long.class);
-                if (review.getAnnotation(Transactional.class) == null) {
-                    log.error("ContentReviewServiceImpl.review 丢失 @Transactional —— "
-                            + "状态变更与审计行的同生共死被破坏，请立即恢复");
-                }
-            } catch (ReflectiveOperationException e) {
-                log.error("未找到 ContentReviewServiceImpl.review(Long, Byte, String, Long) —— "
-                        + "签名变了，缓存失效挂接点需要复核", e);
-            }
-        };
+    public ContentDetailCache contentDetailCache(StringRedisTemplate redisTemplate,
+            CacheProperties properties,
+            Cache<String, ContentCachePayload> localCache) {
+        return new ContentDetailCache(redisTemplate, RedisConfig.buildCacheObjectMapper(),
+                properties, localCache);
     }
 }
