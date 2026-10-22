@@ -73,6 +73,15 @@ class NotificationControllerIntegrationTest {
     @BeforeEach
     void clean() {
         jdbcTemplate.update("DELETE FROM notification");
+        jdbcTemplate.update("DELETE FROM content_comment");
+    }
+
+    /** 造一条真实评论：文案摘要取自 content_comment，所以两条评论必须文字不同，判重才只压在索引上 */
+    private void givenComment(long commentId, String text) {
+        jdbcTemplate.update("INSERT INTO content_comment "
+                        + "(id, content_id, user_id, parent_id, content, status, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, 0, ?, 0, '2026-10-19 10:00:00', '2026-10-19 10:00:00')",
+                commentId, CONTENT_ID, ACTOR, text);
     }
 
     private void insertNotification(long id, long receiverId, int type, long relatedId, long actorId) {
@@ -111,6 +120,41 @@ class NotificationControllerIntegrationTest {
                 "SELECT COUNT(*) FROM notification WHERE receiver_id = ?", Integer.class, RECEIVER);
         // ↓ mock 掉 mapper 时这条测试不可能失败 —— 它就是用来验 DDL 的
         assertThat(count).as("uk_receiver_type_biz_actor 必须真的生效").isEqualTo(1);
+    }
+
+    /**
+     * 业务要求：同一个人对同一条内容的<b>不同评论</b>，被回复者要各收到一条通知。
+     *
+     * <p>必须用真库验：唯一索引缺 biz_sub_id 那一列时，两条不同评论会撞同一把键，
+     * 第二条被 1062 吞掉 —— 而应用层的前置判重（文案不同）是<b>放行</b>的。
+     * 两层口径不一致，通知就静默丢了，且日志里只有一行 debug。</p>
+     */
+    @Test
+    @DisplayName("同一个人对同一条内容的两条不同评论 → 各收一条")
+    void differentCommentsOnSameContentEachGetOne() {
+        givenComment(901L, "第一条评论");
+        givenComment(902L, "第二条评论");
+
+        notificationService.notifyComment(RECEIVER, ACTOR, CONTENT_ID, 901L);
+        notificationService.notifyComment(RECEIVER, ACTOR, CONTENT_ID, 902L);
+
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM notification WHERE receiver_id = ?", Integer.class, RECEIVER);
+        // 缺 biz_sub_id 时这里会停在 1
+        assertThat(count).as("不同评论是不同的真实事件，不能被内容级的去重压掉").isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("同一条评论被重复通知 → 仍然只有一条")
+    void sameCommentNotifiesOnlyOnce() {
+        givenComment(901L, "第一条评论");
+
+        notificationService.notifyComment(RECEIVER, ACTOR, CONTENT_ID, 901L);
+        notificationService.notifyComment(RECEIVER, ACTOR, CONTENT_ID, 901L);
+
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM notification WHERE receiver_id = ?", Integer.class, RECEIVER);
+        assertThat(count).as("放宽到评论粒度，不等于同一条评论可以重复通知").isEqualTo(1);
     }
 
     @Test

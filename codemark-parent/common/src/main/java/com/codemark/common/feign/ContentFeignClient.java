@@ -30,21 +30,23 @@ public interface ContentFeignClient {
     Result<List<ContentStatsVO>> getStats(@RequestParam("userIds") List<Long> userIds);
 
     /**
-     * 原子自增点赞数，返回<b>自增后的最新值</b>（Day21，ADR-018 决策 B）。
-
-     * <p>{@code delta} 参数化而不是分两个方法：SQL 是同一句 {@code SET like_count = like_count + #{delta}}，
-     * 分两个方法会让同一句 SQL 出现两次，改的时候容易只改一处。</p>
+     * 点赞一次：内容侧做「仅已发布可赞」的门禁、计数 +1，并回读最新计数与作者（Day21 + 决策 4）。
+     *
+     * <p>门禁与计数在同一条 UPDATE 里，不是「先查状态再加计数」——
+     * 后者两步之间的窗口会让刚被下架的内容依然涨计数。</p>
+     *
+     * <p>失败语义由内容侧决定：内容不存在 → 2001（404）；存在但非已发布 → 2002（403）。
+     * 调用方用 {@code unwrap} 还原成对应异常即可，不要在这里解析。</p>
      */
-    @PostMapping("/internal/contents/{id}/like-count")
-    Result<Integer> addLikeCount(@PathVariable("id") Long id, @RequestParam("delta") int delta);
+    @PostMapping("/internal/contents/{id}/like")
+    Result<ContentLikeOutcomeVO> like(@PathVariable("id") Long id);
 
     /**
      * 原子自减点赞数，返回自减后的值；计数已为 0 时<b>不减</b>并返回 0（Day21 防负数）。
      *
-     * <p>与 {@link #addLikeCount} 分开而不是复用 delta=-1：
-     * 减法必须带 {@code AND like_count > 0}，而加法不需要这个条件。
-     * 合成一个方法就要在 SQL 里写 {@code AND #{delta} >= 0 OR like_count > 0} 这种
-     * 「条件套条件」的表达式，可读性和可测性都变差。</p>
+     * <p>与 {@link #like} 的加法<b>刻意不对称</b>：加法带 {@code status = 1} 门禁
+     * （不可见内容不许被点赞），减法<b>绝不能</b>带 ——
+     * 否则内容一旦下架，用户就撤销不了自己原来的赞。</p>
      */
     @PostMapping("/internal/contents/{id}/like-count/decrease")
     Result<Integer> subLikeCount(@PathVariable("id") Long id);

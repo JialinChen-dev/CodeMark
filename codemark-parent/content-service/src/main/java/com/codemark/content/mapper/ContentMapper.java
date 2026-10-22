@@ -169,8 +169,12 @@ public interface ContentMapper extends BaseMapper<Content> {
      * ⚠️ 计数类字段禁用 {@code updateById} —— 它本质也是读改写
      * （{@code SET like_count = ?} 带上读到的旧值），并发下同样丢。
      * </p>
+     *
+     * <p>⚠️ {@code status = 1} 是点赞门禁，写在同一条 UPDATE 里才原子：先查状态再加计数会留窗口。
+     *  {@code subLikeCountWherePositive} <b>刻意不带</b>它，否则内容下架后用户撤不掉自己的赞。</p>
      */
-    @Update("UPDATE content SET like_count = like_count + #{delta} WHERE id = #{id}")
+    @Update("UPDATE content SET like_count = like_count + #{delta} "
+            + "WHERE id = #{id} AND status = 1")
     int addLikeCount(@Param("id") Long id, @Param("delta") int delta);
 
     /**

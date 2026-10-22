@@ -12,6 +12,7 @@ import com.codemark.common.auth.AuthHeaders;
 import com.codemark.common.cache.CacheChangeType;
 import com.codemark.common.event.ContentChangedEvent;
 import com.codemark.common.feign.ContentCountRow;
+import com.codemark.common.feign.ContentLikeOutcomeVO;
 import com.codemark.common.feign.ContentStatsVO;
 import com.codemark.common.result.PageVO;
 import com.codemark.common.utils.UserContext;
@@ -449,10 +450,31 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
 
     @Override
     public int addLikeCount(Long id, int delta) {
-        requireAffected(baseMapper.addLikeCount(id, delta));
+        if (baseMapper.addLikeCount(id, delta) == 0) {
+            throw classifyZeroAffected(id);
+        }
         // 计数变了必须失效（A10/E1）；只发事件，时机与分级收在监听器
         publishInvalidation(id, CacheChangeType.LIKE_COUNT);
         return readCountOrZero(id);
+    }
+
+    @Override
+    public ContentLikeOutcomeVO likeOnce(Long id) {
+        ContentLikeOutcomeVO outcome = new ContentLikeOutcomeVO();
+        outcome.setLikeCount(addLikeCount(id, 1));
+        // 作者取不到（内容刚被删）就留 null：调用方跳过通知，不猜
+        outcome.setAuthorId(findAuthorId(id));
+        return outcome;
+    }
+
+    /**
+     * 影响 0 行的两种成因回读一次区分：不存在 2001，存在但非已发布 2002。
+     * 门禁本身在 SQL 里，这里只把「为什么 0 行」翻译成前端能提示的码。
+     */
+    private BusinessException classifyZeroAffected(Long id) {
+        return getById(id) == null
+                ? new BusinessException(ErrorCode.CONTENT_NOT_FOUND)
+                : new BusinessException(ErrorCode.CONTENT_FORBIDDEN);
     }
 
     @Override
@@ -461,13 +483,6 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         requireTouched(id, affected);
         publishIfChanged(id, affected);
         return readCountOrZero(id);
-    }
-
-    /** 影响行数是判据：0 = 这条内容不存在。不能靠「先查存在再改」—— 那是 TOCTOU，且两次 SQL */
-    private void requireAffected(int affected) {
-        if (affected == 0) {
-            throw new BusinessException(ErrorCode.CONTENT_NOT_FOUND);
-        }
     }
 
     /** 影响 0 行有两种可能：内容不存在（404），或计数已经是 0（成功返回 0）—— 必须回读才能区分 */

@@ -139,6 +139,38 @@ class NotificationServiceImplTest {
     }
 
     @Nested
+    @DisplayName("文案：只存「发生了什么」，不存「谁做的」")
+    class Text {
+
+        /**
+         * 业务要求（方案乙）：通知正文里<b>不带触发者</b>。
+         *
+         * <p>「谁做的」由前端的 {@code sender} 渲染 —— 昵称实时（改昵称后旧通知跟着变），
+         * 而且不用在点赞这条热路径上多调一次 user-service。</p>
+         *
+         * <p>预期串的来历：前端拼「昵称 + 空格」得到「张三 赞了你的内容」；
+         * 取不到触发者时拼「有人 + 空格」，得到兜底文案「有人赞了你的内容」。
+         * <b>一个恒定串同时满足两种状态</b>，所以正文里绝不能预置「有人」——
+         * 否则能取到昵称时会显示成「张三 有人赞了你的内容」。</p>
+         */
+        @Test
+        @DisplayName("点赞文案是「赞了你的内容」，不带主语「有人」")
+        void likeTextHasNoSubject() {
+            service.notifyLike(RECEIVER, ACTOR, CONTENT_ID);
+
+            assertThat(captureInserted().getContent()).isEqualTo("赞了你的内容");
+        }
+
+        @Test
+        @DisplayName("评论文案以「评论了你的内容：」开头，同样不带主语")
+        void commentTextHasNoSubject() {
+            service.notifyComment(RECEIVER, ACTOR, CONTENT_ID, 900L);
+
+            assertThat(captureInserted().getContent()).startsWith("评论了你的内容：");
+        }
+    }
+
+    @Nested
     @DisplayName("不产生通知的两种情况（契约 3.11 第 6 条）")
     class NoNotification {
 

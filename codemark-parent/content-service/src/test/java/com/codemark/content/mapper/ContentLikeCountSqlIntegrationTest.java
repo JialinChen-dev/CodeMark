@@ -100,6 +100,31 @@ class ContentLikeCountSqlIntegrationTest {
         assertThat(contentMapper.addLikeCount(999999L, 1)).isZero();
     }
 
+    /**
+     * 业务要求（决策 4）：待审核 / 已下架的内容不允许被点赞。
+     *
+     * <p>这一层验的是「门禁是<b>原子</b>的」：条件写在同一条 UPDATE 里，
+     * 而不是「先查状态、再单独加计数」—— 后者两步之间有个窗口，
+     * 内容刚好在这中间被下架时，计数依然会 +1，而作者照样收到通知。
+     * 单测 mock 掉 mapper 是看不见这个的（它只看见「我调了 mapper」）。</p>
+     */
+    @Test
+    @DisplayName("自增：内容存在但已下架（status=2）→ 影响 0 行，计数不变")
+    void incrementOnOffShelfContentAffectsNoRow() {
+        jdbcTemplate.update("UPDATE content SET status = 2 WHERE id = ?", CONTENT_ID);
+
+        assertThat(contentMapper.addLikeCount(CONTENT_ID, 1)).isZero();
+        assertThat(currentCount()).as("不可见内容的点赞数一个都不许涨").isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("自增：内容存在但待审核（status=0）→ 影响 0 行")
+    void incrementOnPendingContentAffectsNoRow() {
+        jdbcTemplate.update("UPDATE content SET status = 0 WHERE id = ?", CONTENT_ID);
+
+        assertThat(contentMapper.addLikeCount(CONTENT_ID, 1)).isZero();
+    }
+
     @Test
     @DisplayName("只读计数：内容不存在返回 null（不是 0，两者语义不同）")
     void readCountReturnsNullWhenMissing() {

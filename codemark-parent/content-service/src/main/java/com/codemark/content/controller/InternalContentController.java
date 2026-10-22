@@ -1,6 +1,7 @@
 package com.codemark.content.controller;
 
 import com.codemark.common.feign.ContentCountRow;
+import com.codemark.common.feign.ContentLikeOutcomeVO;
 import com.codemark.common.feign.ContentStatsVO;
 import com.codemark.common.result.Result;
 import com.codemark.content.service.ContentService;
@@ -75,17 +76,15 @@ public class InternalContentController {
     }
 
     /**
-     * 原子自增点赞数，返回自增后的最新值（Day21）。
+     * 点赞一次：门禁（仅已发布）与计数在同一条 UPDATE 里，并回读作者供发通知。
      *
-     * <p>{@code delta} 放在查询参数而不是请求体：这是一次纯粹的计数变更，
-     * 没有需要校验的字段，POST + query param 最省事，也避免为它建一个只含一个
-     * 整数字段的 DTO。</p>
+     * <p>{@code delta} 版端点已删除：留着它等于留一条能绕过门禁的加计数入口。</p>
      */
-    @Operation(summary = "原子自增点赞数", description = "SQL 内做加法，返回自增后的值；内容不存在返回 2001")
-    @PostMapping("/{id}/like-count")
-    public Result<Integer> addLikeCount(@PathVariable("id") Long id,
-                                        @RequestParam("delta") int delta) {
-        return Result.success(contentService.addLikeCount(id, delta));
+    @Operation(summary = "点赞一次",
+            description = "仅 status=1 可赞；返回最新计数与内容作者。不存在返回 2001，不可见返回 2002")
+    @PostMapping("/{id}/like")
+    public Result<ContentLikeOutcomeVO> like(@PathVariable("id") Long id) {
+        return Result.success(contentService.likeOnce(id));
     }
 
     /**

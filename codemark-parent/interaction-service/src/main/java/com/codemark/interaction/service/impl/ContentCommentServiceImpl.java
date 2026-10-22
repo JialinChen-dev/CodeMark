@@ -385,7 +385,6 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
      * <p>
      * <b>幂等</b>：已删除的再删一次返回成功，不报 3008。
      * 用户重复点删除、或网络重试，不该看到报错。
-     * </p>
      *
      * @param userId        当前用户
      * @param commentId     评论 id

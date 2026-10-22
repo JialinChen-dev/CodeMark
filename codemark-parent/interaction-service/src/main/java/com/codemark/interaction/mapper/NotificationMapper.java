@@ -80,19 +80,18 @@ public interface NotificationMapper extends BaseMapper<Notification> {
      * 「同一人对同一关联对象说过同样的话」是否已通知过（Day27）。
      *
      * <h3>它<b>不是</b>正确性机制</h3>
-     * <p>唯一索引 {@code uk_receiver_type_biz_actor} 只有 4 列，不含 {@code content}。
-     * 而评论通知的 {@code related_id} 按契约必须填 contentId（前端拿它跳内容详情），
-     * 于是「同一个人对同一条内容连发三条评论」在索引看来是同一件事。
-     * 这条查询把 content 补进判重：<b>说了同样的话不重复通知，说了不同的话各有一条</b>。</p>
+     * <p>唯一索引 {@code uk_receiver_type_biz_actor} 是 5 列（含 {@code biz_sub_id}），
+     * 已经能区分「不同的评论」。这条查询是<b>额外</b>的一道：把 {@code content} 也补进判重，
+     * 让「同一个人用一模一样的话连发两条评论」不至于刷屏 ——
+     * <b>说了同样的话不重复通知，说了不同的话各有一条</b>（后者由 {@code biz_sub_id} 保证）。</p>
      *
      * <p>⚠️ 它是<b>前置查询</b>，TOCTOU 与 {@code ContentLikeServiceImpl.insertLikeRow}
      * 的前置查询同一个问题：并发下两个请求可能都查不到、都往下走。
      * 所以它只用来「减少无谓冲突」，<b>真正的唯一性仍然靠唯一索引</b> ——
      * 也就是 {@code NotificationServiceImpl} 里 catch 的那个 DuplicateKeyException。
      *
-     * <p>为什么加这条索引：否则「同一人对同一内容发 3 条评论」每次都要
-     * 靠插入撞唯一索引才发现重复，代价是构造异常 + 回滚，实测比 SELECT 慢数倍。
-     * 这条索引让判重退化成一次索引查找。</p>
+     * <p>为什么加这条索引：否则重复触发每次都要靠插入撞唯一索引才发现，
+     * 代价是构造异常 + 回滚，实测比 SELECT 慢数倍。这条索引让判重退化成一次索引查找。</p>
      */
     @Select("SELECT COUNT(*) FROM notification "
             + "WHERE receiver_id = #{receiverId} AND type = #{type} "

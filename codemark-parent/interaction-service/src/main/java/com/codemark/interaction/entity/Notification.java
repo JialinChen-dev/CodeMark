@@ -45,6 +45,19 @@ public class Notification implements Serializable {
     private Long relatedId;
 
     /**
+     * 同一关联对象下的<b>具体业务记录</b>：评论通知填 commentId，其余类型恒 0。
+     *
+     * <p>为什么需要这一列：{@code related_id} 对评论通知必须填 contentId（前端拿它跳转），
+     * 于是唯一索引会把「同一个人对同一条内容的多条评论」压成一条 —— 话不一样，被回复者却收不到。
+     * 拆出这一列后，{@code related_id} 只管跳转，去重粒度由它负责。</p>
+     *
+     * <p>NOT NULL DEFAULT 0，理由同 {@link #actorId}：MySQL 唯一索引不认为两个 NULL 互为重复。</p>
+     */
+    @Schema(description = "同一关联下的具体业务记录ID（评论通知=评论ID，其余=0）")
+    @TableField("biz_sub_id")
+    private Long bizSubId;
+
+    /**
      * 触发者用户ID，<b>0 = 系统通知（无触发者）</b>。
      *
      * <p>⚠️ 必须 NOT NULL，且 0 是哨兵值 —— 这是 Day23 的地基：</p>

@@ -1,6 +1,7 @@
 package com.codemark.content.service;
 
 import com.codemark.common.feign.ContentCountRow;
+import com.codemark.common.feign.ContentLikeOutcomeVO;
 import com.codemark.common.feign.ContentStatsVO;
 import com.codemark.common.result.PageVO;
 import com.codemark.common.utils.UserContext;
@@ -49,7 +50,6 @@ public interface ContentService extends IService<Content> {
     /**
      * 内容搜索（公开接口，契约 api.md 2.10）。
      *
-     * <h3>⚠️ 为什么 keyword 校验在这里，而不在 Controller 的 {@code @RequestParam}</h3>
      * <p>契约要求「keyword 为空 → <b>400</b>，不是 200 + 空结果」。
      * 两者对前端的含义完全不同：400 是「请提示用户输入」，
      * 空结果是「搜了但没找到，显示空态」。混成一种，界面就分不清这两件事。</p>
@@ -104,9 +104,18 @@ public interface ContentService extends IService<Content> {
     /**
      * 原子自增点赞数，返回自增后的最新值（Day21，ADR-018 决策 B）。
      *
-     * <p>内容不存在抛 {@code CONTENT_NOT_FOUND}（2001）。</p>
+     * <p>门禁写在 SQL 里：只有 {@code status = 1}（已发布）的内容能加计数。
+     * 影响 0 行时回读一次分类 —— 内容不存在抛 2001，存在但非已发布抛 2002。</p>
      */
     int addLikeCount(Long id, int delta);
+
+    /**
+     * 点赞一次：调用 {@link #addLikeCount} 并带回内容作者（决策 4）。
+     *
+     * <p>作者是发点赞通知的必需项，与计数合成一次调用可省一次跨服务往返；
+     * 内容已被删除时 {@code authorId} 为 null，调用方跳过通知，不猜。</p>
+     */
+    ContentLikeOutcomeVO likeOnce(Long id);
 
     /**
      * 原子自减点赞数，计数已为 0 时不减并返回 0（Day21 防负数）。

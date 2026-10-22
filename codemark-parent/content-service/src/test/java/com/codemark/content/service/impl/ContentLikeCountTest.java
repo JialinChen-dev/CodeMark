@@ -4,6 +4,7 @@ import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
 import com.codemark.content.entity.Content;
 import com.codemark.content.mapper.ContentMapper;
+import com.codemark.content.service.ContentStatusMachine;
 import com.codemark.content.support.MybatisPlusTestSupport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 /**
@@ -65,14 +67,56 @@ class ContentLikeCountTest {
     }
 
     @Test
-    @DisplayName("自增：影响 0 行 = 内容不存在 → 抛 2001")
+    @DisplayName("自增：影响 0 行 + 回读为 null = 内容不存在 → 抛 2001")
     void addThrowsWhenContentMissing() {
         when(contentMapper.addLikeCount(eq(CONTENT_ID), anyInt())).thenReturn(0);
+        // lenient：回读这条分支是「0 行 → 分类」修好之后才会真的走到，
+        // 现在实现还不回读，严格模式下会被判成无用打桩
+        lenient().when(contentMapper.selectById(CONTENT_ID)).thenReturn(null);
 
         assertThatThrownBy(() -> contentService.addLikeCount(CONTENT_ID, 1))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getCode())
                 .isEqualTo(ErrorCode.CONTENT_NOT_FOUND.getCode());
+    }
+
+    /**
+     * 业务要求（决策 4 + 方案B）：<b>待审核 / 已下架的内容不允许被点赞</b> ——
+     * 点赞是用来给广大用户展现的，给待审核作品点赞没有意义。
+     *
+     * <p>预期值「2002」来自既有错误码表本身（2002 就是「内容不可见」），
+     * 不是从实现反推的：影响 0 行有两种成因，必须靠回读内容当前状态区分，
+     * 「不存在」和「存在但不可见」要给不同的码，否则前端没法提示对的话。</p>
+     */
+    @Test
+    @DisplayName("自增：影响 0 行 + 回读为已下架 → 抛 2002（内容存在但不可见）")
+    void addThrowsForbiddenWhenOffShelf() {
+        when(contentMapper.addLikeCount(eq(CONTENT_ID), anyInt())).thenReturn(0);
+        when(contentMapper.selectById(CONTENT_ID)).thenReturn(contentWithStatus(ContentStatusMachine.OFF_SHELF));
+
+        assertThatThrownBy(() -> contentService.addLikeCount(CONTENT_ID, 1))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getCode())
+                .isEqualTo(ErrorCode.CONTENT_FORBIDDEN.getCode());
+    }
+
+    @Test
+    @DisplayName("自增：影响 0 行 + 回读为待审核 → 同样抛 2002")
+    void addThrowsForbiddenWhenPending() {
+        when(contentMapper.addLikeCount(eq(CONTENT_ID), anyInt())).thenReturn(0);
+        when(contentMapper.selectById(CONTENT_ID)).thenReturn(contentWithStatus(ContentStatusMachine.PENDING));
+
+        assertThatThrownBy(() -> contentService.addLikeCount(CONTENT_ID, 1))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getCode())
+                .isEqualTo(ErrorCode.CONTENT_FORBIDDEN.getCode());
+    }
+
+    private Content contentWithStatus(byte status) {
+        Content content = new Content();
+        content.setId(CONTENT_ID);
+        content.setStatus(status);
+        return content;
     }
 
     @Test

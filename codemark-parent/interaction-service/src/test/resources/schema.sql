@@ -82,19 +82,22 @@ CREATE INDEX IF NOT EXISTS idx_content_status_created ON content_comment (conten
 --   哨兵值 0 的含义：actor_id=0 → 系统通知（无触发者）。
 --   related_id=0 → 无关联业务（系统通知）。1/2/3 类型的通知 related_id 必非 0。
 --
--- ⚠️ uk 的四列 = 业务上「同一件事」的定义，少一列会漏通知，多一列会刷屏。
+-- ⚠️ uk 的五列 = 业务上「同一件事」的定义，少一列会漏通知，多一列会刷屏。
 --   对应症状：缺 actor_id → 「我先点赞占位，别人点赞我收不到」。
+--   ⚠️ 第五列 biz_sub_id 是后补的：缺它 → 「同一个人对同一条内容的多条评论压成一条」，
+--   话明明不同，被回复者却只收到第一条（前端跳转用的 related_id 仍然是 contentId）。
 CREATE TABLE IF NOT EXISTS notification (
     id          BIGINT PRIMARY KEY,
     receiver_id BIGINT       NOT NULL,
     type        TINYINT      NOT NULL,
     content     VARCHAR(255) NOT NULL,
     related_id  BIGINT       NOT NULL DEFAULT 0,
+    biz_sub_id  BIGINT       NOT NULL DEFAULT 0,
     actor_id    BIGINT       NOT NULL DEFAULT 0,
     is_read     TINYINT      NOT NULL DEFAULT 0,
     created_at  DATETIME,
     updated_at  DATETIME,
-    CONSTRAINT uk_receiver_type_biz_actor UNIQUE (receiver_id, type, related_id, actor_id)
+    CONSTRAINT uk_receiver_type_biz_actor UNIQUE (receiver_id, type, related_id, actor_id, biz_sub_id)
 );
 
 -- 契约 3.9 列表：receiver_id + is_read 过滤 + created_at 倒序

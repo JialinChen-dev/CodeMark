@@ -3,6 +3,7 @@ package com.codemark.interaction.service;
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
 import com.codemark.common.feign.ContentFeignClient;
+import com.codemark.common.feign.ContentLikeOutcomeVO;
 import com.codemark.common.result.Result;
 import com.codemark.interaction.dto.LikeResultVO;
 import com.codemark.interaction.entity.ContentLike;
@@ -62,9 +63,19 @@ class ContentLikeServiceImplTest {
     private ContentLikeMapper contentLikeMapper;
     @Mock
     private ContentFeignClient contentFeignClient;
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private ContentLikeServiceImpl service;
+
+    /** 内容侧点赞成功的返回值：计数 + 内容作者（作者参与发通知） */
+    private static Result<ContentLikeOutcomeVO> likeSucceeded(int likeCount) {
+        ContentLikeOutcomeVO outcome = new ContentLikeOutcomeVO();
+        outcome.setLikeCount(likeCount);
+        outcome.setAuthorId(9L);
+        return Result.success(outcome);
+    }
 
     @BeforeAll
     static void initMpMetadata() {
@@ -94,7 +105,7 @@ class ContentLikeServiceImplTest {
             assertThat(actual.getLikeCount()).isEqualTo(43);
             // 「重复点赞返回 200」的代价就在这里：必须证明没有第二次写
             verify(contentLikeMapper, never()).insert(any());
-            verify(contentFeignClient, never()).addLikeCount(anyLong(), anyInt());
+            verify(contentFeignClient, never()).like(anyLong());
         }
     }
 
@@ -116,7 +127,7 @@ class ContentLikeServiceImplTest {
             assertThat(actual.getLikeCount()).isEqualTo(8);
             // 关键断言：计数只能被改一次。1062 意味着另一个请求已经加了，
             // 这里再 +1 就双加了。
-            verify(contentFeignClient, never()).addLikeCount(anyLong(), anyInt());
+            verify(contentFeignClient, never()).like(anyLong());
         }
 
         @Test
@@ -140,14 +151,14 @@ class ContentLikeServiceImplTest {
         void insertsAndIncrements() {
             when(contentLikeMapper.selectCount(any())).thenReturn(0L);
             when(contentLikeMapper.insert(any())).thenReturn(1);
-            when(contentFeignClient.addLikeCount(eq(CONTENT_ID), anyInt())).thenReturn(Result.success(1));
+            when(contentFeignClient.like(CONTENT_ID)).thenReturn(likeSucceeded(1));
 
             LikeResultVO actual = service.like(CONTENT_ID, USER_ID);
 
             assertThat(actual.getLiked()).isTrue();
             assertThat(actual.getLikeCount()).isEqualTo(1);
             verify(contentLikeMapper, times(1)).insert(any());
-            verify(contentFeignClient, times(1)).addLikeCount(CONTENT_ID, 1);
+            verify(contentFeignClient, times(1)).like(CONTENT_ID);
         }
     }
 
@@ -248,7 +259,7 @@ class ContentLikeServiceImplTest {
         void throwsContentNotFound() {
             when(contentLikeMapper.selectCount(any())).thenReturn(0L);
             when(contentLikeMapper.insert(any())).thenReturn(1);
-            when(contentFeignClient.addLikeCount(eq(CONTENT_ID), anyInt()))
+            when(contentFeignClient.like(CONTENT_ID))
                     .thenReturn(Result.fail(ErrorCode.CONTENT_NOT_FOUND));
 
             assertThatThrownBy(() -> service.like(CONTENT_ID, USER_ID))

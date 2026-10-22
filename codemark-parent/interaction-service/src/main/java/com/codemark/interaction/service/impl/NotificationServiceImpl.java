@@ -90,7 +90,7 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
 
     @Override
     public void notifyLike(Long receiverId, Long actorId, Long contentId) {
-        notify(receiverId, actorId, TYPE_LIKE, contentId, "有人赞了你的内容");
+        notify(receiverId, actorId, TYPE_LIKE, contentId, NO_RELATION, "赞了你的内容");
     }
 
     /**
@@ -117,8 +117,10 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
      */
     @Override
     public void notifyComment(Long receiverId, Long actorId, Long contentId, Long commentId) {
+        // bizSubId = commentId：去重粒度落在「哪条评论」上，而不是「哪条内容」上
         notify(receiverId, actorId, TYPE_COMMENT, contentId,
-                "有人评论了你的内容：" + preview(commentId));
+                commentId == null ? NO_RELATION : commentId,
+                "评论了你的内容：" + preview(commentId));
     }
 
     /**
@@ -158,7 +160,8 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
      */
     @Override
     public void notifySystem(Long receiverId, String content) {
-        notify(receiverId, NotificationAssembler.SENTINEL_ACTOR, TYPE_SYSTEM, NO_RELATION, content);
+        notify(receiverId, NotificationAssembler.SENTINEL_ACTOR, TYPE_SYSTEM, NO_RELATION,
+                NO_RELATION, content);
     }
 
     /**
@@ -179,7 +182,7 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
                     "通知类型只能是 " + NotificationType.LIKE + "-" + NotificationType.REVIEW);
         }
-        return notify(receiverId, actorId, type.byteValue(), relatedId, content);
+        return notify(receiverId, actorId, type.byteValue(), relatedId, NO_RELATION, content);
     }
 
     /**
@@ -192,10 +195,13 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
      * 绝不外抛 —— 外抛会让"点赞 → 取消 → 再点赞"的用户看到报错。
      * </p>
      *
-     * @param relatedId 关联业务 ID；系统通知传 {@link #NO_RELATION}
+     * @param relatedId 关联业务 ID（前端跳转依据）；系统通知传 {@link #NO_RELATION}
+     * @param bizSubId  同一关联下的具体记录 ID（评论通知=评论 ID），其余类型传 {@link #NO_RELATION}
      */
-    private Long notify(Long receiverId, Long actorId, byte type, Long relatedId, String content) {
-        // 过滤 1：自己操作自己不通知。放在最前面，连类型判断都不做。
+    private Long notify(Long receiverId, Long actorId, byte type, Long relatedId,
+                        Long bizSubId, String content) {
+        // 过滤 1：没有接收人（内容作者已注销等）或自己操作自己，都不通知。
+        // 合成一个卫语句：receiverId 为 null 时 equals 会 NPE，短路顺带把它挡住了。
         if (receiverId == null || receiverId.equals(actorId)) {
             // 用户点赞自己内容后收到通知，是最常见也最招人烦的 bug。
             // 业务规定如此，不是优化。
@@ -205,26 +211,15 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
             // 都不该打断审核流程 —— 所以 0 既是「没发出去」也是「不需要发」。
             return NOT_SENT;
         }
-        // 过滤 2：没有接收人就没法通知（内容作者已注销等）。null 不是 0，
-        // 直接 return 比发出一个收件人=0 的通知安全得多。
-        if (receiverId == null) {
-            return NOT_SENT;
-        }
 
-        // 过滤 3：同一接收人 + 同一类型 + 同一关联 + 同一触发者 + **同一文案** 已通知过。
+        // 过滤 2：同一接收人 + 同一类型 + 同一关联 + 同一触发者 + **同一文案** 已通知过。
         //
-        // ⚠️ 为什么需要它：唯一索引是 4 列，不含 content。
-        // 而评论通知的 relatedId 按契约必须填 contentId（前端要拿它跳转），
-        // 于是「同一个人对同一条内容连发三条评论」在索引看来是**同一件事**，
-        // 只留第一条 —— 后两条的话明明不同，被回复者却收不到。
-        //
-        // 所以把「文案」补进判重：**说了同样的话**不重复通知，
-        // **说了不同的话**各有一条。这样既压住了刷屏，又不丢真实事件。
+        // ⚠️ 唯一索引（5 列，含 bizSubId）已经能区分不同的评论，所以本查询的职责
+        // **只剩下**「压住文案一模一样的重复」—— 同一个人用完全相同的话连发，不该刷屏。
         //
         // ⚠️ 这是应用层前置查询，**不保证正确性**：并发下两个请求可能都查不到、
         // 都往下走。所以它只是「减少无谓冲突」，真正的唯一性仍靠索引兜底
         // （下面 catch DuplicateKeyException 才是正确性来源）。
-        // 这里刻意不把它当正确性机制 —— 否则会有人以为去掉索引也没事。
         if (alreadyNotifiedWithSameText(receiverId, type, relatedId, actorId, content)) {
             return ALREADY_EXISTS;
         }
@@ -234,6 +229,7 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
         n.setActorId(actorId == null ? NotificationAssembler.SENTINEL_ACTOR : actorId);
         n.setType(type);
         n.setRelatedId(relatedId == null ? NO_RELATION : relatedId);
+        n.setBizSubId(bizSubId == null ? NO_RELATION : bizSubId);
         n.setContent(content);
         n.setIsRead(UNREAD);
 
@@ -241,8 +237,8 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
             baseMapper.insert(n);
             return n.getId();
         } catch (DuplicateKeyException e) {
-            // ← Day23 的 L1：唯一索引 uk_receiver_type_biz_actor 是唯一正确性来源。
-            // 应用层没有前置查询（冲突率低时它反而拖慢主流程），
+            // ← 唯一索引 uk_receiver_type_biz_actor 是唯一正确性来源（5 列，含 bizSubId）。
+            // 上面那道前置查询只减少无谓冲突，它拦不住的重复最终都落到这一刻；
             // 冲突就意味着「这件事通知过了」，是正常路径不是错误。
             //
             // ⚠️ 绝对不要外抛：用户「点赞 → 取消 → 再点赞」会看到报错，

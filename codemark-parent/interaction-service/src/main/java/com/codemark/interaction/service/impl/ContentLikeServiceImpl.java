@@ -3,12 +3,16 @@ package com.codemark.interaction.service.impl;
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
 import com.codemark.common.feign.ContentFeignClient;
+import com.codemark.common.feign.ContentLikeOutcomeVO;
 import com.codemark.common.result.Result;
 import com.codemark.interaction.dto.LikeResultVO;
 import com.codemark.interaction.entity.ContentLike;
 import com.codemark.interaction.mapper.ContentLikeMapper;
 import com.codemark.interaction.service.ContentLikeService;
+import com.codemark.interaction.service.NotificationService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -21,10 +25,15 @@ import java.util.List;
 public class ContentLikeServiceImpl extends ServiceImpl<ContentLikeMapper, ContentLike>
         implements ContentLikeService {
 
-    private final ContentFeignClient contentFeignClient;
+    private static final Logger log = LoggerFactory.getLogger(ContentLikeServiceImpl.class);
 
-    public ContentLikeServiceImpl(ContentFeignClient contentFeignClient) {
+    private final ContentFeignClient contentFeignClient;
+    private final NotificationService notificationService;
+
+    public ContentLikeServiceImpl(ContentFeignClient contentFeignClient,
+                                  NotificationService notificationService) {
         this.contentFeignClient = contentFeignClient;
+        this.notificationService = notificationService;
     }
 
     /**
@@ -58,7 +67,52 @@ public class ContentLikeServiceImpl extends ServiceImpl<ContentLikeMapper, Conte
             // 这里再 +1 就双加了，所以只读计数不加。
             return new LikeResultVO(true, readLikeCount(contentId));
         }
-        return new LikeResultVO(true, addLikeCount(contentId));
+        ContentLikeOutcomeVO outcome = countOnce(contentId, userId);
+        notifyAuthor(outcome, contentId, userId);
+        return new LikeResultVO(true, outcome.getLikeCount());
+    }
+
+    /** 真正的首次点赞：内容侧做门禁与计数。被门禁否掉时要撤掉刚插入的行，否则留下「已点赞但计数没涨」的脏行。 */
+    private ContentLikeOutcomeVO countOnce(Long contentId, Long userId) {
+        try {
+            return unwrap(contentFeignClient.like(contentId));
+        } catch (BusinessException e) {
+            compensateRejectedLike(contentId, userId, e);
+            throw e;
+        }
+    }
+
+    /**
+     * 计数成功后再发通知：计数没成就说明门禁否掉了这次点赞，不该发「有人赞了你」。
+     * 通知是旁路，发不出去只 warn —— 点赞已经落库，不能反过来变 500。
+     */
+    private void notifyAuthor(ContentLikeOutcomeVO outcome, Long contentId, Long userId) {
+        Long authorId = outcome == null ? null : outcome.getAuthorId();
+        if (authorId == null) {
+            return;
+        }
+        try {
+            notificationService.notifyLike(authorId, userId, contentId);
+        } catch (Exception e) {
+            log.warn("点赞通知发送失败（不影响点赞本身）：contentId={} err={}", contentId, e.getMessage());
+        }
+    }
+
+    /**
+     * 被门禁否掉的点赞要撤掉刚插入的行，否则留下「已点赞但计数没涨」的脏行。
+     * 只有明确的不可见/不存在才删：不确定的失败保留行 —— 宁可少计数（对账能补），也不要多计数（只能重算）。
+     */
+    private void compensateRejectedLike(Long contentId, Long userId, BusinessException cause) {
+        if (cause.getCode() != ErrorCode.CONTENT_NOT_FOUND.getCode()
+                && cause.getCode() != ErrorCode.CONTENT_FORBIDDEN.getCode()) {
+            return;
+        }
+        try {
+            removeLikeRow(contentId, userId);
+        } catch (Exception e) {
+            log.error("点赞行补偿删除失败，可能留下未计数入选的幻影行：contentId={} userId={}",
+                    contentId, userId, e);
+        }
     }
 
     @Override
@@ -138,10 +192,6 @@ public class ContentLikeServiceImpl extends ServiceImpl<ContentLikeMapper, Conte
                         .eq(ContentLike::getUserId, userId));
     }
 
-    private int addLikeCount(Long contentId) {
-        return unwrap(contentFeignClient.addLikeCount(contentId, 1));
-    }
-
     private int decreaseLikeCount(Long contentId) {
         return unwrap(contentFeignClient.subLikeCount(contentId));
     }
@@ -155,7 +205,7 @@ public class ContentLikeServiceImpl extends ServiceImpl<ContentLikeMapper, Conte
      * 这里把 code 还原成异常，让 GlobalExceptionHandler 统一转 HTTP 状态，
      * 而不是让每个调用点各写一遍 if (code != 200)。
      */
-    private int unwrap(Result<Integer> result) {
+    private <T> T unwrap(Result<T> result) {
         if (result.isSuccess()) {
             return result.getData();
         }
