@@ -78,6 +78,23 @@
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
 
+        <!-- Day28 弹幕限流共享计数。⚠️ Redisson 不在 Boot BOM 里，版本必须手写：
+             3.27.0 起内置 redisson-spring-data-32，与 Boot 3.2.5 / Spring Data Redis 3.2.x 对齐；
+             选 3.26.x 会在运行时抛 NoSuchMethodError。只引 starter，不要同时引裸 redisson。 -->
+        <dependency>
+            <groupId>org.redisson</groupId>
+            <artifactId>redisson-spring-boot-starter</artifactId>
+            <version>3.27.2</version>
+        </dependency>
+        <!-- Redisson 的 API 签名带 JSR-305 注解（javax.annotation.meta.When），
+             JDK 17 的 javac 解析这些签名时需要它在编译期类路径上；运行期不需要。 -->
+        <dependency>
+            <groupId>com.google.code.findbugs</groupId>
+            <artifactId>jsr305</artifactId>
+            <version>3.0.2</version>
+            <scope>provided</scope>
+        </dependency>
+
         <!-- Day19：STOMP over WebSocket（api.md 3.8）。
              这个 starter 会自动装配 EnableWebSocketMessageBroker 的基础设施，
              我们只提供 @EnableWebSocketMessageBroker 配置 + 握手拦截器。

@@ -52,6 +52,9 @@ public enum ErrorCode {
     NOTIFICATION_NOT_FOUND(3007, "通知不存在", HttpStatus.NOT_FOUND),
     REPLY_TARGET_NOT_FOUND(3008, "要回复的评论不存在或已被删除", HttpStatus.NOT_FOUND),
     CANNOT_REPLY_SELF(3009, "不能回复自己的评论", HttpStatus.BAD_REQUEST),
+    // 3010 = 限流后端（Redis）不可用时的降级态拒绝。它和 3006 必须分开：
+    // 3006 是"你发太快"，3010 是"我们现在发不出去"，用户下一步动作不同。
+    DANMAKU_RATE_LIMIT_DEGRADED(3010, "弹幕暂时发不出去，请稍后重试", HttpStatus.SERVICE_UNAVAILABLE),
 
     // ---------- 4xxx 后台管理域（Day24） ----------
     //

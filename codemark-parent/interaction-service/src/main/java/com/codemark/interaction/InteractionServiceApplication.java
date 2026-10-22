@@ -2,19 +2,14 @@ package com.codemark.interaction;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.redis.RedisReactiveAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.ComponentScan;
 
-@SpringBootApplication(exclude = {
-        RedisAutoConfiguration.class,
-        RedisReactiveAutoConfiguration.class,
-        RedisRepositoriesAutoConfiguration.class,
-})
+// Day28：去掉 RedisAutoConfiguration / RedisReactiveAutoConfiguration / RedisRepositoriesAutoConfiguration
+// 三个 exclude —— 弹幕限流要走 Redis 共享计数（DanmakuRateLimiter 的注释里已预告）。
+// 当初排除的理由是"服务里没有任何 Redis 客户端依赖"，这个前提今天不再成立。
+@SpringBootApplication
 // 与 content-service 同理：默认扫描范围不含 com.codemark.common，
 // 会把 JacksonConfig（Long→String / ISO 时间）、MyMetaObjectHandler（自动填充时间）、
 // GlobalExceptionHandler（统一异常）全部漏掉。多个 @ComponentScan 时自己的包不能漏写。

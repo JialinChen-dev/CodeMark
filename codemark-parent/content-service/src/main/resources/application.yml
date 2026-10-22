@@ -6,6 +6,12 @@ server:
     max-swallow-size: -1
 
 spring:
+  # 启动时直接加载仓库根 .env：和 interaction-service 同一套机制，避免 IDEA 运行配置
+  # 没注入变量时 Redis 静默回落 localhost（缓存全部 fail-open、等于没开）。文件不存在则跳过。
+  config:
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:../../.env[.properties]
   application:
     name: content-service
   # 数据源配置
@@ -21,9 +27,26 @@ spring:
     nacos:
       discovery:
         server-addr: localhost:8848
+    # Feign 超时（Day13 决策 5）。⚠️ 前缀必须是 spring.cloud.openfeign.client.config.*：
+    # 原先写在顶层 feign.client.config.* —— 配了不报错，但**完全不生效**，
+    # 实测 Day28 用黑洞地址验证：配置的 500ms 连接超时实际走了默认 10s。
+    # 作者信息是旁路数据源，user-service 抖动时 AuthorAssembler 降级占位昵称 ——
+    # 超时必须短，否则列表会被拖死。
+    openfeign:
+      client:
+        config:
+          user-service:
+            connect-timeout: 1000
+            read-timeout: 2000
+          # 点赞态（旁路字段）。超时必须短：interaction-service 抖动时
+          # LikeStatusAssembler 会降级成 liked=false，而降级只有在「快速失败」时才有意义 ——
+          # 默认 60s 的话，用户会先看着转圈等到超时，才看到那颗按钮没亮。
+          interaction-service:
+            connect-timeout: 500
+            read-timeout: 1000
   # Redis（Day26 详情缓存）。⚠️ Boot 3 前缀必须是 spring.data.redis.*，写 spring.redis.*
-  # 会静默回落 localhost；真值在 .env 的 REDIS_HOST/PORT（IDE 走 launch.json 的
-  # envFile 直读，bash 流走 load-env.sh），超时显式给短值（E7）
+  # 会静默回落 localhost；真值在 .env 的 REDIS_HOST/PORT（上方 spring.config.import
+  # 启动时直接读取），超时显式给短值（E7）
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -49,21 +72,6 @@ mybatis-plus:
 
 # 公开路径已收敛到 common 的 PublicPaths（api.md 0.4），网关与服务内拦截器共享同一份规则，
 # 不再需要 extra-exclude-paths。方法语义（GET 公开 / POST 要登录）也由 PublicPaths 统一判定。
-
-# Feign 超时（Day13 决策 5）：作者信息是旁路数据源，user-service 抖动时
-# AuthorAssembler 捕获异常降级占位昵称 —— 超时必须短，否则列表会被拖死
-feign:
-  client:
-    config:
-      user-service:
-        connect-timeout: 1000
-        read-timeout: 2000
-      # 点赞态（旁路字段）。超时必须短：interaction-service 抖动时
-      # LikeStatusAssembler 会降级成 liked=false，而降级只有在「快速失败」时才有意义 ——
-      # 默认 60s 的话，用户会先看着转圈等到超时，才看到那颗按钮没亮。
-      interaction-service:
-        connect-timeout: 500
-        read-timeout: 1000
 
 # 上传文件落盘根目录（不写死在代码里：换机器 / 换环境 / 换挂载盘都不用重新打包）。
 # ⚠️ 必须与 Nginx 的 `location /media/ { alias <这个目录>; }` 是同一个目录（Day17 已配：D:/codemark-media），

@@ -58,6 +58,8 @@ export const ErrorCode = {
   NOTIFICATION_NOT_FOUND: 3007,
   COMMENT_PARENT_NOT_FOUND: 3008,
   COMMENT_SELF_REPLY: 3009,
+  /** 弹幕限流后端（Redis）不可用期间的降级态拒绝：不是"你发太快"，重试时机也不同 */
+  DANMAKU_TEMPORARILY_UNAVAILABLE: 3010,
 
   /** 网关 9xxx */
   GATEWAY_RATE_LIMITED: 9001,
@@ -123,6 +125,7 @@ const MESSAGES: Record<number, string> = {
   [ErrorCode.NOTIFICATION_NOT_FOUND]: '这条通知不存在。',
   [ErrorCode.COMMENT_PARENT_NOT_FOUND]: '要回复的评论不存在，可能已被删除。',
   [ErrorCode.COMMENT_SELF_REPLY]: '不能回复自己的评论。',
+  [ErrorCode.DANMAKU_TEMPORARILY_UNAVAILABLE]: '弹幕暂时发不出去，等会儿再试。',
 
   [ErrorCode.GATEWAY_RATE_LIMITED]: '当前访问人数较多，请稍后再试。',
   [ErrorCode.SERVICE_UNAVAILABLE]: '服务暂时不可用，请稍后重试。',

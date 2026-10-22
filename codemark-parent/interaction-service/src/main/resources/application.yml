@@ -2,6 +2,12 @@ server:
   port: 8083
 
 spring:
+  # 启动时直接加载仓库根 .env：Redisson 在创建 bean 阶段就会连 Redis，缺 REDIS_HOST 会直接启动失败。
+  # 别依赖 IDE 运行配置里手填环境变量（那样 .env 形同虚设）；文件不存在时静默跳过，部署环境照常用环境变量。
+  config:
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:../../.env[.properties]
   application:
     name: interaction-service
   # 数据源配置
@@ -10,10 +16,33 @@ spring:
     username: root
     password: 1234
     driver-class-name: com.mysql.cj.jdbc.Driver
+  # Redis（Day28 弹幕限流共享计数）。⚠️ Boot 3 前缀必须是 spring.data.redis.*：
+  # 写成 spring.redis.* 不报错，只会静默回落 localhost。真值在 .env 的 REDIS_HOST/PORT。
+  # 超时给短值：后端抖一下就该快速走降级本地计数，不能让发弹幕的线程挂着等。
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 500ms
+      timeout: 500ms
+      database: 0
   cloud:
     nacos:
       discovery:
         server-addr: localhost:8848
+    # Feign 超时（Day28）。interaction → content 调的全是单行 SQL（点赞计数、存在性、作者），
+    # 但此前没配超时 → 默认 connect 10s / read 60s，对端一慢就把用户和 Tomcat 线程一起挂住。
+    # ⚠️ 前缀必须是 spring.cloud.openfeign.client.config.*：写成顶层的 feign.client.config.*
+    # 不报错，只是静默用默认值（实测：黑洞地址下 500ms 的配置仍挂了 10.6s 才失败）。
+    openfeign:
+      client:
+        config:
+          content-service:
+            connect-timeout: 500
+            read-timeout: 1000
+
+# ⚠️ Feign 超时写在上面 spring.cloud.openfeign.client.config.* 里，不要再放顶层 feign.client.config.* ——
+# 那套前缀在本项目的 Spring Cloud 版本下不生效（配了不报错，静默走默认 10s/60s）。
 
 # MyBatis-Plus 配置
 mybatis-plus:
