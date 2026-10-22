@@ -179,7 +179,7 @@ UPDATE content SET view_count = view_count + 1 WHERE id = ?;
 >
 > **两个决策互锁**：异步会显著**拉长**读改写的时间窗口（线程池排队 + 调度抖动），所以敢异步的前提是 `setSql("view_count = view_count + 1")` 把读和写压进同一条语句、同一个行锁。
 
-⚠️ **待修（未改代码）**：`VIEW_COUNT_EXECUTOR` 用 `Executors.newFixedThreadPool` → 内部无界队列，堆积会 OOM（《阿里巴巴 Java 开发手册》并发处理一节明令禁止用 `Executors` 创建线程池，📌 原文待核）。应显式 `ThreadPoolExecutor` + 有界队列 + `DiscardPolicy`；**不能**用 `CallerRunsPolicy`，那会让 Tomcat 线程亲自执行 +1，等于把副作用塞回主链路。
+✅ **已修**：`VIEW_COUNT_EXECUTOR` 原用 `Executors.newFixedThreadPool` → 内部无界队列，堆积会 OOM（《阿里巴巴 Java 开发手册》并发处理一节明令禁止用 `Executors` 创建线程池）。现改为显式 `ThreadPoolExecutor(2, 2, 0L, MILLISECONDS, ArrayBlockingQueue(100), daemon 工厂, DiscardPolicy)`；**没有**用 `CallerRunsPolicy`，那会让 Tomcat 线程亲自执行 +1，等于把副作用塞回主链路。
 
 ### 补讲四 · 详情复用列表：四个支点 + 没复用的部分
 

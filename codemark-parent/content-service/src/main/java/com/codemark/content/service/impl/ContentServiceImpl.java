@@ -51,9 +51,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -75,12 +77,18 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     /**
      * 浏览量自增的专用线程池（Day13 决策 4）：计数是详情读的<b>副作用</b>，
      * 失败不该拖垮主响应，也不该占用业务线程池。daemon 线程随 JVM 退出。
+     * 队列必须有界 + DiscardPolicy：堆积时丢计数而不是 OOM；不能用 CallerRunsPolicy，
+     * 那会把 +1 塞回 Tomcat 线程。
      */
-    private static final ExecutorService VIEW_COUNT_EXECUTOR = Executors.newFixedThreadPool(2, r -> {
-        Thread thread = new Thread(r, "view-count");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ExecutorService VIEW_COUNT_EXECUTOR = new ThreadPoolExecutor(
+            2, 2, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(100),
+            r -> {
+                Thread thread = new Thread(r, "view-count");
+                thread.setDaemon(true);
+                return thread;
+            },
+            new ThreadPoolExecutor.DiscardPolicy());
 
     private final TagMapper tagMapper;
     private final ContentTagRelService contentTagRelService;
