@@ -55,6 +55,15 @@ class PublicPathsTest {
     }
 
     @Test
+    @DisplayName("契约 3.8 弹幕 WebSocket：握手与 SockJS 子路径都放行（鉴权在服务内）")
+    void danmaku_websocket_paths_are_public() {
+        assertThat(PublicPaths.isPublic("GET", "/ws/danmaku")).isTrue();
+        assertThat(PublicPaths.isPublic("GET", "/ws/danmaku/websocket")).isTrue();
+        assertThat(PublicPaths.isPublic("GET", "/ws/danmaku/info")).isTrue();
+        assertThat(PublicPaths.isPublic("POST", "/ws/danmaku/xhr_streaming")).isTrue();
+    }
+
+    @Test
     @DisplayName("受保护路径不放行")
     void protected_paths_are_not_public() {
         assertThat(PublicPaths.isPublic("GET", "/api/user/me")).isFalse();

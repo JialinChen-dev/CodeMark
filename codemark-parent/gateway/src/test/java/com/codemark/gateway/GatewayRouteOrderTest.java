@@ -131,6 +131,31 @@ class GatewayRouteOrderTest {
         }
     }
 
+    /**
+     * 契约 3.8 的 WebSocket 路由。
+     *
+     * <p>🔴 必须用 {@code lb:ws://} 而不是 {@code lb://}：后者按普通 HTTP 转发，
+     * 不处理 Upgrade 握手，浏览器侧表现为连接立刻失败或退化成 SockJS 轮询。
+     * 而路径也必须覆盖 SockJS 的子路径（原生 WS 是 {@code /websocket}，
+     * 降级传输是 {@code /info}、{@code /xhr_streaming}）。</p>
+     */
+    @Test
+    @DisplayName("契约 3.8：/ws/danmaku/** 以 ws 协议转发到 interaction-service")
+    void danmakuWebSocketRouteTargetsInteractionService() {
+        List<RouteDefinition> routes = routeDefinitionLocator.getRouteDefinitions()
+                .collectList().block();
+
+        RouteDefinition ws = findById(routes, "interaction-ws").orElseThrow(
+                () -> new AssertionError("缺少 id=interaction-ws 的路由 —— 弹幕握手会停在网关"));
+
+        assertThat(ws.getUri().toString())
+                .as("ws:// 才会透传 Upgrade 头")
+                .isEqualTo("lb:ws://interaction-service");
+        assertThat(pathOf(ws))
+                .as("路径必须覆盖 SockJS 的子路径，不能只写 /ws/danmaku")
+                .contains("/ws/danmaku/**");
+    }
+
     private static String pathOf(RouteDefinition route) {
         return route.getPredicates()
                 .stream()

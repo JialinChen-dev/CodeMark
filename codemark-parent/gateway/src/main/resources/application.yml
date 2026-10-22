@@ -44,6 +44,13 @@ spring:
           uri: lb://interaction-service
           predicates:
             - Path=/api/interaction/**
+        # 契约 3.8 弹幕 WebSocket。必须用 ws:// 而不是 http://，
+        # 否则 Upgrade 头不透传、握手退化成普通 HTTP。
+        # 鉴权不在网关：握手请求的 token 在 query 里，由 interaction-service 自行校验。
+        - id: interaction-ws
+          uri: lb:ws://interaction-service
+          predicates:
+            - Path=/ws/danmaku/**
         # 管理后台接口（Day24）。命中后由 AuthGlobalFilter 走查库二次校验，
         # 未通过根本到不了这里。
         #

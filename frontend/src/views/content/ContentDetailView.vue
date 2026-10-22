@@ -17,6 +17,7 @@ import { ErrorCode } from '@/api/error-codes'
 import { useAuthStore } from '@/stores/auth'
 import { useBufferOverlay } from '@/composables/useBufferOverlay'
 import { useDanmakuPlayback } from '@/composables/useDanmakuPlayback'
+import { useDanmakuSocket } from '@/composables/useDanmakuSocket'
 import { useInteractionFeedback } from '@/composables/useInteractionFeedback'
 import { formatCount, formatDuration, formatRelativeTime } from '@/utils/time'
 import { nicknameOf } from '@/utils/nickname'
@@ -304,6 +305,25 @@ const danmaku = useDanmakuPlayback((item) => {
   danmakuLayerRef.value?.spawn(item)
 })
 
+/**
+ * 实时弹幕订阅（契约 3.8）。
+ * 只在「视频 + 弹幕总开关打开」时连接：关掉弹幕的人不需要为长连接付费。
+ * 连接失败要 fail-open —— 报错只影响实时性，历史弹幕照常播。
+ */
+const danmakuSocket = useDanmakuSocket({
+  getToken: () => auth.token,
+  onDanmaku: (item) => danmaku.receive(item),
+})
+
+watch(
+  [contentId, isVideo, () => danmakuSettings.value.enabled],
+  ([id, video, enabled]) => {
+    if (video && enabled) danmakuSocket.connect(id)
+    else danmakuSocket.disconnect()
+  },
+  { immediate: true },
+)
+
 const danmakuDraft = ref('')
 /** 本次要发的弹幕模式。默认滚动，顶部/底部在面板里选 */
 const danmakuMode = ref<DanmakuMode>(1)
@@ -495,6 +515,7 @@ watch(
 onBeforeUnmount(() => {
   stageObserver?.disconnect()
   stageObserver = null
+  danmakuSocket.disconnect()
   // 缓冲状态机的定时器由 useBufferOverlay 自己的 onBeforeUnmount 清 ——
   // 它是 composable，清理必须跟着它的生命周期走，不能散落在调用方。
 })

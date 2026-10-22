@@ -134,6 +134,21 @@ export function useDanmakuPlayback(
   }
 
   /**
+   * 收到一条 WebSocket 实时推送（契约 3.8）。
+   *
+   * 自己的消息也会被广播回来 —— 必须按 id 去重，否则同一条会飞两遍。
+   * 不在这里直接 spawn：仍交给播放时钟在 playTime 处产出，
+   * 实时弹幕与历史弹幕只有一条上屏路径。
+   */
+  function receive(item: Danmaku): void {
+    if (!loadedContentId || String(item.contentId) !== loadedContentId) return
+    if (items.value.some((d) => d.id === item.id)) return
+
+    items.value = mergeById(items.value, [item])
+    scheduler.add(item)
+  }
+
+  /**
    * 播放时间推进时调用。
    *
    * 判断 seek 的依据：时间倒退，或向前跳跃超过 1.5 秒。
@@ -241,6 +256,7 @@ export function useDanmakuPlayback(
     beginSeek,
     endSeek,
     send,
+    receive,
     /**
      * 当前已加载的 contentId，防止重复加载
      *

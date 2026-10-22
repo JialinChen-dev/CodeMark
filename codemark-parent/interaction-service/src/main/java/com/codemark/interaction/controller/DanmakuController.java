@@ -5,6 +5,7 @@ import com.codemark.common.utils.UserContextHolder;
 import com.codemark.interaction.dto.DanmakuCreateDTO;
 import com.codemark.interaction.dto.DanmakuVO;
 import com.codemark.interaction.service.DanmakuService;
+import com.codemark.interaction.ws.DanmakuBroadcaster;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -32,9 +33,11 @@ import java.util.List;
 public class DanmakuController {
 
     private final DanmakuService danmakuService;
+    private final DanmakuBroadcaster broadcaster;
 
-    public DanmakuController(DanmakuService danmakuService) {
+    public DanmakuController(DanmakuService danmakuService, DanmakuBroadcaster broadcaster) {
         this.danmakuService = danmakuService;
+        this.broadcaster = broadcaster;
     }
 
     /**
@@ -59,6 +62,10 @@ public class DanmakuController {
     @Operation(summary = "发送弹幕", description = "同步落库；Day32 会改成 Kafka 异步")
     @PostMapping("/api/interaction/danmaku")
     public Result<DanmakuVO> send(@Valid @RequestBody DanmakuCreateDTO dto) {
-        return Result.success(danmakuService.send(UserContextHolder.getUserId(), dto));
+        DanmakuVO saved = danmakuService.send(UserContextHolder.getUserId(), dto);
+        // HTTP 入口同样广播：前端发送走 REST（错误码/频控契约完整），
+        // 订阅者要能立刻看到别人的弹幕，不能只落库。
+        broadcaster.broadcast(saved);
+        return Result.success(saved);
     }
 }

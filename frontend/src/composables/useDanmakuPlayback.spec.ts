@@ -179,3 +179,52 @@ describe('useDanmakuPlayback：分段加载', () => {
     })
   })
 })
+
+describe('useDanmakuPlayback：实时推送', () => {
+  beforeEach(() => {
+    vi.mocked(api.listDanmaku).mockReset()
+  })
+
+  it('实时弹幕仍由播放时钟在 playTime 处产出，不抢历史弹幕的路径', async () => {
+    vi.mocked(api.listDanmaku).mockResolvedValue([makeDanmaku('a', 10)])
+    const spawned: Danmaku[] = []
+    const dm = useDanmakuPlayback((item) => spawned.push(item))
+    await dm.load(CONTENT_ID)
+
+    // 先把历史弹幕 a 消费掉，避免干扰断言
+    dm.onTimeUpdate(10)
+    spawned.length = 0
+
+    dm.receive(makeDanmaku('live', 15))
+    expect(dm.items.value.map((d) => d.id)).toEqual(['a', 'live'])
+    expect(spawned).toHaveLength(0)
+
+    dm.onTimeUpdate(15)
+    expect(spawned.map((d) => d.id)).toEqual(['live'])
+  })
+
+  it('自己发的那条被广播回来时按 id 去重，不会飞两遍', async () => {
+    vi.mocked(api.listDanmaku).mockResolvedValue([])
+    const spawned: Danmaku[] = []
+    const dm = useDanmakuPlayback((item) => spawned.push(item))
+    await dm.load(CONTENT_ID)
+
+    const live = makeDanmaku('live', 5)
+    dm.receive(live)
+    dm.receive(live)
+
+    expect(dm.items.value.filter((d) => d.id === 'live')).toHaveLength(1)
+
+    dm.onTimeUpdate(5)
+    expect(spawned.filter((d) => d.id === 'live')).toHaveLength(1)
+  })
+
+  it('别的视频的推送不混进来（订阅切换时的兜底）', async () => {
+    vi.mocked(api.listDanmaku).mockResolvedValue([])
+    const dm = useDanmakuPlayback(() => {})
+    await dm.load(CONTENT_ID)
+
+    dm.receive({ ...makeDanmaku('other', 5), contentId: '999' })
+    expect(dm.items.value).toEqual([])
+  })
+})

@@ -40,7 +40,11 @@ public final class PublicPaths {
             new Rule("GET", "/api/content/contents/*"),
             new Rule("GET", "/api/content/tags"),
             new Rule("GET", "/api/interaction/comments"),
-            new Rule("GET", "/api/interaction/danmaku"));
+            new Rule("GET", "/api/interaction/danmaku"),
+            // 契约 3.8 弹幕 WebSocket：浏览器原生 WS 无法带自定义头，token 只能走 query，
+            // 由 interaction-service 的握手拦截器自行校验（ADR-018 决策 A），
+            // 网关不解析也不注入身份；方法不限是因为 SockJS 降级传输会用 POST。
+            new Rule(null, "/ws/danmaku/**"));
 
     private static final AntPathMatcher MATCHER = new AntPathMatcher();
 

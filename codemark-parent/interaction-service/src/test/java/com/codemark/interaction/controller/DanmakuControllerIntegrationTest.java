@@ -2,6 +2,8 @@ package com.codemark.interaction.controller;
 
 import com.codemark.common.feign.ContentFeignClient;
 import com.codemark.common.result.Result;
+import com.codemark.interaction.dto.DanmakuVO;
+import com.codemark.interaction.ws.DanmakuBroadcaster;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,6 +56,9 @@ class DanmakuControllerIntegrationTest {
 
     @MockBean
     private ContentFeignClient contentFeignClient;
+
+    @MockBean
+    private DanmakuBroadcaster danmakuBroadcaster;
 
     @BeforeEach
     void clean() {
@@ -146,6 +151,10 @@ class DanmakuControllerIntegrationTest {
         Long storedUserId = jdbcTemplate.queryForObject(
                 "SELECT user_id FROM danmaku WHERE content_id = ?", Long.class, CONTENT_ID);
         org.assertj.core.api.Assertions.assertThat(storedUserId).isEqualTo(USER_ID);
+
+        // 契约 3.8：REST 发送也必须广播，否则订阅者只有自己刷新才能看到这条
+        org.mockito.Mockito.verify(danmakuBroadcaster)
+                .broadcast(org.mockito.ArgumentMatchers.any(DanmakuVO.class));
     }
 
     @Test

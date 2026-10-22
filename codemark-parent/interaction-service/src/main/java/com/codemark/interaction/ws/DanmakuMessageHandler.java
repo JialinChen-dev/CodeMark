@@ -9,7 +9,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
 
 import java.util.Map;
@@ -26,11 +25,11 @@ public class DanmakuMessageHandler {
     private static final Logger log = LoggerFactory.getLogger(DanmakuMessageHandler.class);
 
     private final DanmakuService danmakuService;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final DanmakuBroadcaster broadcaster;
 
-    public DanmakuMessageHandler(DanmakuService danmakuService, SimpMessagingTemplate messagingTemplate) {
+    public DanmakuMessageHandler(DanmakuService danmakuService, DanmakuBroadcaster broadcaster) {
         this.danmakuService = danmakuService;
-        this.messagingTemplate = messagingTemplate;
+        this.broadcaster = broadcaster;
     }
 
     /**
@@ -59,7 +58,7 @@ public class DanmakuMessageHandler {
             @Payload DanmakuCreateDTO dto) {
         Long userId = requireUserId(sessionAttributes);
         DanmakuVO saved = danmakuService.send(userId, dto);
-        messagingTemplate.convertAndSend("/topic/danmaku/" + saved.getContentId(), saved);
+        broadcaster.broadcast(saved);
         // 日志里记userId 而不是返回体：VO 刻意不带 userId（观众不该知道是谁发的），
         // 但排查「谁刷屏」时又需要它
         log.debug("弹幕已广播：contentId={}, userId={}", saved.getContentId(), userId);

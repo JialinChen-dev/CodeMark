@@ -11,7 +11,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
@@ -49,7 +48,7 @@ class DanmakuMessageHandlerSendTest {
     private DanmakuService danmakuService;
 
     @Mock
-    private SimpMessagingTemplate messagingTemplate;
+    private DanmakuBroadcaster broadcaster;
 
     private DanmakuMessageHandler controller;
 
@@ -65,7 +64,7 @@ class DanmakuMessageHandlerSendTest {
 
     @BeforeEach
     void createHandler() {
-        controller = new DanmakuMessageHandler(danmakuService, messagingTemplate);
+        controller = new DanmakuMessageHandler(danmakuService, broadcaster);
     }
 
     @Test
@@ -87,7 +86,7 @@ class DanmakuMessageHandlerSendTest {
 
         verify(danmakuService).send(org.mockito.ArgumentMatchers.eq(7L), any(DanmakuCreateDTO.class));
         // 广播目的地必须带上 contentId，否则所有视频的弹幕会混在一个 topic 里
-        verify(messagingTemplate).convertAndSend(eq("/topic/danmaku/700"), any(DanmakuVO.class));
+        verify(broadcaster).broadcast(any(DanmakuVO.class));
     }
 
     @Test
