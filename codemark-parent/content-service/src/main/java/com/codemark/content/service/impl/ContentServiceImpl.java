@@ -16,6 +16,7 @@ import com.codemark.common.feign.ContentLikeOutcomeVO;
 import com.codemark.common.feign.ContentStatsVO;
 import com.codemark.common.result.PageVO;
 import com.codemark.common.utils.UserContext;
+import com.codemark.content.cache.CacheLookup;
 import com.codemark.content.cache.ContentCachePayload;
 import com.codemark.content.cache.ContentDetailCache;
 import com.codemark.content.dto.AdminContentQuery;
@@ -223,19 +224,26 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
      */
     @Override
     public ContentDetailVO getDetail(Long contentId, UserContext requester) {
-        ContentCachePayload cached = readCacheQuietly(contentId);
-        return cached == null
-                ? loadDetailFromDb(contentId, requester)
-                : detailFromCache(cached, requester);
+        // 非法 id 在缓存与 DB 之前拦截，避免为攻击者可控 id 写空标记
+        if (contentId == null || contentId <= 0) {
+            throw new BusinessException(ErrorCode.CONTENT_NOT_FOUND);
+        }
+        CacheLookup<ContentCachePayload> lookup = readCacheQuietly(contentId);
+        if (lookup.isEmpty()) {
+            throw new BusinessException(ErrorCode.CONTENT_NOT_FOUND);
+        }
+        return lookup.isHit()
+                ? detailFromCache(lookup.value(), requester)
+                : loadDetailFromDb(contentId, requester);
     }
 
     /** 缓存组件之外的异常同样当 miss（E6） */
-    private ContentCachePayload readCacheQuietly(Long contentId) {
+    private CacheLookup<ContentCachePayload> readCacheQuietly(Long contentId) {
         try {
             return detailCache.get(contentId, ContentCachePayload.class);
         } catch (Exception e) {
             log.warn("详情缓存读取异常，按 miss 回源 contentId={} reason={}", contentId, e.getMessage());
-            return null;
+            return CacheLookup.miss();
         }
     }
 
@@ -245,9 +253,9 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         return toDetailFromCache(payload, requester);
     }
 
-    /** 回源：查 DB → 组装 → 回填。2001 / 2002 都不会走到回填（E4） */
+    /** 回源：查 DB → 组装 → 回填。2001 回填短 TTL 空值；2002 不回填（E4） */
     private ContentDetailVO loadDetailFromDb(Long contentId, UserContext requester) {
-        Content content = requireExisting(contentId);
+        Content content = requireExistingOrCacheEmpty(contentId);
         requireVisible(content.getStatus() == null ? null : content.getStatus().intValue(),
                 content.getUserId(), requester);
         ContentDetailVO vo = toDetail(content, requester);
@@ -568,10 +576,11 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
 
     // ---------- 详情（Day13） ----------
 
-    /** 2001 在前：不存在就没资格谈可见性 */
-    private Content requireExisting(Long contentId) {
+    /** 2001 在前：不存在就没资格谈可见性；只对 2001 回填空标记，2002 绝不回填 */
+    private Content requireExistingOrCacheEmpty(Long contentId) {
         Content content = getById(contentId);
         if (content == null) {
+            detailCache.putEmpty(contentId);
             throw new BusinessException(ErrorCode.CONTENT_NOT_FOUND);
         }
         return content;

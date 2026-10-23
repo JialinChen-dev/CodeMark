@@ -3,6 +3,7 @@ package com.codemark.content.service.impl;
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.feign.UserBriefVO;
 import com.codemark.common.utils.UserContext;
+import com.codemark.content.cache.CacheLookup;
 import com.codemark.content.entity.Content;
 import com.codemark.content.entity.ContentTagRel;
 import com.codemark.content.entity.Tag;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -85,6 +87,8 @@ class ContentServiceImplDetailTest {
         service = new ContentServiceImpl(null, contentTagRelService, videoMetaService,
                 authorAssembler, likeStatusAssembler, detailCache, viewCountService);
         ReflectionTestUtils.setField(service, "baseMapper", contentMapper);
+        // 这些用例只验业务分支，默认让缓存 miss，走 DB 路径
+        lenient().when(detailCache.get(any(), any())).thenReturn(CacheLookup.miss());
     }
 
     private Content content(int status, int type) {

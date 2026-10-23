@@ -53,7 +53,7 @@ class ContentDetailCacheTest {
     @BeforeEach
     void setUp() {
         cache = new ContentDetailCache(redis, new ObjectMapper(),
-                new CacheProperties(true, 30, 3, 1000, 30), defaultLocalCache());
+                props(true, 30, 3, 1000, 30), defaultLocalCache());
     }
 
     /** 每次 put 真实传入的 TTL 秒数，按调用顺序收集。 */
@@ -137,7 +137,7 @@ class ContentDetailCacheTest {
         @DisplayName("关掉抖动时 TTL 精确等于基础值（证明抖动项是唯一变量）")
         void ttlEqualsBaseWhenJitterDisabled() {
             ContentDetailCache noJitter = new ContentDetailCache(redis, new ObjectMapper(),
-                    new CacheProperties(true, 30, 0, 1000, 30), defaultLocalCache());
+                    props(true, 30, 0, 1000, 30), defaultLocalCache());
 
             ValueOperations<String, String> ops = mock(ValueOperations.class);
             when(redis.opsForValue()).thenReturn(ops);
@@ -158,9 +158,9 @@ class ContentDetailCacheTest {
         @DisplayName("关闭时 get 直接返回 null，不发起网络往返")
         void getSkipsRedisWhenDisabled() {
             ContentDetailCache disabled = new ContentDetailCache(redis, new ObjectMapper(),
-                    new CacheProperties(false, 30, 3, 1000, 30), defaultLocalCache());
+                    props(false, 30, 3, 1000, 30), defaultLocalCache());
 
-            assertThat(disabled.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class)).isNull();
+            assertThat(disabled.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class).isMiss()).isTrue();
 
             verify(redis, never()).opsForValue();
         }
@@ -169,7 +169,7 @@ class ContentDetailCacheTest {
         @DisplayName("关闭时 put 完全不碰 Redis")
         void putIsNoOpWhenDisabled() {
             ContentDetailCache disabled = new ContentDetailCache(redis, new ObjectMapper(),
-                    new CacheProperties(false, 30, 3, 1000, 30), defaultLocalCache());
+                    props(false, 30, 3, 1000, 30), defaultLocalCache());
 
             disabled.put(CONTENT_ID, "{}", BASE);
 
@@ -187,7 +187,7 @@ class ContentDetailCacheTest {
         void getReturnsNullWhenRedisDown() {
             when(redis.opsForValue()).thenThrow(new RedisConnectionFailureException("Connection refused"));
 
-            assertThat(cache.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class)).isNull();
+            assertThat(cache.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class).isMiss()).isTrue();
         }
 
         @Test
@@ -195,7 +195,7 @@ class ContentDetailCacheTest {
         void getSwallowsAnyRuntimeException() {
             when(redis.opsForValue()).thenThrow(new IllegalStateException("序列化器炸了"));
 
-            assertThat(cache.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class)).isNull();
+            assertThat(cache.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class).isMiss()).isTrue();
         }
 
         @Test
@@ -223,7 +223,7 @@ class ContentDetailCacheTest {
             ValueOperations<String, String> ops = opsReturning("这不是合法 JSON");
             when(redis.opsForValue()).thenReturn(ops);
 
-            assertThat(cache.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class)).isNull();
+            assertThat(cache.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class).isMiss()).isTrue();
         }
     }
 
@@ -253,10 +253,10 @@ class ContentDetailCacheTest {
             ValueOperations<String, String> ops = opsReturning("{\"id\":1001,\"title\":\"标题\"}");
             when(redis.opsForValue()).thenReturn(ops);
 
-            Object value = cache.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class);
+            ContentCachePayload value = cache.get(CONTENT_ID, ContentCachePayload.class).value();
 
             assertThat(value).isNotNull();
-            assertThat(value.toString()).contains("标题");
+            assertThat(value.getTitle()).isEqualTo("标题");
         }
 
         @Test
@@ -265,7 +265,7 @@ class ContentDetailCacheTest {
             ValueOperations<String, String> ops = opsReturning(null);
             when(redis.opsForValue()).thenReturn(ops);
 
-            assertThat(cache.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class)).isNull();
+            assertThat(cache.get(CONTENT_ID, com.codemark.content.cache.ContentCachePayload.class).isMiss()).isTrue();
         }
     }
 
@@ -281,7 +281,7 @@ class ContentDetailCacheTest {
             cache.put(CONTENT_ID, payload("标题A"), BASE);
             clearInvocations(redis);
 
-            ContentCachePayload out = cache.get(CONTENT_ID, ContentCachePayload.class);
+            ContentCachePayload out = cache.get(CONTENT_ID, ContentCachePayload.class).value();
 
             assertThat(out).isNotNull();
             assertThat(out.getTitle()).isEqualTo("标题A");
@@ -294,9 +294,9 @@ class ContentDetailCacheTest {
             when(redis.opsForValue()).thenReturn(mock(ValueOperations.class));
             cache.put(CONTENT_ID, payload("标题A"), BASE);
 
-            cache.get(CONTENT_ID, ContentCachePayload.class).setTitle("污染");
+            cache.get(CONTENT_ID, ContentCachePayload.class).value().setTitle("污染");
 
-            assertThat(cache.get(CONTENT_ID, ContentCachePayload.class).getTitle())
+            assertThat(cache.get(CONTENT_ID, ContentCachePayload.class).value().getTitle())
                     .as("返回缓存内同一个引用 = 调用方一次 set 就污染缓存，浏览量会自己涨且无报错")
                     .isEqualTo("标题A");
         }
@@ -309,7 +309,7 @@ class ContentDetailCacheTest {
             cache.put(CONTENT_ID, input, BASE);
             input.setTitle("污染");
 
-            assertThat(cache.get(CONTENT_ID, ContentCachePayload.class).getTitle())
+            assertThat(cache.get(CONTENT_ID, ContentCachePayload.class).value().getTitle())
                     .as("把调用方仍持有的引用存进缓存 = 后续修改泄漏进缓存")
                     .isEqualTo("标题A");
         }
@@ -326,8 +326,8 @@ class ContentDetailCacheTest {
             ValueOperations<String, String> ops = opsReturning("{\"id\":1001,\"title\":\"来自L2\"}");
             when(redis.opsForValue()).thenReturn(ops);
 
-            ContentCachePayload first = cache.get(CONTENT_ID, ContentCachePayload.class);
-            ContentCachePayload second = cache.get(CONTENT_ID, ContentCachePayload.class);
+            ContentCachePayload first = cache.get(CONTENT_ID, ContentCachePayload.class).value();
+            ContentCachePayload second = cache.get(CONTENT_ID, ContentCachePayload.class).value();
 
             assertThat(first.getTitle()).isEqualTo("来自L2");
             assertThat(second.getTitle()).isEqualTo("来自L2");
@@ -339,10 +339,10 @@ class ContentDetailCacheTest {
         void nullMissNeverCachedLocally() {
             ValueOperations<String, String> ops = opsReturning(null);
             when(redis.opsForValue()).thenReturn(ops);
-            assertThat(cache.get(CONTENT_ID, ContentCachePayload.class)).isNull();
+            assertThat(cache.get(CONTENT_ID, ContentCachePayload.class).isMiss()).isTrue();
 
             when(ops.get(anyString())).thenReturn("{\"id\":1001,\"title\":\"后来有了\"}");
-            ContentCachePayload second = cache.get(CONTENT_ID, ContentCachePayload.class);
+            ContentCachePayload second = cache.get(CONTENT_ID, ContentCachePayload.class).value();
 
             assertThat(second.getTitle()).isEqualTo("后来有了");
             verify(ops, times(2)).get(anyString());
@@ -356,7 +356,7 @@ class ContentDetailCacheTest {
             assertThatCode(() -> cache.put(CONTENT_ID, payload("标题A"), BASE)).doesNotThrowAnyException();
 
             // get 若落到 L2 会撞上同样的异常被吞成 null；非 null 即证明来自 L1
-            ContentCachePayload out = cache.get(CONTENT_ID, ContentCachePayload.class);
+            ContentCachePayload out = cache.get(CONTENT_ID, ContentCachePayload.class).value();
             assertThat(out).isNotNull();
             assertThat(out.getTitle()).isEqualTo("标题A");
             verify(redis, times(1)).opsForValue();
@@ -378,7 +378,7 @@ class ContentDetailCacheTest {
             when(redis.opsForValue()).thenReturn(ops);
             cache.evict(CONTENT_ID);
 
-            assertThat(cache.get(CONTENT_ID, ContentCachePayload.class).getTitle())
+            assertThat(cache.get(CONTENT_ID, ContentCachePayload.class).value().getTitle())
                     .as("L1 没被删的话，这里会返回 put 时的「旧标题」且不查 Redis")
                     .isEqualTo("下架后状态");
             verify(ops, times(1)).get(anyString());
@@ -408,7 +408,7 @@ class ContentDetailCacheTest {
         @Test
         @DisplayName("🔴 运行时关闭开关：L1 里已有的数据也不许泄露（B6）")
         void disabledSkipsLocalLayerToo() {
-            CacheProperties ownProps = new CacheProperties(true, 30, 3, 1000, 30);
+            CacheProperties ownProps = props(true, 30, 3, 1000, 30);
             ContentDetailCache own = new ContentDetailCache(redis, new ObjectMapper(),
                     ownProps, defaultLocalCache());
             when(redis.opsForValue()).thenReturn(mock(ValueOperations.class));
@@ -417,9 +417,9 @@ class ContentDetailCacheTest {
             ownProps.setEnabled(false);
             clearInvocations(redis);
 
-            assertThat(own.get(CONTENT_ID, ContentCachePayload.class))
+            assertThat(own.get(CONTENT_ID, ContentCachePayload.class).isMiss())
                     .as("关掉开关后 L1 若还供数，就不是「与无缓存完全一致」")
-                    .isNull();
+                    .isTrue();
             verifyNoInteractions(redis);
         }
     }
@@ -440,7 +440,7 @@ class ContentDetailCacheTest {
             ticker.advanceSeconds(29);
             clearInvocations(redis);
 
-            assertThat(timed.get(CONTENT_ID, ContentCachePayload.class).getTitle()).isEqualTo("标题A");
+            assertThat(timed.get(CONTENT_ID, ContentCachePayload.class).value().getTitle()).isEqualTo("标题A");
             verifyNoInteractions(redis);
         }
 
@@ -454,7 +454,7 @@ class ContentDetailCacheTest {
             timed.put(CONTENT_ID, payload("标题A"), BASE);
 
             ticker.advanceSeconds(31);
-            ContentCachePayload out = timed.get(CONTENT_ID, ContentCachePayload.class);
+            ContentCachePayload out = timed.get(CONTENT_ID, ContentCachePayload.class).value();
 
             assertThat(out.getTitle())
                     .as("本地 TTL 短于 Redis TTL：L1 过期后由 L2 接住，而不是打 DB")
@@ -472,10 +472,10 @@ class ContentDetailCacheTest {
             timed.put(CONTENT_ID, payload("标题A"), BASE);
 
             ticker.advanceSeconds(20);
-            assertThat(timed.get(CONTENT_ID, ContentCachePayload.class).getTitle()).isEqualTo("标题A");
+            assertThat(timed.get(CONTENT_ID, ContentCachePayload.class).value().getTitle()).isEqualTo("标题A");
 
             ticker.advanceSeconds(25);
-            assertThat(timed.get(CONTENT_ID, ContentCachePayload.class).getTitle())
+            assertThat(timed.get(CONTENT_ID, ContentCachePayload.class).value().getTitle())
                     .as("若误用 expireAfterAccess，这次读会续命命中「标题A」——热 key 永不过期，一致性窗口无限")
                     .isEqualTo("L2接住");
         }
@@ -495,7 +495,7 @@ class ContentDetailCacheTest {
                     .recordStats()
                     .build();
             ContentDetailCache smallCache = new ContentDetailCache(redis, new ObjectMapper(),
-                    new CacheProperties(true, 30, 3, 2, 30), small);
+                    props(true, 30, 3, 2, 30), small);
             ValueOperations<String, String> ops = opsReturning("{\"id\":1,\"title\":\"L2接住\"}");
             when(redis.opsForValue()).thenReturn(ops);
 
@@ -510,9 +510,9 @@ class ContentDetailCacheTest {
                     .isEqualTo(2);
 
             // 3 个 key 只有 2 个坑：至少一条缺席，但每次读都必须有值（L1 或 L2 接住，两级无空洞）
-            assertThat(smallCache.get(1L, ContentCachePayload.class)).isNotNull();
-            assertThat(smallCache.get(2L, ContentCachePayload.class)).isNotNull();
-            assertThat(smallCache.get(3L, ContentCachePayload.class)).isNotNull();
+            assertThat(smallCache.get(1L, ContentCachePayload.class).isHit()).isTrue();
+            assertThat(smallCache.get(2L, ContentCachePayload.class).isHit()).isTrue();
+            assertThat(smallCache.get(3L, ContentCachePayload.class).isHit()).isTrue();
 
             assertThat(small.stats().missCount())
                     .as("容量超限必然产生本地未命中，且 recordStats 可观测（B8）")
@@ -555,7 +555,19 @@ class ContentDetailCacheTest {
                 .executor(Runnable::run)
                 .build();
         return new ContentDetailCache(redis, new ObjectMapper(),
-                new CacheProperties(true, 30, 3, 1000, 30), l1);
+                props(true, 30, 3, 1000, 30), l1);
+    }
+
+    /** 无参构造 + setter：Day30 给 CacheProperties 增字段后不绑死构造器签名 */
+    private static CacheProperties props(boolean enabled, int ttlMinutes, int jitterMinutes,
+            int maximumSize, int localTtlSeconds) {
+        CacheProperties p = new CacheProperties();
+        p.setEnabled(enabled);
+        p.setTtlMinutes(ttlMinutes);
+        p.setTtlJitterMinutes(jitterMinutes);
+        p.setLocalMaximumSize(maximumSize);
+        p.setLocalTtlSeconds(localTtlSeconds);
+        return p;
     }
 
     private ContentCachePayload payload(String title) {

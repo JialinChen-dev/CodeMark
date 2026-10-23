@@ -3,6 +3,8 @@ package com.codemark.content.cache;
 import com.codemark.content.vo.AuthorBriefVO;
 import com.codemark.content.vo.TagBriefVO;
 import com.codemark.content.vo.VideoMetaVO;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -49,6 +51,22 @@ public class ContentCachePayload {
     /** 预留字段，恒 null：作者昵称已拍板不缓存，命中仍走 AuthorAssembler 实时取 */
     private AuthorBriefVO author;
 
+    /** 空值标记：true 表示“这个 id 不存在”的结论，不是内容数据 */
+    @JsonProperty("__empty")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean empty;
+
+    /** 空标记只写 L2，不进 L1 */
+    public static ContentCachePayload emptyMarker() {
+        ContentCachePayload marker = new ContentCachePayload();
+        marker.setEmpty(Boolean.TRUE);
+        return marker;
+    }
+
+    public boolean isEmptyMarker() {
+        return Boolean.TRUE.equals(empty);
+    }
+
     /** L1 进出缓存都必须过这里（B4）：标量逐字段，tags 逐元素，video 整对象 */
     public ContentCachePayload copy() {
         ContentCachePayload copy = new ContentCachePayload();
@@ -72,6 +90,7 @@ public class ContentCachePayload {
         }
         copy.setVideo(copyVideo(video));
         copy.setAuthor(author);
+        copy.setEmpty(empty);
         return copy;
     }
 

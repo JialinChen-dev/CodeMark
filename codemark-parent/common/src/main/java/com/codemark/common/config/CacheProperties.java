@@ -31,4 +31,12 @@ public class CacheProperties {
 
     /** L1 过期秒数（expireAfterWrite），它就是跨实例一致性窗口（B7）；必须短于 Redis 基础 TTL */
     private int localTtlSeconds = 30;
+
+    // —— Day30 空值缓存（防穿透）——
+
+    /** 空值标记 TTL（秒），必须远小于 ttlMinutes；默认 5 分钟 */
+    private int nullTtlSeconds = 300;
+
+    /** 空值缓存逃生阀：关闭只退防穿透，不影响正常缓存 */
+    private boolean nullCacheEnabled = true;
 }

@@ -1,5 +1,6 @@
 package com.codemark.content.controller;
 
+import com.codemark.content.cache.CacheLookup;
 import com.codemark.content.cache.ContentDetailCache;
 import com.codemark.content.support.SqlCountInterceptor;
 import com.codemark.content.support.SqlCountTestConfig;
@@ -107,7 +108,7 @@ class ContentDetailCacheIntegrationTest {
     }
 
     private void givenCacheMiss() {
-        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(null);
+        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(CacheLookup.miss());
     }
 
     private com.codemark.content.cache.ContentCachePayload cachedPayload() {
@@ -142,7 +143,7 @@ class ContentDetailCacheIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(cachedPayload());
+        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(CacheLookup.hit(cachedPayload()));
         String fromCache = mockMvc.perform(get("/api/content/contents/301"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -165,7 +166,7 @@ class ContentDetailCacheIntegrationTest {
         mockMvc.perform(get("/api/content/contents/301")).andExpect(status().isOk());
         long missSql = sqlCount.current();
 
-        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(cachedPayload());
+        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(CacheLookup.hit(cachedPayload()));
         sqlCount.reset();
         mockMvc.perform(get("/api/content/contents/301")).andExpect(status().isOk());
         long hitSql = sqlCount.current();
@@ -178,7 +179,7 @@ class ContentDetailCacheIntegrationTest {
     @Test
     @DisplayName("🔴 B1：命中缓存 → 响应仍含 contentText（详情专属大字段没丢）")
     void cacheHitStillReturnsContentText() throws Exception {
-        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(cachedPayload());
+        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(CacheLookup.hit(cachedPayload()));
 
         mockMvc.perform(get("/api/content/contents/301"))
                 .andExpect(status().isOk())
@@ -192,7 +193,7 @@ class ContentDetailCacheIntegrationTest {
     @DisplayName("🔴 B11：命中缓存时仍调用浏览量计数 5 次（缓存不得冻结浏览量）")
     void viewCountIncrementsEvenWhenCacheAlwaysHits() throws Exception {
         // 缓存永远命中 —— 如果 viewCount 被塞进缓存，计数服务就不会被调用
-        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(cachedPayload());
+        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(CacheLookup.hit(cachedPayload()));
 
         for (int i = 0; i < 5; i++) {
             mockMvc.perform(get("/api/content/contents/301")).andExpect(status().isOk());
@@ -205,7 +206,7 @@ class ContentDetailCacheIntegrationTest {
     @Test
     @DisplayName("⚠️ B11：命中缓存时缓存组件不因浏览量被 invalidate（变更频率=读频率，不能删）")
     void viewCountDoesNotEvictCache() throws Exception {
-        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(cachedPayload());
+        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(CacheLookup.hit(cachedPayload()));
 
         for (int i = 0; i < 3; i++) {
             mockMvc.perform(get("/api/content/contents/301")).andExpect(status().isOk());
@@ -230,14 +231,15 @@ class ContentDetailCacheIntegrationTest {
     }
 
     @Test
-    @DisplayName("🔴 E4：内容不存在 → 2001，且不写缓存")
-    void missingContentIsNotCached() throws Exception {
-        when(cache.get(Mockito.eq(999999L), Mockito.any())).thenReturn(null);
+    @DisplayName("🔴 Day30：内容不存在 → 2001，且写空标记（不再让 404 每次都回源）")
+    void missingContentCachesEmptyMarker() throws Exception {
+        when(cache.get(Mockito.eq(999999L), Mockito.any())).thenReturn(CacheLookup.miss());
 
         mockMvc.perform(get("/api/content/contents/999999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(2001));
 
+        verify(cache).putEmpty(999999L);
         verify(cache, Mockito.never()).put(Mockito.eq(999999L), Mockito.any(), Mockito.any());
     }
 
@@ -246,7 +248,7 @@ class ContentDetailCacheIntegrationTest {
     void offShelvedContentInCacheIsForbidden() throws Exception {
         var offShelved = cachedPayload();
         offShelved.setStatus(2);
-        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(offShelved);
+        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(CacheLookup.hit(offShelved));
 
         mockMvc.perform(get("/api/content/contents/301").header("X-User-Id", "8"))
                 .andExpect(status().isForbidden())
@@ -256,7 +258,7 @@ class ContentDetailCacheIntegrationTest {
     @Test
     @DisplayName("🔴 B7：A 点赞后 B 打开 → liked 分别是 true / false（不能被缓存共享）")
     void likedIsNotSharedAcrossUsers() throws Exception {
-        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(cachedPayload());
+        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(CacheLookup.hit(cachedPayload()));
 
         when(interactionFeignClient.listLikedContentIds(org.mockito.Mockito.eq(8L), anyList()))
                 .thenReturn(com.codemark.common.result.Result.success(List.of(CONTENT_ID)));
@@ -272,7 +274,7 @@ class ContentDetailCacheIntegrationTest {
     @Test
     @DisplayName("🔴 B7：命中缓存时仍要查 interaction-service（不能因为命中就省掉点赞态）")
     void likedStillQueriedOnCacheHit() throws Exception {
-        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(cachedPayload());
+        when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(CacheLookup.hit(cachedPayload()));
 
         mockMvc.perform(get("/api/content/contents/301").header("X-User-Id", "8"))
                 .andExpect(status().isOk());

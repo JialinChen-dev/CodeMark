@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
+import java.lang.reflect.Field;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,8 +36,18 @@ class ContentCacheConfigTest {
 
     private final ContentCacheConfig config = new ContentCacheConfig();
 
+    /**
+     * 用无参构造 + setter 组装：Day30 T2 会给 CacheProperties 增字段，
+     * 全参构造的参数个数会变；这里刻意不绑死构造器签名。
+     */
     private CacheProperties props(int maximumSize, int localTtlSeconds) {
-        return new CacheProperties(true, 30, 3, maximumSize, localTtlSeconds);
+        CacheProperties p = new CacheProperties();
+        p.setEnabled(true);
+        p.setTtlMinutes(30);
+        p.setTtlJitterMinutes(3);
+        p.setLocalMaximumSize(maximumSize);
+        p.setLocalTtlSeconds(localTtlSeconds);
+        return p;
     }
 
     @Test
@@ -66,7 +77,7 @@ class ContentCacheConfigTest {
         cache.put(1001L, p, Duration.ofMinutes(30));
         clearInvocations(redis);
 
-        ContentCachePayload out = cache.get(1001L, ContentCachePayload.class);
+        ContentCachePayload out = cache.get(1001L, ContentCachePayload.class).value();
 
         assertThat(out.getTitle()).isEqualTo("标题A");
         verifyNoInteractions(redis);
@@ -111,9 +122,68 @@ class ContentCacheConfigTest {
     @Test
     @DisplayName("enabled=false 时校验仍执行（配置错误不能被逃生阀掩盖）")
     void validationRunsEvenWhenDisabled() {
-        CacheProperties bad = new CacheProperties(false, 30, 3, 0, 30);
+        CacheProperties bad = props(0, 30);
+        bad.setEnabled(false);
 
         assertThatThrownBy(() -> config.contentLocalCacheL1(bad))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    // ============================================================
+    // Day30 T2：空值 TTL 与开关（启动 fail-fast 已由用户拍板移除）
+    // ============================================================
+
+    @Test
+    @DisplayName("Day30：null-ttl-seconds = 1799（比正常值短 1s）允许启动")
+    void acceptsNullTtlJustBelowRedisTtl() {
+        CacheProperties p = props(1000, 30);
+        setCacheProperty(p, "nullTtlSeconds", 1799);
+
+        assertThatCode(() -> config.contentDetailCache(redis, p, config.contentLocalCacheL1(p)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("Day30：默认 null-ttl-seconds = 300 且 null-cache-enabled = true")
+    void defaultNullCacheConfigIsSane() {
+        CacheProperties p = new CacheProperties();
+
+        assertThat(readCacheProperty(p, "nullTtlSeconds"))
+                .as("默认空值 TTL 必须是 300s（5 分钟）")
+                .isEqualTo(300);
+        assertThat(readCacheProperty(p, "nullCacheEnabled"))
+                .as("默认开启空值缓存")
+                .isEqualTo(true);
+    }
+
+    // ---------- 辅助 ----------
+
+    /**
+     * 反射写新字段：字段不存在时直接让测试失败，避免“配置没生效”被静默放过。
+     */
+    private static void setCacheProperty(CacheProperties target, String fieldName, Object value) {
+        try {
+            Field field = CacheProperties.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            field.set(target, value);
+        } catch (NoSuchFieldException e) {
+            throw new AssertionError("CacheProperties 缺少字段 " + fieldName
+                    + "（Day30 T2 未实现）", e);
+        } catch (IllegalAccessException e) {
+            throw new AssertionError("无法写入 CacheProperties." + fieldName, e);
+        }
+    }
+
+    private static Object readCacheProperty(CacheProperties target, String fieldName) {
+        try {
+            Field field = CacheProperties.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (NoSuchFieldException e) {
+            throw new AssertionError("CacheProperties 缺少字段 " + fieldName
+                    + "（Day30 T2 未实现）", e);
+        } catch (IllegalAccessException e) {
+            throw new AssertionError("无法读取 CacheProperties." + fieldName, e);
+        }
     }
 }

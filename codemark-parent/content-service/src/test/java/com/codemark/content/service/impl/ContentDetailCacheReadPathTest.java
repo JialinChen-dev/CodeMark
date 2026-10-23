@@ -2,6 +2,7 @@ package com.codemark.content.service.impl;
 
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.utils.UserContext;
+import com.codemark.content.cache.CacheLookup;
 import com.codemark.content.cache.ContentCachePayload;
 import com.codemark.content.cache.ContentDetailCache;
 import com.codemark.content.entity.Content;
@@ -105,11 +106,11 @@ class ContentDetailCacheReadPathTest {
 
     /** 让「缓存未命中」，这是本文件多数用例的起点。 */
     private void givenCacheMiss() {
-        when(cache.get(eq(CONTENT_ID), any())).thenReturn(null);
+        when(cache.get(eq(CONTENT_ID), any())).thenReturn(CacheLookup.miss());
     }
 
     private void givenCacheHit() {
-        when(cache.get(eq(CONTENT_ID), any())).thenReturn(cachedContent());
+        when(cache.get(eq(CONTENT_ID), any())).thenReturn(CacheLookup.hit(cachedContent()));
     }
 
     // ============================================================
@@ -216,8 +217,8 @@ class ContentDetailCacheReadPathTest {
         }
 
         @Test
-        @DisplayName("🔴 内容不存在 → 2001，且不写缓存（否则空值会被刷进 keyspace）")
-        void missingContentIsNotCached() {
+        @DisplayName("🔴 内容不存在 → 2001，且写空标记（Day30 防穿透）")
+        void missingContentCachesEmptyMarker() {
             givenCacheMiss();
             when(contentMapper.selectById(CONTENT_ID)).thenReturn(null);
 
@@ -225,6 +226,7 @@ class ContentDetailCacheReadPathTest {
                     .isInstanceOfSatisfying(BusinessException.class,
                             e -> assertThat(e.getCode()).isEqualTo(2001));
 
+            verify(cache).putEmpty(CONTENT_ID);
             verify(cache, never()).put(eq(CONTENT_ID), any(), any());
         }
 
@@ -340,7 +342,7 @@ class ContentDetailCacheReadPathTest {
             //    之后改另一个实例的状态不影响 stub 返回的东西
             ContentCachePayload offShelved = cachedContent();
             offShelved.setStatus(2);
-            when(cache.get(eq(CONTENT_ID), any())).thenReturn(offShelved);
+            when(cache.get(eq(CONTENT_ID), any())).thenReturn(CacheLookup.hit(offShelved));
 
             assertThatThrownBy(() -> service.getDetail(CONTENT_ID, requester(8L, "user")))
                     .isInstanceOfSatisfying(BusinessException.class,
@@ -352,7 +354,7 @@ class ContentDetailCacheReadPathTest {
         void pendingContentInCacheForbiddenForAnonymous() {
             ContentCachePayload pending = cachedContent();
             pending.setStatus(0);
-            when(cache.get(eq(CONTENT_ID), any())).thenReturn(pending);
+            when(cache.get(eq(CONTENT_ID), any())).thenReturn(CacheLookup.hit(pending));
 
             assertThatThrownBy(() -> service.getDetail(CONTENT_ID, null))
                     .isInstanceOfSatisfying(BusinessException.class,
@@ -364,7 +366,7 @@ class ContentDetailCacheReadPathTest {
         void pendingContentInCacheVisibleToAuthor() {
             ContentCachePayload pending = cachedContent();
             pending.setStatus(0);
-            when(cache.get(eq(CONTENT_ID), any())).thenReturn(pending);
+            when(cache.get(eq(CONTENT_ID), any())).thenReturn(CacheLookup.hit(pending));
             when(likeStatusAssembler.isLiked(AUTHOR_ID, CONTENT_ID)).thenReturn(false);
 
             ContentDetailVO vo = service.getDetail(CONTENT_ID, requester(AUTHOR_ID, "user"));
@@ -377,7 +379,7 @@ class ContentDetailCacheReadPathTest {
         void pendingContentInCacheVisibleToAdmin() {
             ContentCachePayload pending = cachedContent();
             pending.setStatus(0);
-            when(cache.get(eq(CONTENT_ID), any())).thenReturn(pending);
+            when(cache.get(eq(CONTENT_ID), any())).thenReturn(CacheLookup.hit(pending));
             when(likeStatusAssembler.isLiked(99L, CONTENT_ID)).thenReturn(false);
 
             ContentDetailVO vo = service.getDetail(CONTENT_ID, requester(99L, "admin"));

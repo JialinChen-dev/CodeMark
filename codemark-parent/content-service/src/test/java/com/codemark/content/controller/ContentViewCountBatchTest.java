@@ -4,6 +4,7 @@ import com.codemark.common.feign.InteractionFeignClient;
 import com.codemark.common.feign.UserBriefVO;
 import com.codemark.common.feign.UserFeignClient;
 import com.codemark.common.result.Result;
+import com.codemark.content.cache.CacheLookup;
 import com.codemark.content.cache.ContentDetailCache;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,7 +112,7 @@ class ContentViewCountBatchTest {
         cleanAndSeed();
         stubFeign();
         stubRedisHash();
-        lenient().when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(null);
+        lenient().when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(CacheLookup.miss());
     }
 
     // ============================================================

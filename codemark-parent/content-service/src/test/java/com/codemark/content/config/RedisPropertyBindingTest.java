@@ -10,6 +10,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.TestPropertySource;
 
+import java.lang.reflect.Field;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -37,6 +39,8 @@ import static org.assertj.core.api.Assertions.assertThat;
         "codemark.cache.content.ttl-jitter-minutes=3",
         "codemark.cache.content.local-maximum-size=1000",
         "codemark.cache.content.local-ttl-seconds=30",
+        "codemark.cache.content.null-ttl-seconds=120",
+        "codemark.cache.content.null-cache-enabled=false",
 })
 class RedisPropertyBindingTest {
 
@@ -88,6 +92,43 @@ class RedisPropertyBindingTest {
 
         assertThat(defaults.getLocalMaximumSize()).isEqualTo(1000);
         assertThat(defaults.getLocalTtlSeconds()).isEqualTo(30);
+    }
+
+    // ============================================================
+    // Day30 T2：空值缓存配置绑定
+    // ============================================================
+
+    @Test
+    @DisplayName("🔴 Day30：null-ttl-seconds / null-cache-enabled 从配置绑定（写错静默用默认值）")
+    void negativeCachePropertiesBindFromConfig() {
+        assertThat(readCacheProperty(cacheProperties, "nullTtlSeconds"))
+                .as("配置写了 120，绑定结果必须是 120；写成别的键会静默退回 300")
+                .isEqualTo(120);
+        assertThat(readCacheProperty(cacheProperties, "nullCacheEnabled"))
+                .as("配置写了 false，绑定结果必须是 false")
+                .isEqualTo(false);
+    }
+
+    @Test
+    @DisplayName("Day30：空值配置默认值 300s / 开启（不配置时也安全可用）")
+    void negativeCacheDefaultsAreSane() {
+        CacheProperties defaults = new CacheProperties();
+
+        assertThat(readCacheProperty(defaults, "nullTtlSeconds")).isEqualTo(300);
+        assertThat(readCacheProperty(defaults, "nullCacheEnabled")).isEqualTo(true);
+    }
+
+    private static Object readCacheProperty(CacheProperties target, String fieldName) {
+        try {
+            Field field = CacheProperties.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (NoSuchFieldException e) {
+            throw new AssertionError("CacheProperties 缺少字段 " + fieldName
+                    + "（Day30 T2 未实现）", e);
+        } catch (IllegalAccessException e) {
+            throw new AssertionError("无法读取 CacheProperties." + fieldName, e);
+        }
     }
 
     @Configuration

@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.lang.Nullable;
 
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
@@ -47,33 +46,43 @@ public class ContentDetailCache implements ContentCacheEvictor {
         }
     }
 
-    /** 读。L1 命中 0 网络（B1）；miss / 任何异常 → null（当 miss 回源），绝不抛；开关关闭不发网络请求 */
-    @Nullable
-    public <T> T get(Long contentId, Class<T> type) {
+    /** 读。L1 命中 0 网络（B1）；异常按 miss（E6）；空标记返回 EMPTY，不回落 DB */
+    public <T> CacheLookup<T> get(Long contentId, Class<T> type) {
         if (!props.isEnabled()) {
-            return null;
+            return CacheLookup.miss();
         }
         // L1 命中即返回 copy，调用方改返回值碰不到缓存里的原件（B4 读时拷）
         ContentCachePayload hit = localCache.getIfPresent(key(contentId));
         if (hit != null && type.isInstance(hit)) {
-            return type.cast(hit.copy());
+            if (hit.isEmptyMarker()) {
+                return props.isNullCacheEnabled() ? CacheLookup.empty() : CacheLookup.miss();
+            }
+            return CacheLookup.hit(type.cast(hit.copy()));
         }
         T value;
         try {
             String json = redis.opsForValue().get(key(contentId));
             if (json == null) {
-                return null;
+                return CacheLookup.miss();
             }
             value = mapper.readValue(json, type);
         } catch (Exception e) {
             log.warn("详情缓存读取失败，按 miss 回源 contentId={} reason={}", contentId, e.getMessage());
-            return null;
+            return CacheLookup.miss();
+        }
+        // 反序列化出 null（脏数据 "null"）与 miss 同义，不能包装成 HIT
+        if (value == null) {
+            return CacheLookup.miss();
+        }
+        // 空标记只写 L2：命中后直接 EMPTY，且绝不回填 L1（否则会挤占正常内容容量）
+        if (value instanceof ContentCachePayload payload && payload.isEmptyMarker()) {
+            return props.isNullCacheEnabled() ? CacheLookup.empty() : CacheLookup.miss();
         }
         // L2 命中回填 L1（B3）：存副本，miss 的 null 天然进不来（E4）；L1 不加 try-catch（E7）
         if (value instanceof ContentCachePayload payload) {
             localCache.put(key(contentId), payload.copy());
         }
-        return value;
+        return CacheLookup.hit(value);
     }
 
     /** 写。先 L2 后 L1（E6 回填倒序），Redis 失败也照常回填 L1；TTL = 传入基础值 + 随机向上偏移（E3） */
@@ -89,6 +98,21 @@ public class ContentDetailCache implements ContentCacheEvictor {
         // L1 读写不加 try-catch（E7）：进程内没有可降级的层；存 copy 防调用方持有引用改值（B4）
         if (value instanceof ContentCachePayload payload) {
             localCache.put(key(contentId), payload.copy());
+        }
+    }
+
+    /** 空值缓存：只写 L2，TTL 必须短于正常值；写失败只记 WARN，不阻断 2001 */
+    public void putEmpty(Long contentId) {
+        if (!props.isEnabled() || !props.isNullCacheEnabled()) {
+            return;
+        }
+        try {
+            redis.opsForValue().set(key(contentId),
+                    mapper.writeValueAsString(ContentCachePayload.emptyMarker()),
+                    Duration.ofSeconds(props.getNullTtlSeconds()));
+        } catch (Exception e) {
+            log.warn("详情空值缓存写入失败（可容忍，下次仍会回源）contentId={} reason={}",
+                    contentId, e.getMessage());
         }
     }
 
