@@ -16,7 +16,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -77,6 +76,9 @@ class ContentDetailCacheIntegrationTest {
 
     @MockBean
     private ContentDetailCache cache;
+
+    @MockBean
+    private com.codemark.content.service.ViewCountService viewCountService;
 
     @BeforeEach
     void cleanAndSeed() {
@@ -187,16 +189,17 @@ class ContentDetailCacheIntegrationTest {
     // ============================================================
 
     @Test
-    @DisplayName("🔴 B11：连续 5 次访问 → view_count 精确 +5（缓存不得冻结浏览量）")
+    @DisplayName("🔴 B11：命中缓存时仍调用浏览量计数 5 次（缓存不得冻结浏览量）")
     void viewCountIncrementsEvenWhenCacheAlwaysHits() throws Exception {
-        // 缓存永远命中 —— 如果 viewCount 被塞进缓存，它会永远停在 1000
+        // 缓存永远命中 —— 如果 viewCount 被塞进缓存，计数服务就不会被调用
         when(cache.get(Mockito.eq(CONTENT_ID), Mockito.any())).thenReturn(cachedPayload());
 
         for (int i = 0; i < 5; i++) {
             mockMvc.perform(get("/api/content/contents/301")).andExpect(status().isOk());
         }
 
-        awaitViewCountSettled(1005);
+        verify(viewCountService, times(5))
+                .incrementAndGet(Mockito.eq(CONTENT_ID), Mockito.any());
     }
 
     @Test
@@ -281,28 +284,9 @@ class ContentDetailCacheIntegrationTest {
     // ---------- 辅助 ----------
 
     /**
-     * 浏览量是异步自增，落库时机不可控。轮询等它稳定，避免 flaky。
-     * <p>
-     * 用「等到 1005 或超时」而不是 sleep 固定时长 —— 后者在慢机器上会假失败。
-     * </p>
+     * 浏览量计数已改为 Redis 服务；本类只验「命中缓存时仍调用计数服务」，
+     * 具体 +N 与落库由 ContentViewCountBatchTest 负责。
      */
-    private void awaitViewCountSettled(int expected) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(5);
-        Integer last = null;
-        while (System.currentTimeMillis() < deadline) {
-            last = jdbcTemplate.queryForObject(
-                    "SELECT view_count FROM content WHERE id = 301", Integer.class);
-            if (last != null && last >= expected) {
-                break;
-            }
-            Thread.sleep(100);
-        }
-        assertThat(last)
-                .as("浏览量应至少涨到 %d，实际 %s —— 命中缓存后自增被跳过了", expected, last)
-                .isNotNull()
-                .isGreaterThanOrEqualTo(expected);
-    }
-
     private String withoutViewCount(String json) {
         return json.replaceAll("\"viewCount\":\\d+", "\"viewCount\":X");
     }

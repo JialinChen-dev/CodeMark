@@ -70,6 +70,9 @@ class ContentServiceImplDetailTest {
     @Mock
     private com.codemark.content.cache.ContentDetailCache detailCache;
 
+    @Mock
+    private com.codemark.content.service.ViewCountService viewCountService;
+
     private ContentServiceImpl service;
 
     @BeforeAll
@@ -80,7 +83,7 @@ class ContentServiceImplDetailTest {
     @BeforeEach
     void setUp() {
         service = new ContentServiceImpl(null, contentTagRelService, videoMetaService,
-                authorAssembler, likeStatusAssembler, detailCache);
+                authorAssembler, likeStatusAssembler, detailCache, viewCountService);
         ReflectionTestUtils.setField(service, "baseMapper", contentMapper);
     }
 

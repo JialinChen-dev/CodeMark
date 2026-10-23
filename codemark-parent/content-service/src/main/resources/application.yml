@@ -93,3 +93,6 @@ codemark:
       # Day27 本地缓存 L1：本地 TTL（秒）就是跨实例一致性窗口，必须短于 ttl-minutes，装配时 fail-fast 校验
       local-maximum-size: 1000
       local-ttl-seconds: 30
+      # Day29 T1：浏览量 Redis 计数批量落库间隔；DB 最多滞后这个窗口
+      view-flush-interval-ms: 10000
+      view-flush-initial-delay-ms: 10000

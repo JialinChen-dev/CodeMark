@@ -274,6 +274,14 @@ public interface ContentMapper extends BaseMapper<Content> {
     @Select("SELECT view_count FROM content WHERE id = #{id}")
     Integer selectViewCount(@Param("id") Long id);
 
+     /** Redis 宕机时的浏览量回退：单语句原子自增，不读改写。 */
+    @Update("UPDATE content SET view_count = view_count + 1 WHERE id = #{id}")
+    int incrementViewCount(@Param("id") Long id);
+
+    /** 定时落库：只增不减，避免多实例/重试把 DB 计数改小。 */
+    @Update("UPDATE content SET view_count = #{count} WHERE id = #{id} AND view_count < #{count}")
+    int updateViewCountIfGreater(@Param("id") Long id, @Param("count") int count);
+
     /**
      * 只读作者 id。内容不存在返回 {@code null}。
      *

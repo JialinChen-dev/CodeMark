@@ -33,6 +33,7 @@ import com.codemark.content.service.ContentService;
 import com.codemark.content.service.ContentTagRelService;
 import com.codemark.content.service.LikeStatusAssembler;
 import com.codemark.content.service.VideoMetaService;
+import com.codemark.content.service.ViewCountService;
 import com.codemark.content.vo.AuthorBriefVO;
 import com.codemark.content.vo.ContentBriefRow;
 import com.codemark.content.vo.ContentBriefVO;
@@ -46,16 +47,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -74,28 +69,13 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     /** 搜索关键词长度上限（契约 2.10：1–32 字符，trim 后计算） */
     private static final int SEARCH_KEYWORD_MAX = 32;
 
-    /**
-     * 浏览量自增的专用线程池（Day13 决策 4）：计数是详情读的<b>副作用</b>，
-     * 失败不该拖垮主响应，也不该占用业务线程池。daemon 线程随 JVM 退出。
-     * 队列必须有界 + DiscardPolicy：堆积时丢计数而不是 OOM；不能用 CallerRunsPolicy，
-     * 那会把 +1 塞回 Tomcat 线程。
-     */
-    private static final ExecutorService VIEW_COUNT_EXECUTOR = new ThreadPoolExecutor(
-            2, 2, 0L, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<>(100),
-            r -> {
-                Thread thread = new Thread(r, "view-count");
-                thread.setDaemon(true);
-                return thread;
-            },
-            new ThreadPoolExecutor.DiscardPolicy());
-
     private final TagMapper tagMapper;
     private final ContentTagRelService contentTagRelService;
     private final VideoMetaService videoMetaService;
     private final AuthorAssembler authorAssembler;
     private final LikeStatusAssembler likeStatusAssembler;
     private final ContentDetailCache detailCache;
+    private final ViewCountService viewCountService;
 
     /** 详情缓存（A5）。测试 {@code new} 时传 mock（get 默认 null = miss） */
     public ContentServiceImpl(TagMapper tagMapper,
@@ -103,13 +83,15 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
             VideoMetaService videoMetaService,
             AuthorAssembler authorAssembler,
             LikeStatusAssembler likeStatusAssembler,
-            ContentDetailCache detailCache) {
+            ContentDetailCache detailCache,
+            ViewCountService viewCountService) {
         this.tagMapper = tagMapper;
         this.contentTagRelService = contentTagRelService;
         this.videoMetaService = videoMetaService;
         this.authorAssembler = authorAssembler;
         this.likeStatusAssembler = likeStatusAssembler;
         this.detailCache = detailCache;
+        this.viewCountService = viewCountService;
     }
 
     /**
@@ -293,7 +275,7 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
 
     /**
      * 命中组装：content / tag / video 不查（B1），liked 与作者逐请求取（B7），
-     * view_count 仍读 DB（E16），浏览量自增照旧（B4）。
+     * view_count 基数读 DB，+1 走 Redis 计数（T1）。
      */
     private ContentDetailVO toDetailFromCache(ContentCachePayload payload, UserContext requester) {
         ContentDetailVO vo = new ContentDetailVO();
@@ -302,7 +284,8 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         vo.setType(payload.getType());
         vo.setCoverUrl(payload.getCoverUrl());
         vo.setStatus(payload.getStatus());
-        vo.setViewCount(baseMapper.selectViewCount(payload.getId()));
+        Integer dbBase = baseMapper.selectViewCount(payload.getId());
+        vo.setViewCount(viewCountService.incrementAndGet(payload.getId(), dbBase));
         vo.setLikeCount(payload.getLikeCount());
         vo.setCommentCount(payload.getCommentCount());
         vo.setCreatedAt(payload.getCreatedAt());
@@ -312,7 +295,6 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         vo.setVideo(payload.getVideo());
         vo.setLiked(likeStatusAssembler.isLiked(requester == null ? null : requester.getUserid(), payload.getId()));
         vo.setAuthorFollowed(false);
-        incrementViewCountAsync(payload.getId());
         return vo;
     }
 
@@ -639,7 +621,7 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         vo.setVideo(videoOf(content));
         vo.setLiked(likeStatusAssembler.isLiked(requester == null ? null : requester.getUserid(), content.getId()));
         vo.setAuthorFollowed(false);
-        incrementViewCountAsync(content.getId());
+        vo.setViewCount(viewCountService.incrementAndGet(content.getId(), content.getViewCount()));
     }
 
     /** 详情才是查大字段的读模型 —— content_text 只在这里离开数据库 */
@@ -669,28 +651,5 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         VideoMeta meta = videoMetaService.getOne(
                 new LambdaQueryWrapper<VideoMeta>().eq(VideoMeta::getContentId, content.getId()));
         return meta == null ? null : VideoMetaVO.from(meta);
-    }
-
-    // ---------- 浏览量（Day13 决策 4） ----------
-
-    /**
-     * 异步副作用：详情接口的职责是读，计数失败不该拖垮主响应。
-     * {@code view_count = view_count + 1} 是单语句原子自增 —— 行锁内完成读和写，
-     * 并发 N 次精确 +N；先查再写覆盖是读改写竞态，并发必丢更新。
-     */
-    private void incrementViewCountAsync(Long contentId) {
-        CompletableFuture.runAsync(() -> incrementViewCount(contentId), VIEW_COUNT_EXECUTOR);
-    }
-
-    private void incrementViewCount(Long contentId) {
-        try {
-            lambdaUpdate()
-                    .eq(Content::getId, contentId)
-                    .setSql("view_count = view_count + 1")
-                    .update();
-        } catch (Exception e) {
-            // 计数是展示值不是结算值：丢一次可容忍，日志留给排障
-            log.debug("浏览量自增失败（可容忍）contentId={}", contentId, e);
-        }
     }
 }

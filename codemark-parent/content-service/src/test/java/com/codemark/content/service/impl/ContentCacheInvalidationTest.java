@@ -66,7 +66,7 @@ class ContentCacheInvalidationTest {
 
     @BeforeEach
     void setUp() {
-        service = new ContentServiceImpl(null, null, null, null, null, null);
+        service = new ContentServiceImpl(null, null, null, null, null, null, null);
         ReflectionTestUtils.setField(service, "baseMapper", contentMapper);
         ReflectionTestUtils.setField(service, "eventPublisher", eventPublisher);
     }

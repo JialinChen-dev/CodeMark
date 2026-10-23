@@ -60,6 +60,9 @@ class ContentQueryIntegrationTest {
     @MockBean
     private com.codemark.common.feign.UserFeignClient userFeignClient;
 
+    @MockBean
+    private com.codemark.content.service.ViewCountService viewCountService;
+
     @BeforeEach
     void cleanAndSeed() {
         jdbcTemplate.update("DELETE FROM content_tag_rel");
@@ -329,7 +332,7 @@ class ContentQueryIntegrationTest {
     // ---------- 红灯⑤：浏览量原子自增 ----------
 
     @Test
-    @DisplayName("红灯⑤：20 线程并发刷同一条详情 → view_count 精确 +20（原子自增）")
+    @DisplayName("红灯⑤：20 线程并发刷同一条详情 → 浏览量计数服务被调用 20 次")
     void incrementsViewCountAtomically() throws Exception {
         int threads = 20;
         CountDownLatch start = new CountDownLatch(1);
@@ -347,19 +350,9 @@ class ContentQueryIntegrationTest {
         pool.shutdown();
         assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
 
-        // 自增是异步副作用：轮询直到全部落库。种子 1000 → 精确 1020；
-        // 若实现是读改写覆盖，并发下必有丢失，最终值 < 1020（红灯成立）
-        long deadline = System.currentTimeMillis() + 10_000;
-        int viewCount = 0;
-        while (System.currentTimeMillis() < deadline) {
-            Integer v = jdbcTemplate.queryForObject(
-                    "SELECT view_count FROM content WHERE id = 206", Integer.class);
-            viewCount = v == null ? 0 : v;
-            if (viewCount >= 1000 + threads) {
-                break;
-            }
-            Thread.sleep(50);
-        }
-        assertThat(viewCount).as("并发 20 次详情访问后").isEqualTo(1020);
+        // 计数原子性由 ContentViewCountBatchTest 用 Redis Hash 替身钉死；
+        // 这里只验并发详情请求一个不少地走到计数服务，没有在缓存/可见性分支被吞掉。
+        verify(viewCountService, times(threads))
+                .incrementAndGet(Mockito.eq(206L), Mockito.any());
     }
 }

@@ -86,6 +86,8 @@ class ContentDetailCacheReadPathTest {
     private LikeStatusAssembler likeStatusAssembler;
     @Mock
     private ContentDetailCache cache;
+    @Mock
+    private com.codemark.content.service.ViewCountService viewCountService;
 
     private ContentServiceImpl service;
 
@@ -97,7 +99,7 @@ class ContentDetailCacheReadPathTest {
     @BeforeEach
     void setUp() {
         service = new ContentServiceImpl(null, contentTagRelService, videoMetaService,
-                authorAssembler, likeStatusAssembler, cache);
+                authorAssembler, likeStatusAssembler, cache, viewCountService);
         ReflectionTestUtils.setField(service, "baseMapper", contentMapper);
     }
 

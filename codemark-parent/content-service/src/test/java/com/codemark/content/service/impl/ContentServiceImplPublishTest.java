@@ -67,6 +67,9 @@ class ContentServiceImplPublishTest {
     @Mock
     private com.codemark.content.cache.ContentDetailCache detailCache;
 
+    @Mock
+    private com.codemark.content.service.ViewCountService viewCountService;
+
     @Captor
     private ArgumentCaptor<List<Long>> tagListCaptor;
 
@@ -80,7 +83,7 @@ class ContentServiceImplPublishTest {
     @BeforeEach
     void setUp() {
         service = new ContentServiceImpl(tagMapper, contentTagRelService, videoMetaService,
-                authorAssembler, likeStatusAssembler, detailCache);
+                authorAssembler, likeStatusAssembler, detailCache, viewCountService);
         ReflectionTestUtils.setField(service, "baseMapper", contentMapper);
     }
 
