@@ -228,3 +228,44 @@ describe('useDanmakuPlayback：实时推送', () => {
     expect(dm.items.value).toEqual([])
   })
 })
+
+describe('useDanmakuPlayback：发送间隔', () => {
+  beforeEach(() => {
+    vi.mocked(api.listDanmaku).mockReset()
+    vi.mocked(api.sendDanmaku).mockReset()
+  })
+
+  /**
+   * 曾经的 bug：间隔校验拿「离当前播放点最近的一条」做比较，
+   * 而 items 里是所有人发过的弹幕 —— 只要 1 秒内有别人发过，
+   * 自己的第一次发送就会被本地拦下，报「发得太快了」。
+   */
+  it('第一次发送不受别人弹幕的影响', async () => {
+    vi.mocked(api.listDanmaku).mockResolvedValue([makeDanmaku('other', 9.5)])
+    vi.mocked(api.sendDanmaku).mockResolvedValue(makeDanmaku('mine', 10))
+
+    const dm = useDanmakuPlayback(() => {})
+    await dm.load(CONTENT_ID)
+
+    expect(await dm.send(CONTENT_ID, '我的第一条', 10)).toEqual({ ok: true })
+    expect(api.sendDanmaku).toHaveBeenCalledTimes(1)
+  })
+
+  it('只和自己的上一条比：贴太近才拦，隔开就放行', async () => {
+    vi.mocked(api.listDanmaku).mockResolvedValue([])
+    vi.mocked(api.sendDanmaku)
+      .mockResolvedValueOnce(makeDanmaku('m1', 10))
+      .mockResolvedValueOnce(makeDanmaku('m2', 20))
+
+    const dm = useDanmakuPlayback(() => {})
+    await dm.load(CONTENT_ID)
+
+    expect(await dm.send(CONTENT_ID, 'A', 10)).toEqual({ ok: true })
+    expect(await dm.send(CONTENT_ID, 'B', 10.5)).toEqual({
+      ok: false,
+      message: '发得太快了，稍等一下',
+    })
+    expect(await dm.send(CONTENT_ID, 'C', 20)).toEqual({ ok: true })
+    expect(api.sendDanmaku).toHaveBeenCalledTimes(2)
+  })
+})

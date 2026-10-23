@@ -27,7 +27,7 @@ import type { Danmaku } from '@/api/types'
  *   它是纯时间逻辑，不依赖 DOM，因此可以被精确单测（见 danmaku.spec.ts）。
  */
 
-/** 相邻弹幕的最小间隔（秒），防止同一个人刷屏把屏幕填满 */
+/** 自己相邻两条弹幕的最小间隔（秒），防止一个人刷屏把屏幕填满 */
 const MIN_SELF_INTERVAL = 1
 
 export function useDanmakuPlayback(
@@ -42,6 +42,12 @@ export function useDanmakuPlayback(
   const scheduler = new DanmakuScheduler()
   let lastTime = 0
   let loadedContentId: string | null = null
+
+  /**
+   * 自己上一条弹幕的时间点。只和自己比 —— items 里是所有人的弹幕，
+   * 拿「离当前播放点最近的一条」做间隔检查，会让第一次发送被别人的弹幕误拦。
+   */
+  let lastSelfSendTime: number | null = null
 
   /** 进度条拖动时抑制弹幕补发，避免拖动过程中喷弹幕 */
   const seeking = ref(false)
@@ -104,6 +110,7 @@ export function useDanmakuPlayback(
     items.value = []
     scheduler.setItems([])
     lastTime = 0
+    lastSelfSendTime = null
 
     const results = await Promise.all(
       neededSegments(startTime, loadedSegments).map((index) =>
@@ -210,10 +217,8 @@ export function useDanmakuPlayback(
     if (trimmed.length > 64) return { ok: false, message: '弹幕最多 64 个字' }
 
     // 本地先做一次间隔校验：给用户即时反馈，不必等一次网络往返
-    const last = [...items.value]
-      .reverse()
-      .find((d) => d.playTime <= playTime)
-    if (last && playTime - last.playTime < MIN_SELF_INTERVAL) {
+    if (lastSelfSendTime !== null
+      && Math.abs(playTime - lastSelfSendTime) < MIN_SELF_INTERVAL) {
       return { ok: false, message: '发得太快了，稍等一下' }
     }
 
@@ -233,6 +238,8 @@ export function useDanmakuPlayback(
       scheduler.add(created)
       // 立即让这条弹幕出现在屏幕上，不必等下一次 timeupdate
       spawn(created)
+      // 只有真正发成功才记下，失败不该占用下一次的间隔额度
+      lastSelfSendTime = playTime
 
       return { ok: true }
     } catch (error) {
