@@ -1107,5 +1107,27 @@ if (hit != null &amp;&amp; type.isInstance(hit)) {
 </div>
 
 </div>
+<script>
+  document.querySelectorAll('.cl.hot').forEach(function(line){
+    line.addEventListener('click', function(){
+      // 找到本热行之后的第一条 .cn（支持"分组热行"：一段代码共用一条注解）
+      var note = line.nextElementSibling;
+      while (note && !note.classList.contains('cn')) {
+        note = note.nextElementSibling;
+      }
+      if (!note) { return; }
+      var opening = !note.classList.contains('show');
+      note.classList.toggle('show', opening);
+      // 同组热行一起高亮（组 = 该 .cn 之前连续的 .cl.hot）
+      var prev = note.previousElementSibling;
+      while (prev && prev.classList.contains('cl')) {
+        prev.classList.toggle('open', opening);
+        if (!prev.classList.contains('hot')) { break; }
+        prev = prev.previousElementSibling;
+      }
+      line.classList.toggle('open', opening);
+    });
+  });
+</script>
 </body>
 </html>

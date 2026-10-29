@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>码刻 CodeMark · 首页视觉预览</title>
+<style>
+/* ============================================================
+   码刻 CodeMark — 首页视觉预览（像素风 × 代码编辑器）
+   ------------------------------------------------------------
+   这一版在既有设计令牌（靛墨 + 冷纸 + 荧光笔黄）之上叠了一层
+   「像素」语汇：直角硬边、2px 实边框、硬投影（无模糊）、
+   等宽字体、点阵底纹、块状光标。所有图形用 CSS/SVG 手绘，
+   不依赖任何外链字体与图片。
+   ============================================================ */
+
+:root {
+  --ink: #1c2340;          /* 深靛墨：主文本 / 所有像素边框 */
+  --ink-2: #454d6e;
+  --ink-3: #6b7292;
+  --ink-4: #9ba1b8;
+
+  --paper: #f6f7f9;
+  --surface: #ffffff;
+  --sunken: #eff1f6;
+
+  --line: #e4e7ee;
+  --line-2: #d2d6e2;
+
+  --mark: #ffd84c;         /* 荧光笔黄：品牌签名 */
+  --mark-tint: #fff3c9;
+  --accent: #3a5bff;       /* 编辑蓝：动作与链接 */
+  --accent-tint: #e3e9ff;
+  --stage: #171d36;        /* 视频暗区 */
+  --stage-2: #232a4d;
+
+  --font-ui: 'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC', -apple-system, sans-serif;
+  --font-code: Consolas, 'Cascadia Code', 'Courier New', ui-monospace, monospace;
+
+  /* 像素语汇 */
+  --px: 2px;                       /* 边框厚度 */
+  --px-shadow: 4px 4px 0 0 var(--ink);
+  --px-shadow-sm: 3px 3px 0 0 var(--ink);
+  --px-shadow-lg: 8px 8px 0 0 var(--ink);
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  color: var(--ink);
+  background-color: var(--paper);
+  /* 点阵底纹：像素感的底层，只做极轻的暗示，不抢内容 */
+  background-image: radial-gradient(#d8dde9 1px, transparent 1px);
+  background-size: 16px 16px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 外壳 ---------- */
+.shell {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 22px 28px 64px;
+  display: flex;
+  gap: 26px;
+  align-items: flex-start;
+}
+
+/* ============================================================
+   左侧导航（参考图里的竖排胶囊）
+   刻意收窄到 88px —— 导航只承载「去哪」，不占内容宽度
+   ============================================================ */
+.rail {
+  position: sticky;
+  top: 22px;
+  width: 88px;
+  flex: 0 0 88px;
+  height: fit-content;
+  padding: 12px 0 14px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--px-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 品牌标记：墨底方块 + 荧光笔色终端提示符 */
+.rail__logo {
+  width: 40px; height: 40px;
+  margin: 2px 0 10px;
+  background: var(--ink);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--mark);
+}
+.rail__logo svg { display: block; }
+
+.rail__item {
+  width: 64px;
+  padding: 9px 0 7px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  text-decoration: none;
+  position: relative;
+  transition: background-color .12s ease, color .12s ease, transform .12s ease;
+}
+.rail__item svg { display: block; }
+.rail__label {
+  font-family: var(--font-code);
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+.rail__item:hover { background: var(--sunken); color: var(--ink); }
+.rail__item:hover svg { transform: translateY(-1px); }
+.rail__item.is-active {
+  background: var(--mark);
+  color: var(--ink);
+  box-shadow: var(--px) solid;      /* 占位，真正边框见下 */
+  border: var(--px) solid var(--ink);
+  box-shadow: 2px 2px 0 0 var(--ink);
+}
+/* 未读徽标：琥珀/荧光笔色语义只用于「状态」，不做装饰 */
+.rail__badge {
+  position: absolute;
+  top: 4px; right: 8px;
+  min-width: 16px; height: 16px;
+  padding: 0 3px;
+  background: var(--ink);
+  color: var(--mark);
+  font-family: var(--font-code);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  border-radius: 4px;
+}
+.rail__sep { width: 40px; height: 2px; background: var(--line-2); margin: 6px 0; }
+.rail__avatar {
+  width: 34px; height: 34px;
+  background: var(--ink);
+  color: var(--mark);
+  border-radius: 8px;
+  display: grid; place-items: center;
+  font-family: var(--font-code); font-size: 13px; font-weight: 700;
+  margin-top: 4px;
+  cursor: pointer;
+}
+
+/* ============================================================
+   主区
+   ============================================================ */
+.main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 26px; }
+
+/* ---------- Hero：产品主页的门面 ---------- */
+.hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--px-shadow-lg);
+  padding: 30px 32px 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+  gap: 30px;
+  align-items: center;
+}
+/* 方格底纹：代码编辑器的「纸」 */
+.hero::before {
+  content: '';
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(#eff1f7 1px, transparent 1px),
+    linear-gradient(90deg, #eff1f7 1px, transparent 1px);
+  background-size: 22px 22px;
+  opacity: .9;
+  pointer-events: none;
+}
+/* 右上角的一抹荧光笔：让平面有方向感 */
+.hero::after {
+  content: '';
+  position: absolute;
+  top: -46px; right: -40px;
+  width: 190px; height: 190px;
+  background: var(--mark);
+  transform: rotate(22deg);
+  opacity: .28;
+  pointer-events: none;
+}
+.hero > * { position: relative; z-index: 1; min-width: 0; }
+
+/* 四个角上的像素角标（呼应线框图的裁切标记） */
+.corner { position: absolute; width: 12px; height: 12px; z-index: 2; }
+.corner i { position: absolute; background: var(--ink); }
+.corner--tl { top: 8px; left: 8px; }
+.corner--tl i { width: 12px; height: 2px; top: 0; left: 0; }
+.corner--tl i + i { width: 2px; height: 12px; top: 0; left: 0; }
+.corner--tr { top: 8px; right: 8px; }
+.corner--tr i { width: 12px; height: 2px; top: 0; right: 0; }
+.corner--tr i + i { width: 2px; height: 12px; top: 0; right: 0; }
+.corner--bl { bottom: 8px; left: 8px; }
+.corner--bl i { width: 12px; height: 2px; bottom: 0; left: 0; }
+.corner--bl i + i { width: 2px; height: 12px; bottom: 0; left: 0; }
+.corner--br { bottom: 8px; right: 8px; }
+.corner--br i { width: 12px; height: 2px; bottom: 0; right: 0; }
+.corner--br i + i { width: 2px; height: 12px; bottom: 0; right: 0; }
+
+.hero__kicker {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: var(--font-code);
+  font-size: 12px;
+  color: var(--ink-2);
+  background: var(--sunken);
+  border: var(--px) solid var(--ink);
+  border-radius: 999px;
+  padding: 4px 10px;
+  margin-bottom: 14px;
+}
+.hero__kicker b { color: var(--accent); font-weight: 700; }
+.dot-live {
+  width: 8px; height: 8px; background: #18b981; border-radius: 1px;
+  animation: pulse 1.6s steps(2, end) infinite;
+}
+@keyframes pulse { 50% { opacity: .25; } }
+
+/* 字标：Code 是墨，Mark 被荧光笔“画”了一道 —— 品牌名即「刻下标记」 */
+.wordmark {
+  font-family: var(--font-code);
+  font-weight: 700;
+  font-size: clamp(38px, 5.4vw, 62px);
+  line-height: 1.05;
+  letter-spacing: -.02em;
+  margin: 0 0 6px;
+  display: flex; align-items: baseline; flex-wrap: wrap;
+}
+.wordmark .m {
+  background: var(--mark);
+  padding: 0 6px 2px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 var(--px) var(--ink) inset;
+  border: var(--px) solid var(--ink);
+  margin-left: 4px;
+}
+/* 方块光标：代码编辑器的心跳 */
+.caret {
+  display: inline-block;
+  width: .5em; height: 1em;
+  background: var(--ink);
+  margin-left: 8px;
+  vertical-align: -0.08em;
+  animation: blink 1.05s steps(2, end) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+.hero__tag {
+  font-family: var(--font-code);
+  font-size: 14px;
+  color: var(--ink-3);
+  margin: 0 0 22px;
+}
+.hero__tag .c { color: var(--ink-4); }
+
+/* 像素搜索框 */
+.search {
+  display: flex; align-items: center; gap: 10px;
+  max-width: 460px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-md);
+  box-shadow: var(--px-shadow-sm);
+  padding: 10px 12px;
+}
+.search:focus-within { box-shadow: var(--px-shadow-sm), 0 0 0 3px var(--mark-tint); }
+.search svg { flex: none; }
+.search input {
+  flex: 1; border: 0; outline: 0; background: transparent;
+  font-family: var(--font-code); font-size: 14px; color: var(--ink);
+  min-width: 0;
+}
+.search input::placeholder { color: var(--ink-4); }
+.kbd {
+  font-family: var(--font-code); font-size: 11px; color: var(--ink-2);
+  border: var(--px) solid var(--line-2); border-bottom-width: 3px;
+  border-radius: 5px; padding: 2px 6px; background: var(--sunken);
+  flex: none;
+}
+
+/* 悬浮的代码令牌：把“代码感”做成可扫过的装饰，不做功能 */
+.tokens { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.token {
+  font-family: var(--font-code); font-size: 12px; color: var(--ink-2);
+  background: var(--surface);
+  border: var(--px) solid var(--line-2);
+  border-radius: 6px; padding: 3px 8px;
+  transition: transform .12s ease, border-color .12s ease, color .12s ease;
+}
+.token:hover { transform: translateY(-2px); border-color: var(--ink); color: var(--ink); }
+.token--mark { background: var(--mark-tint); border-color: var(--ink); color: #6b5200; }
+
+/* ---------- Hero 右侧：一扇代码窗口 ---------- */
+.codewin {
+  background: var(--stage);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-md);
+  box-shadow: var(--px-shadow);
+  overflow: hidden;
+}
+.codewin__bar {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 10px;
+  background: var(--stage-2);
+  border-bottom: var(--px) solid var(--ink);
+}
+.codewin__bar i { width: 10px; height: 10px; border-radius: 2px; display: block; }
+.codewin__bar i:nth-child(1) { background: var(--mark); }
+.codewin__bar i:nth-child(2) { background: #7b86bd; }
+.codewin__bar i:nth-child(3) { background: #3f4a7d; }
+.codewin__file {
+  margin-left: 8px;
+  font-family: var(--font-code); font-size: 11px; color: #9aa3cc;
+}
+.codewin__body {
+  padding: 12px 12px 14px;
+  font-family: var(--font-code); font-size: 12.5px; line-height: 1.9;
+  color: #c8cfea;
+  counter-reset: ln;
+  /* 代码行不换行：窄容器里宁可横向滚动，也不要折行破坏对齐 */
+  overflow-x: auto;
+}
+.cl { display: flex; gap: 10px; white-space: pre; }
+.cl::before {
+  counter-increment: ln; content: counter(ln);
+  color: #4a5585; width: 18px; text-align: right; flex: none;
+}
+.k { color: #ffb3d1; }   /* 关键字 */
+.s { color: var(--mark); } /* 字符串 */
+.f { color: #7fe0c0; }   /* 函数 */
+.c2 { color: #6e79a8; }  /* 注释 */
+.n { color: #9fb4ff; }   /* 数字 */
+.cursor { display: inline-block; width: 7px; height: 13px; background: var(--mark); vertical-align: -2px; animation: blink 1.05s steps(2, end) infinite; }
+
+/* ============================================================
+   内容网格（参考图里的 2×3 圆角卡片）
+   ============================================================ */
+.section-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin-bottom: 14px;
+}
+.section-head h2 {
+  margin: 0; font-size: 17px; font-weight: 600;
+  display: flex; align-items: center; gap: 8px;
+}
+.section-head h2::before {
+  content: ''; width: 10px; height: 10px; background: var(--mark);
+  border: var(--px) solid var(--ink); border-radius: 2px;
+}
+.section-head .tabs { display: flex; gap: 6px; }
+.tab {
+  font-family: var(--font-code); font-size: 12px; color: var(--ink-2);
+  background: var(--surface); border: var(--px) solid var(--line-2);
+  border-radius: 6px; padding: 4px 10px; cursor: pointer;
+}
+.tab:hover { border-color: var(--ink); color: var(--ink); }
+.tab.is-on { background: var(--ink); color: var(--mark); border-color: var(--ink); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.card {
+  position: relative;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-md);
+  box-shadow: var(--px-shadow-sm);
+  padding: 14px 15px 13px;
+  display: flex; flex-direction: column; gap: 10px;
+  transition: transform .14s ease, box-shadow .14s ease;
+  cursor: pointer;
+}
+.card:hover { transform: translate(-2px, -2px); box-shadow: var(--px-shadow); }
+
+/* 视频卡：暗区封面 + 像素播放键 */
+.cover {
+  position: relative;
+  height: 108px;
+  border: var(--px) solid var(--ink);
+  border-radius: 8px;
+  background: var(--stage);
+  background-image:
+    linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+  background-size: 18px 18px;
+  display: grid; place-items: center;
+  overflow: hidden;
+}
+.cover__play {
+  width: 40px; height: 40px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 8px;
+  display: grid; place-items: center;
+  box-shadow: 2px 2px 0 0 rgba(0,0,0,.5);
+}
+/* 像素三角 */
+.cover__play i {
+  width: 0; height: 0;
+  border-left: 12px solid var(--ink);
+  border-top: 8px solid transparent;
+  border-bottom: 8px solid transparent;
+  margin-left: 3px;
+}
+.cover__dur {
+  position: absolute; right: 8px; bottom: 8px;
+  font-family: var(--font-code); font-size: 11px;
+  color: var(--mark); background: rgba(23,29,54,.85);
+  border: 1px solid #4a5585; border-radius: 4px; padding: 1px 5px;
+}
+
+.card__top { display: flex; align-items: center; gap: 6px; }
+.chip {
+  font-family: var(--font-code); font-size: 11px;
+  border-radius: 5px; padding: 2px 7px;
+  border: 1px solid var(--line-2); color: var(--ink-2);
+  background: var(--sunken);
+}
+.chip--type { background: var(--accent-tint); border-color: #c3cdfb; color: #2b3fb0; }
+.chip--video { background: var(--ink); border-color: var(--ink); color: var(--mark); }
+.chip--tag { background: var(--surface); }
+
+.card__title {
+  margin: 0; font-size: 15.5px; font-weight: 600; line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+  background-image: linear-gradient(transparent 62%, var(--mark) 62%);
+  background-size: 0% 100%;
+  background-repeat: no-repeat;
+  transition: background-size .22s ease;
+}
+.card:hover .card__title { background-size: 100% 100%; }
+
+.card__meta {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 2px dashed var(--line);
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--font-code); font-size: 12px; color: var(--ink-3);
+}
+.card__av {
+  width: 22px; height: 22px; flex: none;
+  background: var(--ink); color: var(--mark);
+  border-radius: 5px; display: grid; place-items: center;
+  font-size: 11px;
+}
+.card__meta .sep { color: var(--ink-4); }
+.card__meta .stat { display: inline-flex; align-items: center; gap: 3px; }
+.card__meta .stat b { color: var(--ink-2); font-weight: 600; }
+
+/* 加载更多：像素按钮 */
+.more {
+  margin: 26px auto 0;
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--font-code); font-size: 13px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-sm);
+  box-shadow: var(--px-shadow-sm);
+  padding: 10px 18px;
+  cursor: pointer;
+  transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease;
+}
+.more:hover { background: var(--mark); transform: translate(-2px, -2px); box-shadow: var(--px-shadow); }
+.more:active { transform: translate(0, 0); box-shadow: 1px 1px 0 0 var(--ink); }
+
+/* ---------- 响应式 ----------
+   断点按「内容需要的宽度」定，不按设备定：
+   · 三列卡片每列 ≥ 300px → 主区 ≥ 1110px 才保留三列
+   · Hero 双列 = 文案 ≥ 380px + 代码窗 ≥ 360px → 主区 ≥ 900px 才保留双列
+   所以 1024px 的常规笔记本上，仍是「三列卡片 + 双列 Hero」的完整形态。 */
+@media (max-width: 1120px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1000px) {
+  .hero { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .shell { flex-direction: column; padding: 16px 16px 48px; gap: 18px; }
+  .rail {
+    position: static; width: 100%; flex: none;
+    flex-direction: row; justify-content: space-around;
+    padding: 8px; border-radius: var(--r-md);
+  }
+  .rail__logo { margin: 0; }
+  .rail__sep, .rail__avatar { display: none; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .tokens { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- ============ 左侧导航 ============ -->
+  <nav class="rail" aria-label="主导航">
+    <div class="rail__logo" title="码刻 CodeMark">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <g fill="#ffd84c">
+          <rect x="1" y="1" width="2" height="2"/><rect x="5" y="1" width="2" height="2"/>
+          <rect x="1" y="5" width="2" height="2"/><rect x="4" y="4" width="2" height="2"/>
+        </g>
+        <g fill="#ffffff">
+          <rect x="4" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/>
+        </g>
+      </svg>
+    </div>
+
+    <a class="rail__item is-active" href="#">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="2" y="1" width="4" height="1"/>
+        <rect x="1" y="2" width="6" height="1"/><rect x="0" y="3" width="8" height="1"/>
+        <rect x="1" y="4" width="1" height="4"/><rect x="6" y="4" width="1" height="4"/>
+        <rect x="1" y="7" width="6" height="1"/>
+        <rect x="3" y="5" width="2" height="3"/>
+      </svg>
+      <span class="rail__label">首页</span>
+    </a>
+
+    <a class="rail__item" href="#">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+        <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+        <rect x="6" y="6" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+        <rect x="6" y="5" width="1" height="1"/>
+      </svg>
+      <span class="rail__label">搜索</span>
+    </a>
+
+    <a class="rail__item" href="#">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+      </svg>
+      <span class="rail__label">创作</span>
+    </a>
+
+    <a class="rail__item" href="#">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="1" y="2" width="6" height="1"/>
+        <rect x="1" y="3" width="1" height="3"/><rect x="6" y="3" width="1" height="3"/>
+        <rect x="1" y="6" width="6" height="1"/><rect x="3" y="7" width="2" height="1"/>
+      </svg>
+      <span class="rail__label">通知</span>
+      <span class="rail__badge">7</span>
+    </a>
+
+    <a class="rail__item" href="#">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="2"/><rect x="2" y="4" width="4" height="1"/>
+        <rect x="1" y="5" width="6" height="3"/>
+      </svg>
+      <span class="rail__label">我的</span>
+    </a>
+
+    <span class="rail__sep" aria-hidden="true"></span>
+    <div class="rail__avatar" title="阿林">阿</div>
+  </nav>
+
+  <!-- ============ 主区 ============ -->
+  <main class="main">
+
+    <!-- Hero -->
+    <section class="hero">
+      <span class="corner corner--tl" aria-hidden="true"><i></i><i></i></span>
+      <span class="corner corner--tr" aria-hidden="true"><i></i><i></i></span>
+      <span class="corner corner--bl" aria-hidden="true"><i></i><i></i></span>
+      <span class="corner corner--br" aria-hidden="true"><i></i><i></i></span>
+
+      <div>
+        <span class="hero__kicker">
+          <span class="dot-live" aria-hidden="true"></span>
+          面向在校学生与入门开发者 <b>·</b> 轻量化技术短内容
+        </span>
+
+        <h1 class="wordmark">
+          Code<span class="m">Mark</span><span class="caret" aria-hidden="true"></span>
+        </h1>
+
+        <p class="hero__tag">
+          <span class="c">//</span> 记录技术成长，刻下每一段代码瞬间
+        </p>
+
+        <div class="search">
+          <svg width="18" height="18" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="#1c2340" aria-hidden="true">
+            <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+            <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+            <rect x="6" y="6" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+          </svg>
+          <input type="text" placeholder="搜索 Redis / 事务 / 索引 …" aria-label="搜索内容" />
+          <span class="kbd">Enter</span>
+        </div>
+
+        <div class="tokens" aria-hidden="true">
+          <span class="token token--mark">{ 标记 }</span>
+          <span class="token">=&gt;</span>
+          <span class="token">&lt;/&gt;</span>
+          <span class="token">git commit -m</span>
+          <span class="token">0x1F680</span>
+          <span class="token">.md</span>
+        </div>
+      </div>
+
+      <!-- 右侧代码窗口：把「代码风」做成 Hero 的图形主体 -->
+      <div class="codewin" aria-hidden="true">
+        <div class="codewin__bar">
+          <i></i><i></i><i></i>
+          <span class="codewin__file">codemark / growth.ts</span>
+        </div>
+        <div class="codewin__body">
+          <div class="cl"><span class="c2">// 每一次记录，都算一次提交</span></div>
+          <div class="cl"><span class="k">export const</span> <span class="f">growth</span> = (</div>
+          <div class="cl">  <span class="n">day</span>: <span class="n">number</span>,</div>
+          <div class="cl">) =&gt; ({</div>
+          <div class="cl">  <span class="f">mark</span>: <span class="s">'刻下这一笔'</span>,</div>
+          <div class="cl">  <span class="f">streak</span>: <span class="n">day</span> + <span class="n">1</span>,</div>
+          <div class="cl">}) <span class="cursor"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 内容流 -->
+    <section>
+      <div class="section-head">
+        <h2>最新内容</h2>
+        <div class="tabs">
+          <span class="tab is-on">最新</span>
+          <span class="tab">最热</span>
+          <span class="tab">视频</span>
+        </div>
+      </div>
+
+      <div class="grid">
+
+        <article class="card">
+          <div class="card__top">
+            <span class="chip chip--type">图文</span>
+            <span class="chip chip--tag">Redis</span>
+          </div>
+          <h3 class="card__title">Redis 缓存穿透、击穿、雪崩到底怎么区分？我用一张表讲清</h3>
+          <div class="card__meta">
+            <span class="card__av">阿</span>
+            <span>阿林</span><span class="sep">·</span><span>38 分钟前</span>
+            <span style="margin-left:auto" class="stat"><b>27</b> 赞</span>
+            <span class="sep">·</span><span class="stat"><b>342</b> 读</span>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card__top">
+            <span class="chip chip--type">图文</span>
+            <span class="chip chip--tag">Redis</span>
+            <span class="chip chip--tag">踩坑记录</span>
+          </div>
+          <h3 class="card__title">记一次线上 Redis 大 key 排查：一个 8MB 的 Hash 拖垮了整个接口</h3>
+          <div class="card__meta">
+            <span class="card__av">小</span>
+            <span>小陈学Java</span><span class="sep">·</span><span>5 小时前</span>
+            <span style="margin-left:auto" class="stat"><b>22</b> 赞</span>
+            <span class="sep">·</span><span class="stat"><b>287</b> 读</span>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="cover" aria-hidden="true">
+            <span class="cover__play"><i></i></span>
+            <span class="cover__dur">11:24</span>
+          </div>
+          <div class="card__top">
+            <span class="chip chip--video">视频</span>
+            <span class="chip chip--tag">Redis</span>
+          </div>
+          <h3 class="card__title">Redis 分布式锁为什么必须设置过期时间？我用 Redisson 跑了一遍</h3>
+          <div class="card__meta">
+            <span class="card__av">阿</span>
+            <span>阿林</span><span class="sep">·</span><span>2 天前</span>
+            <span style="margin-left:auto" class="stat"><b>96</b> 赞</span>
+            <span class="sep">·</span><span class="stat"><b>1204</b> 读</span>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card__top">
+            <span class="chip chip--type">图文</span>
+            <span class="chip chip--tag">Spring</span>
+            <span class="chip chip--tag">踩坑记录</span>
+          </div>
+          <h3 class="card__title">@Transactional 失效的 6 种场景，第 3 种我踩了两天</h3>
+          <div class="card__meta">
+            <span class="card__av">阿</span>
+            <span>阿林</span><span class="sep">·</span><span>3 小时前</span>
+            <span style="margin-left:auto" class="stat"><b>48</b> 赞</span>
+            <span class="sep">·</span><span class="stat"><b>512</b> 读</span>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card__top">
+            <span class="chip chip--type">图文</span>
+            <span class="chip chip--tag">Spring</span>
+          </div>
+          <h3 class="card__title">Spring 事务传播机制：一张图看懂 7 种传播行为</h3>
+          <div class="card__meta">
+            <span class="card__av">周</span>
+            <span>周周</span><span class="sep">·</span><span>4 天前</span>
+            <span style="margin-left:auto" class="stat"><b>71</b> 赞</span>
+            <span class="sep">·</span><span class="stat"><b>876</b> 读</span>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="cover" aria-hidden="true">
+            <span class="cover__play"><i></i></span>
+            <span class="cover__dur">18:07</span>
+          </div>
+          <div class="card__top">
+            <span class="chip chip--video">视频</span>
+            <span class="chip chip--tag">Spring</span>
+          </div>
+          <h3 class="card__title">SpringBoot 启动流程：从 main 方法到 Tomcat 就绪，中间发生了什么</h3>
+          <div class="card__meta">
+            <span class="card__av">吴</span>
+            <span>吴同学</span><span class="sep">·</span><span>6 天前</span>
+            <span style="margin-left:auto" class="stat"><b>168</b> 赞</span>
+            <span class="sep">·</span><span class="stat"><b>2103</b> 读</span>
+          </div>
+        </article>
+
+      </div>
+
+      <button class="more" type="button">
+        <svg width="14" height="14" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="#1c2340" aria-hidden="true">
+          <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+        </svg>
+        加载更多
+      </button>
+    </section>
+
+  </main>
+</div>
+
+</body>
+</html>

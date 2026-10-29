@@ -61,6 +61,30 @@ spring:
         # Kafka 硬约束：delivery.timeout.ms ≥ linger.ms + request.timeout.ms（默认 30000），
         # 不满足时首次发送直接抛 ConfigException（实测），Kafka 通道等于永久失效
         request.timeout.ms: 5000
+    # Day32 消费端。组名只有一个来源（KAFKA_GROUP），注解里引用 ${spring.kafka.consumer.group-id}，
+    # 不另起一套 codemark.kafka.consumer.group 前缀 —— 同一个组名两处可写，漂移时没有任何报错。
+    consumer:
+      group-id: ${KAFKA_GROUP:codemark-danmaku-consumer}
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # 提交权必须留在业务代码手里（先落库后 ack）；开自动提交等于「按时间提交」，落库失败也会丢消息
+      enable-auto-commit: false
+      # 新消费组从最早位点读：组名换了不会静默跳过历史消息
+      auto-offset-reset: earliest
+      # 500 不是随手取的数：max.poll.interval.ms 默认 300000（5 分钟），一次 poll 的批必须在它之内处理完，
+      # 否则触发 rebalance、位点回退、整批重投。粗略约束「批大小 × 单条耗时 < max.poll.interval.ms / 3」：
+      # 500 × 20ms = 10s，约为 5 分钟的 1/30，留足余量。加大批必须同时复核单条耗时。
+      max-poll-records: 500
+    # Day32 用 Boot 全局 listener 配置，不建专用 containerFactory：
+    # type=batch 与 ack-mode=manual 是「消费模型」，Day33 的点赞/评论/通知消费者同构，可共用一套。
+    # ⚠️ 漏写 type: batch，List<ConsumerRecord> 签名直接不成立（Boot 默认 single，报参数类型不匹配）。
+    listener:
+      type: batch
+      ack-mode: manual
+      # 与 3 个分区对齐；默认 1 也能跑，但会有一个分区排在后面等
+      concurrency: 3
+      # topic 尚未创建时只记日志，不拖垮启动（与 admin.fail-fast: false 同一口径）
+      missing-topics-fatal: false
     admin:
       # 副本数大于可用 broker 数时 topic 创建会失败，只记日志、不拖垮启动
       fail-fast: false

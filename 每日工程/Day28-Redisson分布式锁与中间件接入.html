@@ -672,7 +672,7 @@ finally  isHeldByCurrentThread() ? unlock() : 跳过   统一转成 HTTP 409/200
 </table>
 <div class="crit" style="margin-top:10px">
 <b>🔴 一句话记住：waitTime 决定"我等不等"，leaseTime 决定"我最多赖多久"。</b><br>
-<b>waitTime 是给别人的（用户体验与线程池保护），leaseTime 是给自己的（故障时的止损）。两个都必给的场景，就是临界区里有<b>耗时不可控的慢调用</b>——而我们的临界区里正好有一个 Feign 调用。
+<b>waitTime 是给别人的（用户体验与线程池保护），leaseTime 是给自己的（故障时的止损）。两个都必给的场景，就是临界区里有<b>耗时不可控的慢调用</b>——而我们的临界区里正好有一个 Feign 调用。</b>
 </div>
 </div>
 
@@ -852,7 +852,7 @@ B 在 50ms 内重试，<b>会拿到锁</b> → 进入临界区 → <code>isLiked
 <div class="qt">Q2 · 概念 · 临界区里 Feign 调用 content-service 耗时 35 秒（对端变慢）。第 30 秒会发生什么？用户看到什么？</div>
 <details><summary>点开对答案</summary><div class="body">
 <b>第 30 秒：锁的租期到期，Redis 自动删除 key。</b><br>
-<b>第 35 秒：Feign 返回，<code>finally</code> 里 <code>isHeldByCurrentThread()</code> 返回 <b>false</b>（锁已经不属于我了）→ <b>跳过 unlock</b> → 打一条 warn 日志。<br>
+<b>第 35 秒：Feign 返回，<code>finally</code> 里 <code>isHeldByCurrentThread()</code> 返回 <b>false</b>（锁已经不属于我了）→ <b>跳过 unlock</b> → 打一条 warn 日志。</b><br>
 <b>用户看到：200，点赞成功。</b>✅ 功能没坏。<br>
 <b>但这 35 秒里，锁已经不存在了</b> → 另一个请求可以同时进入临界区 → <b>临界区重叠</b>。此时<b>正确性靠唯一索引兜底</b>（可能抛 DuplicateKeyException → 被翻译成幂等成功）。<br>
 <b>所以答案是：用户无感，但保护降级了，且日志里有痕迹。</b><br>

@@ -2,6 +2,7 @@ package com.codemark.interaction.mapper;
 
 import com.codemark.interaction.entity.Danmaku;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -42,4 +43,32 @@ public interface DanmakuMapper extends BaseMapper<Danmaku> {
     List<Danmaku> selectByContentIdAndRange(@Param("contentId") Long contentId,
                                             @Param("start") BigDecimal start,
                                             @Param("end") BigDecimal end);
+
+    /**
+     * Day32 幂等批量落库：一条 SQL 插 N 行，主键已存在时不报错也不改写。
+     *
+     * <p>为什么不用 {@code saveBatch}：MP 的批量插入靠 {@code INSERT} 循环 + JDBC batch，
+     * 遇到重复主键会抛 {@code DuplicateKeyException} 让整批回滚 ——
+     * 而 Kafka 至少一次投递下「重复」是常态，不是异常。消费端要的是「重复即跳过」。</p>
+     *
+     * <p>为什么冲突分支写 {@code id = id} 而不是 {@code text = VALUES(text)}：
+     * 后者是真实行更新（影响行数 2、binlog 有记录），语义变成「新消息覆盖旧数据」，
+     * 于是幂等跳过被伪装成一次正常更新，排查时看不出重复投递。
+     * {@code id = id} 是 no-op：MySQL 对 no-op 行返回影响行数 0。</p>
+     *
+     * <p>⚠️ {@code created_at}/{@code updated_at} 显式传 {@code sentAt}，不依赖
+     * MP 的 {@code strictInsertFill} —— 手写 SQL 不经过那段填充逻辑，漏传就是 NOT NULL 报错
+     * 或者库里时间变成「落库时间」而不是「发送时间」。</p>
+     *
+     * @return 影响行数（MySQL：新增 1 / no-op 0）；整批全重复时为 0，消费端据此打 warn
+     */
+    @Insert("<script>"
+            + "INSERT INTO danmaku (id, content_id, user_id, text, play_time, color, mode, created_at, updated_at) "
+            + "VALUES <foreach collection='list' item='e' separator=','>"
+            + "(#{e.id}, #{e.contentId}, #{e.userId}, #{e.text}, #{e.playTime}, #{e.color}, #{e.mode}, "
+            + "#{e.createdAt}, #{e.createdAt})"
+            + "</foreach> "
+            + "ON DUPLICATE KEY UPDATE id = id"
+            + "</script>")
+    int insertIgnoreDuplicate(@Param("list") List<Danmaku> rows);
 }

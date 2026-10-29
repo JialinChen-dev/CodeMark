@@ -951,7 +951,7 @@ Redis 在 t=5s 时被别的请求回填过新值 → 拿到新值。<b>注意：
 <p class="mini"><b>这道题的陷阱在于：直觉会答"也是 30 秒"。</b>
 因为人在想"TTL = 30 秒"这个数字，忘了<b>Access 是会被读重置的</b>。
 <b>这就是"参数类型/名字相同 ≠ 语义相同"——你在 Day27 之前已经因为 <code>content.status</code>
-和 <code>content_comment.status</code> 的 0/1 含义相反踩过一次同类坑。</b></div></details></div>
+和 <code>content_comment.status</code> 的 0/1 含义相反踩过一次同类坑。</b></p></div></details></div>
 
 <div class="q"><div class="qt">第 5 题 · ⚠️ 陷阱题：业务代码改一下会怎样？</div>
 <p>调用方拿到详情后做了这个操作：<code>content.setViewCount(content.getViewCount() + 1);</code>（这是真实项目里的浏览量自增逻辑）。
@@ -1228,35 +1228,28 @@ Day27 我在这之上加了一层 Caffeine 本地缓存。多级缓存的价值�
 
 </div>
 
+
 <script>
   document.querySelectorAll('.cl.hot').forEach(function(line){
     line.addEventListener('click', function(){
+      // 找到本热行之后的第一条 .cn（支持"分组热行"：一段代码共用一条注解）
       var note = line.nextElementSibling;
-      if (note && note.classList.contains('cn')) {
-        note.classList.toggle('show'); line.classList.toggle('open');
+      while (note && !note.classList.contains('cn')) {
+        note = note.nextElementSibling;
       }
+      if (!note) { return; }
+      var opening = !note.classList.contains('show');
+      note.classList.toggle('show', opening);
+      // 同组热行一起高亮（组 = 该 .cn 之前连续的 .cl.hot）
+      var prev = note.previousElementSibling;
+      while (prev && prev.classList.contains('cl')) {
+        prev.classList.toggle('open', opening);
+        if (!prev.classList.contains('hot')) { break; }
+        prev = prev.previousElementSibling;
+      }
+      line.classList.toggle('open', opening);
     });
   });
-  function toggleAll(btn){
-    var block = btn.closest('.cb').querySelector('.g');
-    var notes = block.querySelectorAll('.cn');
-    var allShown = Array.prototype.every.call(notes, function(n){ return n.classList.contains('show'); });
-    notes.forEach(function(n){ n.classList.toggle('show', !allShown); });
-    block.querySelectorAll('.cl.hot').forEach(function(l){ l.classList.toggle('open', !allShown); });
-    btn.textContent = allShown ? '展开本关全部' : '收起本关全部';
-  }
-  function copyDecl(){
-    var lines = [];
-    document.querySelectorAll('#decl .src').forEach(function(s){ lines.push(s.textContent); });
-    var text = lines.join('\n');
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function(){ alert('已复制'); });
-    } else {
-      var ta = document.createElement('textarea'); ta.value = text;
-      document.body.appendChild(ta); ta.select();
-      document.execCommand('copy'); document.body.removeChild(ta); alert('已复制');
-    }
-  }
 </script>
 </body>
 </html>

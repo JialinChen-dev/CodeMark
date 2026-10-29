@@ -1105,35 +1105,28 @@ Redis 挂了走 <b>fail-open</b> 回源 DB——因为缓存是加速器不是�
 </div>
 
 </div>
+
 <script>
   document.querySelectorAll('.cl.hot').forEach(function(line){
     line.addEventListener('click', function(){
+      // 找到本热行之后的第一条 .cn（支持"分组热行"：一段代码共用一条注解）
       var note = line.nextElementSibling;
-      if (note && note.classList.contains('cn')) {
-        note.classList.toggle('show'); line.classList.toggle('open');
+      while (note && !note.classList.contains('cn')) {
+        note = note.nextElementSibling;
       }
+      if (!note) { return; }
+      var opening = !note.classList.contains('show');
+      note.classList.toggle('show', opening);
+      // 同组热行一起高亮（组 = 该 .cn 之前连续的 .cl.hot）
+      var prev = note.previousElementSibling;
+      while (prev && prev.classList.contains('cl')) {
+        prev.classList.toggle('open', opening);
+        if (!prev.classList.contains('hot')) { break; }
+        prev = prev.previousElementSibling;
+      }
+      line.classList.toggle('open', opening);
     });
   });
-  function toggleAll(btn){
-    var block = btn.closest('.cb').querySelector('.g');
-    var notes = block.querySelectorAll('.cn');
-    var allShown = Array.prototype.every.call(notes, function(n){ return n.classList.contains('show'); });
-    notes.forEach(function(n){ n.classList.toggle('show', !allShown); });
-    block.querySelectorAll('.cl.hot').forEach(function(l){ l.classList.toggle('open', !allShown); });
-    btn.textContent = allShown ? '展开本关全部' : '收起本关全部';
-  }
-  function copyDecl(){
-    var lines = [];
-    document.querySelectorAll('#decl .src').forEach(function(s){ lines.push(s.textContent); });
-    var text = lines.join('\n');
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function(){ alert('已复制'); });
-    } else {
-      var ta = document.createElement('textarea'); ta.value = text;
-      document.body.appendChild(ta); ta.select();
-      document.execCommand('copy'); document.body.removeChild(ta); alert('已复制');
-    }
-  }
 </script>
 </body>
 </html>

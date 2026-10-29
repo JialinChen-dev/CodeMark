@@ -25,6 +25,20 @@ spring:
   # 改为关掉 admin 自动建 topic，否则 enabled=true 的用例会在启动期连 localhost:9092。
   kafka:
     bootstrap-servers: 127.0.0.1:1
+    # ⚠️ 测试 yml 是「遮蔽」不是「合并」：主 yml 的 consumer/listener 段在这里必须有一份最小同构副本，
+    # 否则 enabled=true 的上下文测试解析 ${spring.kafka.consumer.group-id} 时直接启动失败。
+    consumer:
+      group-id: codemark-danmaku-consumer
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 500
+    listener:
+      type: batch
+      ack-mode: manual
+      # 不因消费线程去连 127.0.0.1:1 而刷重连日志；消费者行为用直接反射突破的单测覆盖
+      auto-startup: false
     admin:
       auto-create: false
 
