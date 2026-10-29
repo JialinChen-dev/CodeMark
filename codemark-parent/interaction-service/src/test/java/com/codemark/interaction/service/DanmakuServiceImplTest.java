@@ -4,19 +4,24 @@ import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
 import com.codemark.common.feign.ContentFeignClient;
 import com.codemark.common.result.Result;
+import com.codemark.interaction.config.KafkaPublishProperties;
+import com.codemark.interaction.config.KafkaTopicConfig;
 import com.codemark.interaction.dto.DanmakuCreateDTO;
 import com.codemark.interaction.dto.DanmakuVO;
 import com.codemark.interaction.entity.Danmaku;
+import com.codemark.interaction.messaging.DanmakuEvent;
+import com.codemark.interaction.messaging.KafkaEventPublisher;
 import com.codemark.interaction.service.impl.DanmakuRateLimiter;
 import com.codemark.interaction.mapper.DanmakuMapper;
 import com.codemark.interaction.service.impl.DanmakuServiceImpl;
 import com.codemark.interaction.support.MybatisPlusTestSupport;
+import org.apache.kafka.common.KafkaException;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -27,7 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.doAnswer;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,11 +43,15 @@ import static org.mockito.Mockito.when;
 /**
  * Day19 发送弹幕（契约 3.7）。
  *
- * <p>Seam：{@link DanmakuServiceImpl#send}。</p>
+ * <p>
+ * Seam：{@link DanmakuServiceImpl#send}。
+ * </p>
  *
- * <p>核心断言是<b>默认值与长度边界</b>：契约说 color 默认 #FFFFFF、mode 默认 1、
+ * <p>
+ * 核心断言是<b>默认值与长度边界</b>：契约说 color 默认 #FFFFFF、mode 默认 1、
  * text 1–64 字符。这些都是「前端不传就该有值」的行为，
- * 漏一个的表现是前端拿到 null 然后渲染成黑字或无模式。</p>
+ * 漏一个的表现是前端拿到 null 然后渲染成黑字或无模式。
+ * </p>
  */
 @ExtendWith(MockitoExtension.class)
 class DanmakuServiceImplTest {
@@ -56,6 +67,11 @@ class DanmakuServiceImplTest {
     @Mock
     private ContentFeignClient contentFeignClient;
 
+    @Mock
+    private KafkaEventPublisher eventPublisher;
+
+    private KafkaPublishProperties kafkaProperties;
+
     private DanmakuServiceImpl service;
 
     @BeforeAll
@@ -65,7 +81,8 @@ class DanmakuServiceImplTest {
 
     @BeforeEach
     void injectBaseMapper() {
-        service = new DanmakuServiceImpl(rateLimiter, contentFeignClient);
+        kafkaProperties = new KafkaPublishProperties();
+        service = new DanmakuServiceImpl(rateLimiter, contentFeignClient, eventPublisher, kafkaProperties);
         ReflectionTestUtils.setField(service, "baseMapper", danmakuMapper);
         // 存在性校验（契约 3.6/3.7 的 2001）：默认「内容存在」，
         // 不替每个用例设一遍 —— 只有专门测「不存在」的那条才改这个桩
@@ -176,6 +193,81 @@ class DanmakuServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getCode())
                 .isEqualTo(ErrorCode.PARAM_INVALID.getCode());
+    }
+
+    @Test
+    @DisplayName("T5-1：开关关闭时 insert 1 次、publisher 0 次（默认路径零变化）")
+    void switchOffKeepsSyncPath() {
+        stubInsertReturningId(2001L);
+
+        DanmakuVO saved = service.send(USER_ID, dto());
+
+        assertThat(saved.getId()).isEqualTo(2001L);
+        verify(danmakuMapper).insert(any());
+        verify(eventPublisher, never()).publish(anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("T5-2：开关打开后不落库，topic/key 正确且 VO.id == msgId")
+    void switchOnPublishesOnly() {
+        kafkaProperties.setEnabled(true);
+        ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+
+        DanmakuVO saved = service.send(USER_ID, dto());
+
+        verify(danmakuMapper, never()).insert(any());
+        verify(eventPublisher).publish(eq(KafkaTopicConfig.TOPIC_DANMAKU), eq("700"), payload.capture());
+        DanmakuEvent event = (DanmakuEvent) payload.getValue();
+        assertThat(event.msgId()).isNotNull();
+        assertThat(saved.getId()).isEqualTo(event.msgId());
+    }
+
+    @Test
+    @DisplayName("T5-3：异步 VO 字段与事件一致，createdAt 就是发送时间")
+    void asyncVoMirrorsEvent() {
+        kafkaProperties.setEnabled(true);
+        DanmakuCreateDTO dto = dto();
+        dto.setColor("#00FF00");
+        dto.setMode((byte) 3);
+        ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+
+        DanmakuVO saved = service.send(USER_ID, dto);
+
+        verify(eventPublisher).publish(anyString(), anyString(), payload.capture());
+        DanmakuEvent event = (DanmakuEvent) payload.getValue();
+        assertThat(saved.getContentId()).isEqualTo(700L);
+        assertThat(saved.getText()).isEqualTo("前方高能");
+        assertThat(saved.getPlayTime()).isEqualByComparingTo("12.35");
+        assertThat(saved.getColor()).isEqualTo("#00FF00");
+        assertThat(saved.getMode()).isEqualTo((byte) 3);
+        assertThat(saved.getCreatedAt()).isEqualTo(event.sentAt());
+        assertThat(event.version()).isEqualTo(DanmakuEvent.CURRENT_VERSION);
+    }
+
+    @Test
+    @DisplayName("T5-4：publish 同步抛异常 → 回退落库，id 仍是同一个 msgId")
+    void publishFailureFallsBackToInsert() {
+        kafkaProperties.setEnabled(true);
+        ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+        doThrow(new KafkaException("broker down"))
+                .when(eventPublisher).publish(anyString(), anyString(), payload.capture());
+
+        DanmakuVO saved = service.send(USER_ID, dto());
+
+        ArgumentCaptor<Danmaku> inserted = ArgumentCaptor.forClass(Danmaku.class);
+        verify(danmakuMapper).insert(inserted.capture());
+        DanmakuEvent event = (DanmakuEvent) payload.getValue();
+        assertThat(inserted.getValue().getId()).isEqualTo(event.msgId());
+        assertThat(saved.getId()).isEqualTo(event.msgId());
+        assertThat(inserted.getValue().getCreatedAt()).isEqualTo(event.sentAt());
+    }
+
+    private DanmakuCreateDTO dto() {
+        DanmakuCreateDTO dto = new DanmakuCreateDTO();
+        dto.setContentId(700L);
+        dto.setText("前方高能");
+        dto.setPlayTime(new BigDecimal("12.35"));
+        return dto;
     }
 
     /** 模拟 MyBatis-Plus 回填雪花 id（生产上是 ASSIGN_ID 策略） */

@@ -1,13 +1,19 @@
 server:
-  port: 8080
+  port: ${GATEWAY_PORT:8080}
 
 spring:
+  # 与 content/interaction 同一套机制：启动时直接读仓库根 .env。漂移点 P2/P3/P7 的修法依赖它 ——
+  # 没有这一段，下面的 ${NACOS_ADDR}/${GATEWAY_PORT} 只在「手动 source load-env.sh」时才有真值。
+  config:
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:../../.env[.properties]
   application:
     name: gateway
   cloud:
     nacos:
       discovery:
-        server-addr: localhost:8848
+        server-addr: ${NACOS_ADDR:localhost:8848}
     gateway:
       globalcors:
         cors-configurations:
@@ -18,7 +24,10 @@ spring:
             # POST/PUT/DELETE 会被 CORS 拦成 **403 且响应体为空** ——
             # 前端 axios 拿到的是空 body，报错是 "Unexpected end of JSON input"，
             # 完全看不出是 CORS，也不会有浏览器跨域提示（因为是同源请求）。
-            allowedOriginPatterns: "http://localhost:5173,http://127.0.0.1:5173"
+            # ⚠️ 默认值必须同时含 localhost 与 127.0.0.1（Day14 修复），理由见下。
+            # 改端口时改 .env 的 CORS_ORIGINS，不要改这里 —— 改了这里也会被 .env 覆盖，
+            # 而「改了 .env 又忘了这里」正是原来的漂移形态。
+            allowedOriginPatterns: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
             allowedMethods: "GET,POST,PUT,DELETE,OPTIONS"
             allowedHeaders: "*"
             allowCredentials: true
@@ -83,11 +92,12 @@ spring:
           predicates:
             - Path=/api/admin/**
 
-# JWT：必须与 user-service 完全一致，否则网关解不开业务服务签发的 token
-# 密钥长度不少于 32 字节（HS256 硬要求），生产环境改为环境变量注入
+# JWT：必须与 user-service / interaction-service 完全一致，否则网关解不开业务服务签发的 token。
+# 密钥长度不少于 32 字节（HS256 硬要求）。真源在 .env 的 JWT_SECRET（漂移点 P1）：
+# 三处都写成同一个占位符，改密钥只改一处；.env 缺失时三处回落到同一个默认值，仍然一致。
 jwt:
-  secret: chenjialin0712codemarkservice0910
-  expire: 7200   # 秒
+  secret: ${JWT_SECRET:chenjialin0712codemarkservice0910}
+  expire: ${JWT_EXPIRE:7200}   # 秒
 
 auth:
   # 公开路径已收敛到 common 的 PublicPaths（api.md 0.4），网关与各服务共享同一份规则，

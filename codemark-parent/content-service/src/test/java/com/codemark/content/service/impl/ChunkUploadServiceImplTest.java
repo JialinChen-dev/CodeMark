@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.codemark.common.exception.BusinessException;
+import com.codemark.content.config.UploadLimitsProperties;
 import com.codemark.content.dto.ChunkInitRequest;
 import com.codemark.content.entity.ChunkPart;
 import com.codemark.content.entity.ChunkStatus;
@@ -73,9 +74,20 @@ class ChunkUploadServiceImplTest {
         videoRoot = tempDir.resolve("video");
         taskMapper = mock(ChunkTaskMapper.class);
         partMapper = mock(ChunkPartMapper.class);
-        service = new ChunkUploadServiceImpl(chunkRoot.toString(), videoRoot.toString(), taskMapper, partMapper);
+        service = new ChunkUploadServiceImpl(chunkRoot.toString(), videoRoot.toString(),
+                taskMapper, partMapper, limits());
         when(taskMapper.insert(any(ChunkTask.class))).thenReturn(1);
         when(partMapper.insert(any(ChunkPart.class))).thenReturn(1);
+    }
+
+    /** 与 .env 相同的四个上限：显式给出来源，不让被测类自己兜底 */
+    private static UploadLimitsProperties limits() {
+        UploadLimitsProperties limits = new UploadLimitsProperties();
+        limits.setSingleMaxMb(5);
+        limits.setVideoMaxMb(2048);
+        limits.setChunkMaxMb(10);
+        limits.setMaxChunks(2000);
+        return limits;
     }
 
     // ==================== init ====================

@@ -1,5 +1,6 @@
 package com.codemark.interaction.ws;
 
+import com.codemark.common.auth.PublicPaths;
 import com.codemark.common.utils.JwtUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -38,7 +39,9 @@ public class DanmakuWebSocketConfig implements WebSocketMessageBrokerConfigurer 
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         // withSockJS() 才让 /ws/danmaku 之外还能服务 xhr-streaming / xhr-polling 客户端。
         // ⚠️ 代价：降级传输带不了自定义 header，所以 HandshakeInterceptor 必须也从 query 读 token。
-        registry.addEndpoint("/ws/danmaku")
+        // 端点路径取自 PublicPaths（漂移点 P4）：网关路由与匿名白名单用的是同一个值，
+        // 在这里再写一遍字面量就会出现「网关放行 /ws/danmaku、服务监听 /ws/danmaku2」这种静默 404。
+        registry.addEndpoint(PublicPaths.DANMAKU_WS_PATH)
                 .setAllowedOriginPatterns("*")
                 .addInterceptors(new DanmakuHandshakeInterceptor(jwtUtils))
                 .withSockJS();

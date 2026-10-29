@@ -1,5 +1,6 @@
 server:
-  port: 8083
+  # 漂移点 P7：端口真源在 .env 的 INTERACTION_PORT（此前 .env 里根本没这个键）
+  port: ${INTERACTION_PORT:8083}
 
 spring:
   # 启动时直接加载仓库根 .env：Redisson 在创建 bean 阶段就会连 Redis，缺 REDIS_HOST 会直接启动失败。
@@ -10,11 +11,11 @@ spring:
       - optional:file:../../.env[.properties]
   application:
     name: interaction-service
-  # 数据源配置
+  # 数据源配置（漂移点 P2：与 user/content 同一组 MYSQL_* 真源）
   datasource:
-    url: jdbc:mysql://localhost:3306/interaction_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
-    username: root
-    password: 1234
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/interaction_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:1234}
     driver-class-name: com.mysql.cj.jdbc.Driver
   # Redis（Day28 弹幕限流共享计数）。⚠️ Boot 3 前缀必须是 spring.data.redis.*：
   # 写成 spring.redis.* 不报错，只会静默回落 localhost。真值在 .env 的 REDIS_HOST/PORT。
@@ -29,7 +30,7 @@ spring:
   cloud:
     nacos:
       discovery:
-        server-addr: localhost:8848
+        server-addr: ${NACOS_ADDR:localhost:8848}
     # Feign 超时（Day28）。interaction → content 调的全是单行 SQL（点赞计数、存在性、作者），
     # 但此前没配超时 → 默认 connect 10s / read 60s，对端一慢就把用户和 Tomcat 线程一起挂住。
     # ⚠️ 前缀必须是 spring.cloud.openfeign.client.config.*：写成顶层的 feign.client.config.*
@@ -40,6 +41,29 @@ spring:
           content-service:
             connect-timeout: 500
             read-timeout: 1000
+  # Day31 Kafka 生产者。前缀必须是 spring.kafka.*：写到顶层 kafka.* 不报错，只会静默用默认值。
+  # value 用 StringSerializer：JSON 由 KafkaEventPublisher 自己转，不带 __TypeId__（类改名后历史消息仍可读）。
+  kafka:
+    bootstrap-servers: ${KAFKA_ADDR:127.0.0.1:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # acks=all 才能保留幂等与「重试不乱序」；只写 1 不报错，但会静默关闭 enable.idempotence
+      # 以数据可靠性为目标
+      acks: all
+      compression-type: lz4
+      properties:
+        linger.ms: 5
+        batch.size: 32768
+        # broker 不可达时的阻塞上限：超时抛异常，由 Service 回退同步落库，不挂住 Tomcat 线程
+        max.block.ms: 5000
+        delivery.timeout.ms: 30000
+        # Kafka 硬约束：delivery.timeout.ms ≥ linger.ms + request.timeout.ms（默认 30000），
+        # 不满足时首次发送直接抛 ConfigException（实测），Kafka 通道等于永久失效
+        request.timeout.ms: 5000
+    admin:
+      # 副本数大于可用 broker 数时 topic 创建会失败，只记日志、不拖垮启动
+      fail-fast: false
 
 # ⚠️ Feign 超时写在上面 spring.cloud.openfeign.client.config.* 里，不要再放顶层 feign.client.config.* ——
 # 那套前缀在本项目的 Spring Cloud 版本下不生效（配了不报错，静默走默认 10s/60s）。
@@ -56,10 +80,11 @@ mybatis-plus:
 # 公开路径已收敛到 common 的 PublicPaths（api.md 0.4），原因见 content-service 的同名注释
 
 # Day19：握手期鉴权要在这份配置上验签，所以 JwtUtils 的密钥必须与网关、user-service 一致。
-# 缺这一段启动就失败（${jwt.secret} 解析不了），而不是"起来了但鉴权不对"。
+# 漂移点 P1：三处共用同一个 ${JWT_SECRET} 占位符，改密钥只改 .env。
+# 缺这一段启动就失败（占位符解析不了），而不是"起来了但鉴权不对"。
 jwt:
-  secret: chenjialin0712codemarkservice0910
-  expire: 7200   # 秒
+  secret: ${JWT_SECRET:chenjialin0712codemarkservice0910}
+  expire: ${JWT_EXPIRE:7200}   # 秒
 
 # STOMP 心跳。必须配，否则半开连接会让服务端的连接表一直涨（内存泄漏 + 僵尸连接）。
 codemark:
@@ -67,3 +92,10 @@ codemark:
     heartbeat:
       send-interval-ms: 30000      # 服务端每30s 给客户端发心跳
       receive-timeout-ms: 60000    # 60s 收不到任何帧（含心跳）就判定断连
+  # Day31 唯一开关：关闭时发弹幕仍同步落库；生产者内部不再判断它（两道闸会打架，导致静默丢弃）
+  kafka:
+    enabled: false
+    topic:
+      # 3 是 MVP 冻结值：消费者上线后再加分区，同 contentId 会迁到新分区，保序永久失效
+      partitions: 3
+      replicas: 1

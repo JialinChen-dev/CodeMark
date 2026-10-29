@@ -1,19 +1,26 @@
 server:
-  port: 8081
+  # 漂移点 P7：端口真源在 .env 的 USER_PORT
+  port: ${USER_PORT:8081}
 
 spring:
+  # 与 gateway/content/interaction 同一套机制：启动时直接读仓库根 .env，
+  # 让下面的 ${MYSQL_*}/${NACOS_ADDR}/${JWT_SECRET} 有真值可用（文件不存在则跳过）
+  config:
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:../../.env[.properties]
   application:
     name: user-service
-  # 数据源配置
+  # 数据源配置（漂移点 P2：三处服务曾经各写一份 localhost/root/1234，改库只改一处就会连错库）
   datasource:
-    url: jdbc:mysql://localhost:3306/user_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
-    username: root
-    password: 1234
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/user_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:1234}
     driver-class-name: com.mysql.cj.jdbc.Driver
   cloud:
     nacos:
       discovery:
-        server-addr: localhost:8848
+        server-addr: ${NACOS_ADDR:localhost:8848}
 
 # MyBatis-Plus 配置
 mybatis-plus:
@@ -24,6 +31,8 @@ mybatis-plus:
   global-config:
     banner: false
 
+# JWT：漂移点 P1 —— 与网关、interaction-service 共用同一个占位符，
+# 改密钥只改 .env 的 JWT_SECRET。三处都回落同一个默认值，不会出现「只改一处导致全站 401」。
 jwt:
-  secret: chenjialin0712codemarkservice0910
-  expire: 7200   # 秒
+  secret: ${JWT_SECRET:chenjialin0712codemarkservice0910}
+  expire: ${JWT_EXPIRE:7200}   # 秒

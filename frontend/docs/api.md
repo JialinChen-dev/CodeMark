@@ -87,7 +87,7 @@
   X-User-Id: <userId>
   ```
   下游服务通过 `ThreadLocal` 用户上下文读取，**不要**读 `Authorization`
-- 白名单（无需 token）：`/api/user/register`、`/api/user/login`、`/api/user/refresh`、`/api/content/contents`(GET)、`/api/content/contents/*`(GET)、`/api/content/tags`(GET)、`/api/interaction/comments`(GET)、`/api/interaction/danmaku`(GET)、`/api/user/users/*`(GET)、`/api/user/contents`(GET)
+- 白名单（无需 token）：`/api/user/register`、`/api/user/login`、`/api/user/check`、`/api/content/contents`(GET)、`/api/content/contents/*`(GET)、`/api/content/tags`(GET)、`/api/interaction/comments`(GET)、`/api/interaction/danmaku`(GET)、`/api/user/users/*`(GET)、`/api/user/contents`(GET)
 
   > ⚠️ `/api/user/contents` 是**路径公开、登录由业务判定**：契约 1.9 里「看别人」不要求登录，
   > 「看自己」要求登录 —— 同一路径两种登录要求，网关白名单是路径级的表达不了，
@@ -304,6 +304,10 @@ POST /api/user/refresh
 **请求体**：`{ "refreshToken": "string" }` ｜ **响应**：同 1.2 的 `LoginResponse`
 
 > MVP 阶段前端不调用此接口。列在此处是为了让后端预留设计。当前 `jwt.expire` 为 7200 秒且无刷新机制。
+>
+> ⚠️ 2026-10-29：该接口**未实现，且已从 0.4 白名单中移除**。此前白名单放行了它，
+> 但代码里没有任何 Controller 映射 —— 匿名白名单里挂着一条永远 404 的路径。
+> 二期真要实现时，实现、白名单、本节标记三处一起补。
 
 ---
 

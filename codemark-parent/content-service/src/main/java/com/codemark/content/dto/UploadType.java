@@ -12,13 +12,16 @@ import java.util.Set;
 @Getter
 public enum UploadType {
 
-    COVER("cover", 5L * 1024 * 1024, false, Set.of("jpg", "png", "webp")),
-    AVATAR("avatar", 5L * 1024 * 1024, false, Set.of("jpg", "png", "webp")),
-    /** 只走 2.9.2 分片端点；这里的 maxBytes 是分片合并后的整体上限（2 GB，契约 2.9.2） */
-    VIDEO("video", 2L * 1024 * 1024 * 1024, true, Set.of("mp4"));
+    COVER("cover", false, Set.of("jpg", "png", "webp")),
+    AVATAR("avatar", false, Set.of("jpg", "png", "webp")),
+    /**
+     * 只走 2.9.2 分片端点。
+     * ⚠️ 总量上限不在这里 —— 它是配置项 {@code codemark.upload.limits.video-max-mb}
+     * （漂移点 P6：此前枚举里另写了一个 2GB 常量，与 ChunkUploadServiceImpl 的常量重复）。
+     */
+    VIDEO("video", true, Set.of("mp4"));
 
     private final String value;
-    private final long maxBytes;
     /**
      * true = 该类型不允许单片上传，只能走分片端点。
      *
@@ -37,9 +40,8 @@ public enum UploadType {
      */
     private final Set<String> allowedExts;
 
-    UploadType(String value, long maxBytes, boolean chunkOnly, Set<String> allowedExts) {
+    UploadType(String value, boolean chunkOnly, Set<String> allowedExts) {
         this.value = value;
-        this.maxBytes = maxBytes;
         this.chunkOnly = chunkOnly;
         this.allowedExts = allowedExts;
     }

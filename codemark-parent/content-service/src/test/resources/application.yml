@@ -29,6 +29,13 @@ codemark:
     root: build/upload-test
     chunk-root: build/upload-test/chunk
     video-root: build/upload-test/video
+    # 漂移点 P6 收敛后上限是必填项（缺配置启动即失败），所以测试 yml 必须显式给一份。
+    # 刻意写死数字而不是占位符：测试不该依赖开发机上的 .env。
+    limits:
+      single-max-mb: 5
+      video-max-mb: 2048
+      chunk-max-mb: 10
+      max-chunks: 2000
 
 mybatis-plus:
   mapper-locations: classpath*:com/codemark/**/mapper/**/*.xml

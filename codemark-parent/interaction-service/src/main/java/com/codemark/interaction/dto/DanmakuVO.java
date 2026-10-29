@@ -23,7 +23,7 @@ public class DanmakuVO {
     @Schema(description = "所属视频")
     private Long contentId;
 
-    @Schema(description = "内容，≤64 字符")
+    @Schema(description = "内容，≤" + DanmakuContract.MAX_TEXT_LENGTH + " 字符")
     private String text;
 
     @Schema(description = "出现时间点（秒，浮点）")

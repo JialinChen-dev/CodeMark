@@ -126,7 +126,7 @@ function rangeRequestPlugin(): Plugin {
 
 // 后端网关地址。开发期前端只发相对路径 /api，
 // 由这里代理到网关，浏览器视角是同源请求 → 完全不涉及跨域。
-const GATEWAY_TARGET = 'http://localhost:8080'
+// 漂移点 P7：端口不再写死，从仓库根 .env 的 GATEWAY_PORT 读（下面 defineConfig 里算出来）。
 
 /**
  * 仓库根的 `.env`（模板见 `.env.example`）—— 后端落盘根、Nginx 端口、
@@ -138,11 +138,20 @@ const GATEWAY_TARGET = 'http://localhost:8080'
  * （Vite 的 .env、.env.local、.env.[mode] 都从 envDir 一个目录取）。
  * 后果是 dev 模式 MSW 不启用、未实现的接口全部打到真后端拿 404。
  * 前端专属变量留在 frontend/.env.development，共用变量走仓库根 —— 各归各。
+ *
+ * ⚠️ 第三参从 `'VITE_'` 改成 `''`：端口类键（GATEWAY_PORT / FRONTEND_PORT）
+ * 刻意不带 VITE_ 前缀 —— 它们只在 dev server 进程内用，不该打进浏览器产物。
+ * 这不会泄漏到客户端：暴露给 `import.meta.env` 的仍由 Vite 的 envPrefix 决定，默认只认 VITE_。
  */
 const ENV_DIR = fileURLToPath(new URL('..', import.meta.url))
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, ENV_DIR, 'VITE_')
+  const env = loadEnv(mode, ENV_DIR, '')
+
+  // 端口真源在 .env（漂移点 P7）。.env 缺失时回落与 .env.example 相同的默认值，
+  // 这样「没有 .env 也能起」，而「有 .env 时只有一个地方改」。
+  const GATEWAY_TARGET = `http://localhost:${env.GATEWAY_PORT || '8080'}`
+  const FRONTEND_PORT = Number(env.FRONTEND_PORT) || 5173
 
   return {
     plugins: [
@@ -172,7 +181,7 @@ export default defineConfig(({ mode }) => {
     },
 
     server: {
-      port: 5173,
+      port: FRONTEND_PORT,
       strictPort: true,
       watch: {
         /**

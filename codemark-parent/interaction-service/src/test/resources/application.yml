@@ -21,6 +21,12 @@ spring:
         enabled: false
     compatibility-verifier:
       enabled: false
+  # Day31：测试不连 broker。不排除 KafkaAutoConfiguration —— KafkaEventPublisher 要注入 KafkaTemplate；
+  # 改为关掉 admin 自动建 topic，否则 enabled=true 的用例会在启动期连 localhost:9092。
+  kafka:
+    bootstrap-servers: 127.0.0.1:1
+    admin:
+      auto-create: false
 
 mybatis-plus:
   mapper-locations: classpath*:com/codemark/**/mapper/**/*.xml
@@ -41,6 +47,12 @@ codemark:
     heartbeat:
       send-interval-ms: 60000
       receive-timeout-ms: 90000
+  # 主 yml 在测试里被本文件遮蔽，topic 形状必须在这里再给一份；enabled 由 @SpringBootTest properties 覆盖
+  kafka:
+    enabled: false
+    topic:
+      partitions: 3
+      replicas: 1
 
 logging:
   level:

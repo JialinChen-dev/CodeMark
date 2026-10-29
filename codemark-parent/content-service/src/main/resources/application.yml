@@ -1,5 +1,6 @@
 server:
-  port: 8082
+  # 漂移点 P7：端口真源在 .env 的 CONTENT_PORT
+  port: ${CONTENT_PORT:8082}
   tomcat:
     # 上传被拒后 Tomcat 会尝试把剩余请求体「吞掉」，默认上限 2MB，超限直接掐断连接 ——
     # 客户端看到的是连接被重置，而不是 2007 的 JSON。放开它，最外层还有 Nginx 挡大小。
@@ -19,14 +20,14 @@ spring:
     # rewriteBatchedStatements=true：让 MySQL 驱动把 addBatch 攒的多次 INSERT 合并成
     # INSERT INTO ... VALUES (...),(...),(...)，否则 MyBatis-Plus 的 saveBatch 只是
     # 少几次网络往返，语句条数没变。绑标签一次插 5 行，这个参数是真实收益。
-    url: jdbc:mysql://localhost:3306/content_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
-    username: root
-    password: 1234
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/content_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:1234}
     driver-class-name: com.mysql.cj.jdbc.Driver
   cloud:
     nacos:
       discovery:
-        server-addr: localhost:8848
+        server-addr: ${NACOS_ADDR:localhost:8848}
     # Feign 超时（Day13 决策 5）。⚠️ 前缀必须是 spring.cloud.openfeign.client.config.*：
     # 原先写在顶层 feign.client.config.* —— 配了不报错，但**完全不生效**，
     # 实测 Day28 用黑洞地址验证：配置的 500ms 连接超时实际走了默认 10s。
@@ -73,17 +74,27 @@ mybatis-plus:
 # 公开路径已收敛到 common 的 PublicPaths（api.md 0.4），网关与服务内拦截器共享同一份规则，
 # 不再需要 extra-exclude-paths。方法语义（GET 公开 / POST 要登录）也由 PublicPaths 统一判定。
 
-# 上传文件落盘根目录（不写死在代码里：换机器 / 换环境 / 换挂载盘都不用重新打包）。
-# ⚠️ 必须与 Nginx 的 `location /media/ { alias <这个目录>; }` 是同一个目录（Day17 已配：D:/codemark-media），
-# 否则上传成功但 /media/... 取不到文件 —— 写文件和读文件是两套配置，最容易在这里对不上。
-# 生产按部署改（如 /data/codemark/media），改一处要同时改 Nginx。
+# 上传文件落盘根目录（漂移点 P8）。真源只有一个：.env 的 MEDIA_ROOT。
+# 此前这里是三个硬编码值 D:/codemark-media/...，而 .env 里明明有 MEDIA_ROOT 却没人引用 ——
+# 改 .env 不改这里等于没改，改这里不改 Nginx 又变成「上传 200、取文件 404」。
+# ⚠️ Nginx 的 location /media/ alias 必须指向同一个目录，改 .env 后跑 bash .workbuddy/check-env.sh。
+# chunk-root / video-root 是 root 的子目录，写成 ${MEDIA_ROOT:...}/xxx 由占位符直接拼出来，
+# 不另立 MEDIA_ROOT_CHUNK / MEDIA_ROOT_VIDEO 两个键 —— 那又是两份可以漂移的值。
 codemark:
   upload:
-    root: D:/codemark-media
+    root: ${MEDIA_ROOT:D:/codemark-media}
     # 分片临时目录与合并后视频目录。都不设默认值 —— 缺配置启动即失败，
     # 好过悄悄写到当前工作目录（那种问题要等到磁盘满了才发现）。
-    chunk-root: D:/codemark-media/chunk
-    video-root: D:/codemark-media/video
+    chunk-root: ${MEDIA_ROOT:D:/codemark-media}/chunk
+    video-root: ${MEDIA_ROOT:D:/codemark-media}/video
+    # 上传上限（漂移点 P6）。真源是 .env 的 UPLOAD_*；这里只写占位符，不再写死数字。
+    # ⚠️ 前端 frontend/src/utils/upload-limits.ts 与 docs/api.md 2.9 是跨语言副本，
+    # 改 .env 时那两处必须手工同步（这是收敛后仍然剩下的部分）。
+    limits:
+      single-max-mb: ${UPLOAD_SINGLE_MAX_MB:5}      # 契约 2.9.1：cover / avatar 单片上限
+      video-max-mb: ${UPLOAD_VIDEO_MAX_MB:2048}     # 契约 2.9.2：video 分片合并后总量上限
+      chunk-max-mb: ${UPLOAD_CHUNK_MAX_MB:10}       # 契约 2.9.2：单片分片上限
+      max-chunks: ${UPLOAD_MAX_CHUNKS:2000}         # 分片总数保护上限
   # 详情缓存（Day26）。enabled=false 是逃生阀：一键关缓存，行为与没有缓存时完全一致。
   cache:
     content:

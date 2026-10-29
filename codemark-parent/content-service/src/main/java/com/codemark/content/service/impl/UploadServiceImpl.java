@@ -2,6 +2,7 @@ package com.codemark.content.service.impl;
 
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
+import com.codemark.content.config.UploadLimitsProperties;
 import com.codemark.content.dto.UploadType;
 import com.codemark.content.service.UploadService;
 import com.codemark.content.util.FileMagic;
@@ -42,13 +43,18 @@ public class UploadServiceImpl implements UploadService {
     private static final DateTimeFormatter YEAR_MONTH = DateTimeFormatter.ofPattern("yyyy/MM");
 
     private final Path root;
+    /** 上限来自配置（漂移点 P6）：不再从这个类或 UploadType 里读死数字 */
+    private final UploadLimitsProperties limits;
 
     /**
      * @param rootDir 存储根目录，来自配置 {@code codemark.upload.root}。
      *                构造期就定型（绝对化 + normalize），之后每次比对都不用再处理 {@code .} / {@code ..}。
+     * @param limits  上传上限，来自 {@code codemark.upload.limits.*}（.env 的 UPLOAD_*）
      */
-    public UploadServiceImpl(@Value("${codemark.upload.root}") String rootDir) {
+    public UploadServiceImpl(@Value("${codemark.upload.root}") String rootDir,
+            UploadLimitsProperties limits) {
         this.root = Path.of(rootDir).toAbsolutePath().normalize();
+        this.limits = limits;
     }
 
     @Override
@@ -69,7 +75,7 @@ public class UploadServiceImpl implements UploadService {
 
         String storeName = buildStoreName(uuid, ext);
         Path dest = resolveDest(uploadType, yearMonth, storeName);
-        long written = writeAtomically(file, dest, uploadType.getMaxBytes());
+        long written = writeAtomically(file, dest, maxBytesOf(uploadType));
 
         return UploadVO.of("/media/" + uploadType.getValue() + "/" + yearMonth + "/" + storeName,
                 storeName, written);
@@ -105,9 +111,19 @@ public class UploadServiceImpl implements UploadService {
      * 真正的上限在 {@link #copyBounded} 里按真实写入字节数判定。</p>
      */
     private void checkSize(MultipartFile file, UploadType type) {
-        if (file.getSize() > type.getMaxBytes()) {
+        if (file.getSize() > maxBytesOf(type)) {
             throw new BusinessException(ErrorCode.FILE_TOO_LARGE);
         }
+    }
+
+    /**
+     * 类型的上限映射（漂移点 P6）。
+     *
+     * <p>video 的「总量上限」与 cover/avatar 的「单片上限」不是同一个配置项，不能共用一个数 ——
+     * 混在一起的后果是「用 10MB 去卡总量，用户传个 50MB 视频就被拒」这种反向错误。</p>
+     */
+    private long maxBytesOf(UploadType type) {
+        return type == UploadType.VIDEO ? limits.videoMaxBytes() : limits.singleMaxBytes();
     }
 
     /**

@@ -2,6 +2,7 @@ package com.codemark.content.service.impl;
 
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
+import com.codemark.content.config.UploadLimitsProperties;
 import com.codemark.content.vo.UploadVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,7 +40,14 @@ class UploadServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        uploadService = new UploadServiceImpl(tempDir.toString());
+        // 漂移点 P6 收敛后，上限由 UploadLimitsProperties 提供；这里显式给「与 .env 相同的值」，
+        // 而不是让被测类自己去猜默认值 —— 少了这个显式值，测试绿也可能只是碰上了默认值
+        UploadLimitsProperties limits = new UploadLimitsProperties();
+        limits.setSingleMaxMb(5);
+        limits.setVideoMaxMb(2048);
+        limits.setChunkMaxMb(10);
+        limits.setMaxChunks(2000);
+        uploadService = new UploadServiceImpl(tempDir.toString(), limits);
     }
 
     @Test

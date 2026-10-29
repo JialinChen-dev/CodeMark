@@ -2,6 +2,7 @@ package com.codemark.content.service.impl;
 
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
+import com.codemark.content.config.UploadLimitsProperties;
 import com.codemark.content.dto.ChunkInitRequest;
 import com.codemark.content.entity.ChunkPart;
 import com.codemark.content.entity.ChunkStatus;
@@ -53,9 +54,6 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
     private static final Pattern UPLOAD_ID = Pattern.compile("^[0-9a-f]{32}$");
 
     private static final int BUFFER_SIZE = 8192;
-    private static final long MAX_FILE_SIZE = 2L * 1024 * 1024 * 1024;
-    private static final long MAX_CHUNK_SIZE = 10L * 1024 * 1024;
-    private static final int MAX_TOTAL_CHUNKS = 2000;
     private static final long EXPIRE_HOURS = 24;
 
     private static final String PART_SUFFIX = ".part";
@@ -69,20 +67,25 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
     private final Path videoRoot;
     private final ChunkTaskMapper taskMapper;
     private final ChunkPartMapper partMapper;
+    /** 上限来自配置（漂移点 P6）：总量 / 单片 / 分片数不再各写一个常量 */
+    private final UploadLimitsProperties limits;
 
     /**
      * @param chunkRoot 分片临时目录，来自配置 {@code codemark.upload.chunk-root}
      * @param videoRoot 合并后视频目录，来自配置 {@code codemark.upload.video-root}
      *                  两个都在构造期绝对化 + normalize，之后每次比对都不用再处理 {@code .} / {@code ..}
+     * @param limits    总量 / 单片 / 分片数上限，来自 {@code codemark.upload.limits.*}（.env 的 UPLOAD_*）
      */
     public ChunkUploadServiceImpl(@Value("${codemark.upload.chunk-root}") String chunkRoot,
                                   @Value("${codemark.upload.video-root}") String videoRoot,
                                   ChunkTaskMapper taskMapper,
-                                  ChunkPartMapper partMapper) {
+                                  ChunkPartMapper partMapper,
+                                  UploadLimitsProperties limits) {
         this.chunkRoot = Path.of(chunkRoot).toAbsolutePath().normalize();
         this.videoRoot = Path.of(videoRoot).toAbsolutePath().normalize();
         this.taskMapper = taskMapper;
         this.partMapper = partMapper;
+        this.limits = limits;
     }
 
     // ==================== ① 初始化 ====================
@@ -123,20 +126,21 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
      * 且超限请求不该再花力气算分片数。
      */
     private void requireTotalSize(long fileSize) {
-        if (fileSize <= 0 || fileSize > MAX_FILE_SIZE) {
+        if (fileSize <= 0 || fileSize > limits.videoMaxBytes()) {
             throw new BusinessException(ErrorCode.FILE_TOO_LARGE);
         }
     }
 
-    /** 单片上限 10MB：也是 Spring {@code max-file-size} 要对齐的那一层 */
+    /** 单片上限：也是 Spring {@code max-file-size} 要对齐的那一层；具体数字来自配置 */
     private void requireChunkSize(long chunkSize) {
-        if (chunkSize <= 0 || chunkSize > MAX_CHUNK_SIZE) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "分片大小应在 1~10MB 之间");
+        if (chunkSize <= 0 || chunkSize > limits.chunkMaxBytes()) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "分片大小应在 1~" + limits.getChunkMaxMb() + "MB 之间");
         }
     }
 
     private void requireChunkCount(ChunkInitRequest req) {
-        if (req.totalChunks() <= 0 || req.totalChunks() > MAX_TOTAL_CHUNKS) {
+        if (req.totalChunks() <= 0 || req.totalChunks() > limits.getMaxChunks()) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "分片总数超出允许范围");
         }
         long expected = (req.fileSize() + req.chunkSize() - 1) / req.chunkSize();
@@ -222,7 +226,7 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "分片内容不能为空");
         }
-        if (file.getSize() > MAX_CHUNK_SIZE) {
+        if (file.getSize() > limits.chunkMaxBytes()) {
             throw new BusinessException(ErrorCode.FILE_TOO_LARGE);
         }
     }
@@ -241,7 +245,7 @@ public class ChunkUploadServiceImpl implements ChunkUploadService {
         try (InputStream in = file.getInputStream();
              OutputStream out = new BufferedOutputStream(
                      Files.newOutputStream(tmp, CREATE, TRUNCATE_EXISTING, WRITE))) {
-            written = copyBounded(in, out, MAX_CHUNK_SIZE);
+            written = copyBounded(in, out, limits.chunkMaxBytes());
         } catch (IOException | RuntimeException e) {
             log.warn("写入分片失败：uploadId={}, chunkIndex={}", task.getUploadId(), chunkIndex, e);
             deleteQuietly(tmp);

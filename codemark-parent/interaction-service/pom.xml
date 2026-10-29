@@ -78,6 +78,13 @@
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
 
+        <!-- Day31 Kafka 生产者。版本由 Boot BOM 托管（spring-kafka 3.1.4 / kafka-clients 3.6.2），
+             不写 <version>：手写版本会和 Boot 的兼容矩阵漂移。 -->
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka</artifactId>
+        </dependency>
+
         <!-- Day28 弹幕限流共享计数。⚠️ Redisson 不在 Boot BOM 里，版本必须手写：
              3.27.0 起内置 redisson-spring-data-32，与 Boot 3.2.5 / Spring Data Redis 3.2.x 对齐；
              选 3.26.x 会在运行时抛 NoSuchMethodError。只引 starter，不要同时引裸 redisson。 -->

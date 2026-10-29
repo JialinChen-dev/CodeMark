@@ -30,8 +30,10 @@ public class DanmakuCreateDTO {
     private Long contentId;
 
     @NotBlank(message = "弹幕内容不能为空")
-    @Size(max = 64, message = "弹幕内容不能超过 64 字符")
-    @Schema(description = "弹幕文本，1–64 字符", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Size(max = DanmakuContract.MAX_TEXT_LENGTH,
+            message = "弹幕内容不能超过 " + DanmakuContract.MAX_TEXT_LENGTH + " 字符")
+    @Schema(description = "弹幕文本，" + DanmakuContract.MIN_TEXT_LENGTH + "–"
+            + DanmakuContract.MAX_TEXT_LENGTH + " 字符", requiredMode = Schema.RequiredMode.REQUIRED)
     private String text;
 
     @NotNull(message = "playTime 不能为空")

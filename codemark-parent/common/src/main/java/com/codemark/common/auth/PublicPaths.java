@@ -14,37 +14,64 @@ import java.util.List;
  */
 public final class PublicPaths {
 
-    /** method = null 表示不限方法；AntPathMatcher 不区分大小写的方法名由比较时处理 */
-    private record Rule(String method, String antPattern) {
+    /**
+     * 契约 3.8 弹幕 WebSocket 端点前缀（漂移点 P4）。
+     *
+     * <p>这个路径此前写在四处：网关路由（{@code gateway/application.yml}）、本类白名单、
+     * interaction-service 的 STOMP 端点、前端 {@code useDanmakuSocket.ts}。
+     * 改端点漏一处 → 网关 404，或匿名握手被判 401，或前端连到旧路径 ——
+     * 三种症状互不相同，但都指向「路径没同步」。</p>
+     *
+     * <p>后端三处用这个常量收敛（网关那条 yml 引不到 Java 常量，由
+     * {@code GatewayRouteOrderTest} 断言它与本常量一致）。前端是跨语言的第四份副本，
+     * 无法共享常量，由 {@code .workbuddy/check-env.sh} 比对。</p>
+     */
+    public static final String DANMAKU_WS_PATH = "/ws/danmaku";
+
+    /** 公开规则：{@code method == null} 表示不限方法；{@code antPattern} 是 Ant 风格路径 */
+    public record PublicRule(String method, String antPattern) {
+    }
+
+    /**
+     * 规则快照，供「白名单 ↔ Controller 映射」镜像测试使用（漂移点 P5）。
+     *
+     * <p>暴露清单本身而不是让测试自己抄一份：测试抄一份就又多了一处会漂移的副本，
+     * 而且新加规则时镜像测试会自动覆盖，不用记得回来改。</p>
+     */
+    public static List<PublicRule> rules() {
+        return RULES;
     }
 
     /**
      * 清单依据 {@code frontend/docs/api.md} 第 0.4 节白名单 + 仓储现状
      * （/api/user/check 是注册页的可用性校验，契约表漏列、两处现有配置均已放行，保持不变）。
      */
-    private static final List<Rule> RULES = List.of(
+    private static final List<PublicRule> RULES = List.of(
             // 登录注册类：请求本身拿不到用户上下文
-            new Rule(null, "/api/user/register"),
-            new Rule(null, "/api/user/login"),
-            new Rule(null, "/api/user/check"),
-            new Rule(null, "/api/user/refresh"),
+            new PublicRule(null, "/api/user/register"),
+            new PublicRule(null, "/api/user/login"),
+            new PublicRule(null, "/api/user/check"),
+            // ⚠️ 不要把 /api/user/refresh 加回来（2026-10-29 已删除）：
+            // 它只是 api.md 1.4 的「二期预留」，代码里从来没有实现过 ——
+            // 白名单放行一个不存在的路径，等于让「匿名可访问」这条断言失去意义，
+            // 而 PublicPathsMirrorTest 会立刻红。二期真做时再把实现与这条一起补。
             // 内部接口：给网关（或内部服务）用，调用方没有用户上下文
-            new Rule(null, "/internal/**"),
+            new PublicRule(null, "/internal/**"),
             // 契约 1.9：个人主页内容列表。整条路径公开是因为「看别人」不要求登录，
             // 而「看自己」要求登录 —— 同一路径两种登录要求，网关白名单是路径级的、
             // 表达不了，所以整体放行、把登录判定下沉到业务（身份可选，见本类 Javadoc）
-            new Rule("GET", "/api/user/contents"),
+            new PublicRule("GET", "/api/user/contents"),
             // 只读公开：按 api.md 0.4 限定 GET
-            new Rule("GET", "/api/user/users/*"),
-            new Rule("GET", "/api/content/contents"),
-            new Rule("GET", "/api/content/contents/*"),
-            new Rule("GET", "/api/content/tags"),
-            new Rule("GET", "/api/interaction/comments"),
-            new Rule("GET", "/api/interaction/danmaku"),
+            new PublicRule("GET", "/api/user/users/*"),
+            new PublicRule("GET", "/api/content/contents"),
+            new PublicRule("GET", "/api/content/contents/*"),
+            new PublicRule("GET", "/api/content/tags"),
+            new PublicRule("GET", "/api/interaction/comments"),
+            new PublicRule("GET", "/api/interaction/danmaku"),
             // 契约 3.8 弹幕 WebSocket：浏览器原生 WS 无法带自定义头，token 只能走 query，
             // 由 interaction-service 的握手拦截器自行校验（ADR-018 决策 A），
             // 网关不解析也不注入身份；方法不限是因为 SockJS 降级传输会用 POST。
-            new Rule(null, "/ws/danmaku/**"));
+            new PublicRule(null, DANMAKU_WS_PATH + "/**"));
 
     private static final AntPathMatcher MATCHER = new AntPathMatcher();
 
@@ -71,7 +98,7 @@ public final class PublicPaths {
             return false;
         }
         String cleaned = normalize(uri);
-        for (Rule rule : RULES) {
+        for (PublicRule rule : RULES) {
             boolean methodMatch = rule.method() == null
                     || rule.method().equalsIgnoreCase(method);
             if (methodMatch && MATCHER.match(rule.antPattern(), cleaned)) {

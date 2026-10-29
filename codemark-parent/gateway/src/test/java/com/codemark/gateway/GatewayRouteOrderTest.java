@@ -1,5 +1,6 @@
 package com.codemark.gateway;
 
+import com.codemark.common.auth.PublicPaths;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -151,9 +152,11 @@ class GatewayRouteOrderTest {
         assertThat(ws.getUri().toString())
                 .as("ws:// 才会透传 Upgrade 头")
                 .isEqualTo("lb:ws://interaction-service");
+        // 漂移点 P4：前缀引用常量而不是字面量 —— yml 引不到 Java 常量，
+        // 这条断言就是「yml 与 PublicPaths.DANMAKU_WS_PATH 一致」的守卫（改端点漏同步会立刻红）。
         assertThat(pathOf(ws))
-                .as("路径必须覆盖 SockJS 的子路径，不能只写 /ws/danmaku")
-                .contains("/ws/danmaku/**");
+                .as("路径必须与 PublicPaths.DANMAKU_WS_PATH 一致，且覆盖 SockJS 的子路径")
+                .contains(PublicPaths.DANMAKU_WS_PATH + "/**");
     }
 
     private static String pathOf(RouteDefinition route) {
