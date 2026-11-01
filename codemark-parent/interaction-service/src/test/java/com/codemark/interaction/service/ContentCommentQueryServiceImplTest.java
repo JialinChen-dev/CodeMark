@@ -304,7 +304,7 @@ class ContentCommentQueryServiceImplTest {
                     .extracting(e -> ((BusinessException) e).getCode())
                     .isEqualTo(ErrorCode.REPLY_TARGET_NOT_FOUND.getCode());
 
-            verify(contentCommentMapper, never()).updateById(any());
+            verify(contentCommentMapper, never()).markDeleted(any());
         }
 
         @Test
@@ -317,7 +317,7 @@ class ContentCommentQueryServiceImplTest {
             // 用户重复点删除不该看到报错
             service.delete(ACTOR, 1L, CONTENT_AUTHOR, false);
 
-            verify(contentCommentMapper, never()).updateById(any());
+            verify(contentCommentMapper, never()).markDeleted(any());
         }
 
         @Test
@@ -327,7 +327,7 @@ class ContentCommentQueryServiceImplTest {
 
             service.delete(ACTOR, 1L, CONTENT_AUTHOR, false);
 
-            verify(contentCommentMapper).updateById(any());
+            verify(contentCommentMapper).markDeleted(any());
         }
 
         @Test
@@ -337,7 +337,7 @@ class ContentCommentQueryServiceImplTest {
 
             service.delete(CONTENT_AUTHOR, 1L, CONTENT_AUTHOR, false);
 
-            verify(contentCommentMapper).updateById(any());
+            verify(contentCommentMapper).markDeleted(any());
         }
 
         @Test
@@ -347,7 +347,7 @@ class ContentCommentQueryServiceImplTest {
 
             service.delete(999L, 1L, CONTENT_AUTHOR, true);
 
-            verify(contentCommentMapper).updateById(any());
+            verify(contentCommentMapper).markDeleted(any());
         }
 
         @Test
@@ -359,7 +359,7 @@ class ContentCommentQueryServiceImplTest {
             assertThatThrownBy(() -> service.delete(999L, 1L, CONTENT_AUTHOR, false))
                     .isInstanceOf(BusinessException.class);
 
-            verify(contentCommentMapper, never()).updateById(any());
+            verify(contentCommentMapper, never()).markDeleted(any());
         }
 
         @Test
@@ -372,7 +372,7 @@ class ContentCommentQueryServiceImplTest {
             assertThatThrownBy(() -> service.delete(CONTENT_AUTHOR, 1L, null, false))
                     .isInstanceOf(BusinessException.class);
 
-            verify(contentCommentMapper, never()).updateById(any());
+            verify(contentCommentMapper, never()).markDeleted(any());
         }
     }
 }

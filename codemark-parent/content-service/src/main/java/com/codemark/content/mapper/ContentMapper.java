@@ -311,4 +311,57 @@ public interface ContentMapper extends BaseMapper<Content> {
      */
     @Select("SELECT user_id FROM content WHERE id = #{id}")
     Long selectAuthorId(@Param("id") Long id);
+
+    // ------------------------------------------------------------------
+    // Day33：计数刷回与评论计数
+    // ------------------------------------------------------------------
+
+    /**
+     * 刷回点赞数（Day33 通道 A）。
+     *
+     * <p>⚠️ 条件必须是 {@code <>}，不能照抄浏览量的 {@code <}：
+     * 取消点赞时 Redis 41、DB 42，{@code 42 < 41} 为假 —— 用 {@code <} 会让取消永远刷不回去。</p>
+     *
+     * <p>显式 {@code updated_at = updated_at}：刷回每 5 分钟一次，
+     * 不能让内容的更新时间被反复刷新。</p>
+     */
+    @Update("UPDATE content SET like_count = #{count}, updated_at = updated_at "
+            + "WHERE id = #{id} AND like_count <> #{count}")
+    int updateLikeCountIfChanged(@Param("id") Long id, @Param("count") int count);
+
+    /**
+     * 评论计数 +1（Day33 通道 C）。
+     *
+     * <p>⚠️ <b>刻意不带 status 门禁</b>：评论是已经发生的事实，内容下架后计数仍应保留；
+     * 带门禁会让「下架窗口内发的评论」永远补不回来。点赞的 +1 是另一套语义，不能照抄。</p>
+     */
+    @Update("UPDATE content SET comment_count = comment_count + #{delta} WHERE id = #{id}")
+    int addCommentCount(@Param("id") Long id, @Param("delta") int delta);
+
+    /**
+     * 评论计数 -1，下界写进 SQL 条件（防负数）。
+     *
+     * <p>返回 0 有两种含义：内容不存在，或计数已经是 0。调用方不区分，少计/多计都靠对账修。</p>
+     */
+    @Update("UPDATE content SET comment_count = comment_count - 1 "
+            + "WHERE id = #{id} AND comment_count > 0")
+    int subCommentCountWherePositive(@Param("id") Long id);
+
+    /** 评论计数刷回（对账用）；条件同样是 {@code <>} */
+    @Update("UPDATE content SET comment_count = #{count}, updated_at = updated_at "
+            + "WHERE id = #{id} AND comment_count <> #{count}")
+    int updateCommentCountIfChanged(@Param("id") Long id, @Param("count") int count);
+
+    /** 只读评论数；不存在返回 null */
+    @Select("SELECT comment_count FROM content WHERE id = #{id}")
+    Integer selectCommentCount(@Param("id") Long id);
+
+    /**
+     * 对账抽样：活跃内容优先。
+     *
+     * <p>冷内容两边都是 0，抽它等于白干；按 like_count 倒序抓头部，
+     * 真正会漂移的正是这些内容。</p>
+     */
+    @Select("SELECT id FROM content WHERE status = 1 ORDER BY like_count DESC LIMIT #{limit}")
+    List<Long> selectActiveIds(@Param("limit") int limit);
 }

@@ -31,7 +31,10 @@ class KafkaConfigRedTest {
     @Test
     @DisplayName("B1：Kafka 开关默认关闭，弹幕仍走同步落库")
     void switchDefaultsOff() {
-        assertThat(value("codemark.kafka.enabled")).isEqualTo(false);
+        // Day33：开关改为环境变量占位符，默认值仍是 false；只读 YAML 不会解析占位符，
+        // 所以这里断言「默认值」而不是解析后的布尔值
+        assertThat(value("codemark.kafka.enabled")).asString()
+                .isEqualTo("${CODEMARK_KAFKA_ENABLED:false}");
     }
 
     @Test

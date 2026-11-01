@@ -1,5 +1,6 @@
 package com.codemark.interaction.controller;
 
+import com.codemark.common.feign.ContentIdCountVO;
 import com.codemark.common.result.Result;
 import com.codemark.interaction.service.ContentLikeService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,5 +50,17 @@ public class InternalInteractionController {
     public Result<List<Long>> likedContentIds(@RequestParam("userId") Long userId,
             @RequestParam("contentIds") List<Long> contentIds) {
         return Result.success(contentLikeService.listLikedContentIds(userId, contentIds));
+    }
+
+    /**
+     * 批量点赞真值（Day33 对账的独立真相源）。
+     *
+     * <p>对账<b>不能</b>拿 {@code content.like_count} 或 Redis 顶替这里 ——
+     * 那就是自己检查自己。每个入参都返回一项，无点赞行的返回 0。</p>
+     */
+    @Operation(summary = "批量点赞真值", description = "每个入参都返回一项；无点赞行为 0")
+    @GetMapping("/counts")
+    public Result<List<ContentIdCountVO>> counts(@RequestParam("contentIds") List<Long> contentIds) {
+        return Result.success(contentLikeService.countLikes(contentIds));
     }
 }

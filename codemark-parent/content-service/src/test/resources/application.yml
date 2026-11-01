@@ -20,11 +20,39 @@ spring:
         enabled: false
     compatibility-verifier:
       enabled: false
+  # Day33：测试不连 broker。不排除 KafkaAutoConfiguration（消费者 bean 需要 KafkaTemplate 之外的基础设施），
+  # 而是关掉 admin 自动建 topic、consumer 自动启动。
+  kafka:
+    bootstrap-servers: 127.0.0.1:1
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 500
+    listener:
+      type: batch
+      ack-mode: manual
+      auto-startup: false
+    admin:
+      auto-create: false
 
 # 上传根目录：测试用相对路径，落在 target/upload-test 下，跑完随 target 一起走。
 # 不写死绝对路径 —— CI 上不一定有那个盘符。
 # chunk-root / video-root 同理必须来自配置：代码里出现任何硬编码目录都是红线。
 codemark:
+  # Day33：测试里把定时任务推到 1 小时后，避免 flush/reconcile 在断言中间插一脚
+  kafka:
+    enabled: false
+  counter:
+    like:
+      flush-initial-delay-ms: 3600000
+      flush-interval-ms: 3600000
+      reconcile-initial-delay-ms: 3600000
+      reconcile-interval-ms: 3600000
+    comment:
+      reconcile-initial-delay-ms: 3600000
+      reconcile-interval-ms: 3600000
   upload:
     root: build/upload-test
     chunk-root: build/upload-test/chunk

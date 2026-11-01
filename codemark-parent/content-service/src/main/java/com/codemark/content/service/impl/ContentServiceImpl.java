@@ -14,11 +14,13 @@ import com.codemark.common.event.ContentChangedEvent;
 import com.codemark.common.feign.ContentCountRow;
 import com.codemark.common.feign.ContentLikeOutcomeVO;
 import com.codemark.common.feign.ContentStatsVO;
+import com.codemark.common.feign.LikeContextVO;
 import com.codemark.common.result.PageVO;
 import com.codemark.common.utils.UserContext;
 import com.codemark.content.cache.CacheLookup;
 import com.codemark.content.cache.ContentCachePayload;
 import com.codemark.content.cache.ContentDetailCache;
+import com.codemark.content.counter.ContentCounterService;
 import com.codemark.content.dto.AdminContentQuery;
 import com.codemark.content.dto.ContentCreateDTO;
 import com.codemark.content.dto.ContentListQuery;
@@ -101,6 +103,13 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
      */
     @Autowired
     private ApplicationEventPublisher eventPublisher;
+
+    /**
+     * 点赞计数底座（Day33）。字段注入的理由同 {@link #eventPublisher}：
+     * 既有测试用「固定参数构造 + 反射塞字段」驱动，给构造器再加参数会大面积改测试。
+     */
+    @Autowired
+    private ContentCounterService counterService;
 
     /**
      * 发布内容：content / video_meta（仅视频）/ content_tag_rel 三张表同生共死。
@@ -504,6 +513,74 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     @Override
     public int getLikeCount(Long id) {
         return readCountOrZero(id);
+    }
+
+    // ---------- Day33：异步点赞的只读入口 ----------
+
+    @Override
+    public LikeContextVO likeContext(Long id) {
+        Content content = getById(id);
+        if (content == null) {
+            throw new BusinessException(ErrorCode.CONTENT_NOT_FOUND);
+        }
+        if (content.getStatus() == null || content.getStatus() != 1) {
+            throw new BusinessException(ErrorCode.CONTENT_FORBIDDEN);
+        }
+        LikeContextVO ctx = new LikeContextVO();
+        ctx.setLikeCount(liveLikeCount(id));
+        ctx.setAuthorId(content.getUserId());
+        return ctx;
+    }
+
+    /**
+     * 只读当前计数：Redis 非 cold 且有值就用它，否则回退 DB。
+     *
+     * <p>读路径不做任何重建、不发 Feign —— 一次点赞/详情读不该被 interaction-service 的延迟拖住。</p>
+     */
+    @Override
+    public int liveLikeCount(Long id) {
+        // 先判存在：内容已删时 Redis 可能还留着旧 field，但契约要求返回 0（与 getLikeCount 一致）
+        Integer db = baseMapper.selectLikeCount(id);
+        if (db == null) {
+            return 0;
+        }
+        try {
+            if (!counterService.isCold(id)) {
+                Integer cached = counterService.countOf(id);
+                if (cached != null) {
+                    return cached;
+                }
+            }
+        } catch (RuntimeException e) {
+            log.debug("[like-counter] Redis 读取失败，回退 DB：contentId={} err={}", id, e.getMessage());
+        }
+        return db;
+    }
+
+    // ---------- Day33：评论计数同步写 ----------
+
+    @Override
+    public int addCommentCount(Long id, int delta) {
+        int affected = baseMapper.addCommentCount(id, delta);
+        if (affected > 0) {
+            publishInvalidation(id, CacheChangeType.COMMENT_COUNT);
+        }
+        return readCommentCountOrZero(id);
+    }
+
+    @Override
+    public int subCommentCount(Long id) {
+        int affected = baseMapper.subCommentCountWherePositive(id);
+        requireTouched(id, affected);
+        if (affected > 0) {
+            publishInvalidation(id, CacheChangeType.COMMENT_COUNT);
+        }
+        return readCommentCountOrZero(id);
+    }
+
+    private int readCommentCountOrZero(Long id) {
+        Integer count = baseMapper.selectCommentCount(id);
+        return count == null ? 0 : count;
     }
 
     @Override

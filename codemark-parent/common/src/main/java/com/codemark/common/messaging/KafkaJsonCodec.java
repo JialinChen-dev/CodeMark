@@ -1,4 +1,4 @@
-package com.codemark.interaction.messaging;
+package com.codemark.common.messaging;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -10,27 +10,20 @@ import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 /**
- * Day32 收发同源的 JSON 编解码。
+ * 收发同源的 JSON 编解码（Day32，Day33 迁到 common）。
  *
  * <p>为什么必须「同源」：发送侧与消费侧各配一份 mapper，任何一条规则不同都会变成
  * 「发得出去、收不回来」—— 而这类故障在发送侧的测试里完全看不见。</p>
  *
  * <p>四条规则，缺一条就有一类消息会静默丢：</p>
  * <ol>
- *   <li><b>Long/long 转字符串</b>：19 位雪花 id 走 JSON number 到消费端会丢精度
- *       （前端是同一原因，见 Day31 生产者测试）。</li>
- *   <li><b>时间写 ISO-8601</b>：{@code WRITE_DATES_AS_TIMESTAMPS} 打开会写成 epoch 秒，
- *       人不可读、也不好排查。</li>
- *   <li><b>未知字段不报错</b>：未来给事件加字段时，老代码读到新消息不能直接炸。
- *       ⚠️ Jackson 原生 {@code JsonMapper} 默认是<b>报错</b>（{@code FAIL_ON_UNKNOWN_PROPERTIES=true}），
- *       这条必须显式关掉。</li>
- *   <li><b>时间格式不写死</b>：production 端 ISO 输出在秒为 0 时可能只有 {@code 2026-10-24T12:00}
- *       （无秒段）。因此自定义 {@code yyyy-MM-dd'T'HH:mm:ss} 反序列化器会让整分消息必失败，
- *       只能交给 JavaTimeModule 的 ISO 解析。</li>
+ *   <li><b>Long/long 转字符串</b>：19 位雪花 id 走 JSON number 到消费端会丢精度。</li>
+ *   <li><b>时间写 ISO-8601</b>：{@code WRITE_DATES_AS_TIMESTAMPS} 打开会写成 epoch 秒。</li>
+ *   <li><b>未知字段不报错</b>：未来给事件加字段时，老代码读到新消息不能直接炸。</li>
+ *   <li><b>时间格式不写死</b>：交给 JavaTimeModule 的 ISO 解析，避免「秒为 0 时无秒段」的坑。</li>
  * </ol>
  *
- * <p>工具类，无状态、不注册为 bean：{@code KafkaEventPublisher} 与消费者在同一个包内直接调用，
- * 避免经过 Spring 注入后再有人给它配第二份 mapper。</p>
+ * <p>无状态工具类，不注册为 bean：发送端与消费端直接调用，避免有人再配第二份 mapper。</p>
  */
 public final class KafkaJsonCodec {
 

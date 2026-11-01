@@ -1,5 +1,6 @@
  package com.codemark.interaction.messaging;
 
+import com.codemark.common.messaging.KafkaJsonCodec;
 import com.codemark.interaction.config.KafkaTopicConfig;
 import com.codemark.interaction.dto.DanmakuContract;
 import com.codemark.interaction.dto.DanmakuMode;

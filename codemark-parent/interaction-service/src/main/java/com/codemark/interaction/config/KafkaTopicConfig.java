@@ -1,5 +1,6 @@
 package com.codemark.interaction.config;
 
+import com.codemark.common.messaging.KafkaTopics;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -12,10 +13,10 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnProperty(name = "codemark.kafka.enabled", havingValue = "true")
 public class KafkaTopicConfig {
 
-    /** topic 名的唯一来源：Day33 的点赞/通知生产者直接复用，禁止再写字面量 */
-    public static final String TOPIC_DANMAKU = "codemark.danmaku";
-    public static final String TOPIC_LIKE = "codemark.like";
-    public static final String TOPIC_NOTIFICATION = "codemark.notification";
+    /** topic 名的唯一来源已迁到 common；这里保留同名别名，避免 Day31/32 的引用大面积改动 */
+    public static final String TOPIC_DANMAKU = KafkaTopics.TOPIC_DANMAKU;
+    public static final String TOPIC_LIKE = KafkaTopics.TOPIC_LIKE;
+    public static final String TOPIC_NOTIFICATION = KafkaTopics.TOPIC_NOTIFICATION;
 
     private final KafkaPublishProperties properties;
 

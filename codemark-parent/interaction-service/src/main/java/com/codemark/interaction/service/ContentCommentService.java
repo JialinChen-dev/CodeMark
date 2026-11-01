@@ -30,7 +30,6 @@ public interface ContentCommentService extends IService<ContentComment> {
      * @return 与列表接口<b>形状完全一致</b>的评论 VO
      */
     CommentVO create(Long userId, CommentCreateDTO dto);
-
     /**
      * 查评论列表（契约 3.3）。
      *
@@ -56,4 +55,13 @@ public interface ContentCommentService extends IService<ContentComment> {
      * @param isAdmin       调用方是否管理员
      */
     void delete(Long userId, Long commentId, Long contentAuthor, boolean isAdmin);
+
+    /**
+     * 批量评论真值（Day33 通道 C 对账用）：只数根评论。
+     *
+     * <p>每个入参都返回一项，没有评论的补 0；口径与列表 total 一致，
+     * 否则对账会把「回复」也算进去，越修越偏。</p>
+     */
+    java.util.List<com.codemark.common.feign.ContentIdCountVO> countComments(
+            java.util.List<Long> contentIds);
 }

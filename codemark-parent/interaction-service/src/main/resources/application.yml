@@ -118,7 +118,10 @@ codemark:
       receive-timeout-ms: 60000    # 60s 收不到任何帧（含心跳）就判定断连
   # Day31 唯一开关：关闭时发弹幕仍同步落库；生产者内部不再判断它（两道闸会打架，导致静默丢弃）
   kafka:
-    enabled: false
+    enabled: ${CODEMARK_KAFKA_ENABLED:false}
+    # Day33 通道 B：通知消费者组。必须与弹幕组不同 —— 同组会互相分走订阅的分区
+    groups:
+      notification: ${NOTIFICATION_GROUP:codemark-notification-consumer}
     topic:
       # 3 是 MVP 冻结值：消费者上线后再加分区，同 contentId 会迁到新分区，保序永久失效
       partitions: 3

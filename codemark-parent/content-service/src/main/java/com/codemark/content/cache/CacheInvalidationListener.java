@@ -75,15 +75,16 @@ public class CacheInvalidationListener {
                     log.error("下架/过审内容的缓存删除失败，旧可见性最多残留到 TTL 到期，需人工核查 "
                             + "contentId={}", event.contentId());
                 } else {
-                    log.warn("点赞数缓存删除失败（旧计数最多显示到 TTL 到期，自愈）contentId={}",
-                            event.contentId());
+                    log.warn("计数缓存删除失败（{}，旧计数最多显示到 TTL 到期，自愈）contentId={}",
+                            event.changeType(), event.contentId());
                 }
             }
         } catch (Exception e) {
             if (event.changeType() == CacheChangeType.REVIEW) {
                 log.error("缓存失效动作本身抛出异常（REVIEW）contentId={}", event.contentId(), e);
             } else {
-                log.warn("缓存失效动作本身抛出异常（LIKE_COUNT）contentId={}", event.contentId(), e);
+                log.warn("缓存失效动作本身抛出异常（{}）contentId={}",
+                        event.changeType(), event.contentId(), e);
             }
         }
     }

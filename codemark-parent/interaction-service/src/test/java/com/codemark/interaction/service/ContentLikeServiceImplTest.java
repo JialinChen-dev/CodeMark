@@ -7,7 +7,9 @@ import com.codemark.common.feign.ContentLikeOutcomeVO;
 import com.codemark.common.result.Result;
 import com.codemark.interaction.dto.LikeResultVO;
 import com.codemark.interaction.entity.ContentLike;
+import com.codemark.interaction.config.KafkaPublishProperties;
 import com.codemark.interaction.mapper.ContentLikeMapper;
+import com.codemark.interaction.messaging.KafkaEventPublisher;
 import com.codemark.interaction.service.impl.ContentLikeServiceImpl;
 import com.codemark.interaction.support.MybatisPlusTestSupport;
 import org.junit.jupiter.api.BeforeAll;
@@ -65,6 +67,11 @@ class ContentLikeServiceImplTest {
     private ContentFeignClient contentFeignClient;
     @Mock
     private NotificationService notificationService;
+    /** Day33：新增的两个构造依赖；默认 enabled=false，走 Day21 原同步路径 */
+    @Mock
+    private KafkaPublishProperties kafkaProperties;
+    @Mock
+    private KafkaEventPublisher eventPublisher;
 
     @InjectMocks
     private ContentLikeServiceImpl service;

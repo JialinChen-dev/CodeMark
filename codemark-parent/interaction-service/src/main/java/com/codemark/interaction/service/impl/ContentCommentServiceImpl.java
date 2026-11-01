@@ -98,6 +98,11 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
         comment.setStatus(STATUS_NORMAL);
         baseMapper.insert(comment);
 
+        // Day33 通道 C：只有根评论动计数；回复不计入（口径与列表 total 一致）
+        if (ROOT_ID.equals(comment.getParentId())) {
+            increaseCommentCount(comment.getContentId());
+        }
+
         // 通知必须在评论**落库之后**发，且**不参与**评论的成败（见 notifyRecipients 的降级说明）
         notifyRecipients(comment, normalized.replyUserId());
 
@@ -407,15 +412,69 @@ public class ContentCommentServiceImpl extends ServiceImpl<ContentCommentMapper,
             throw new BusinessException(ErrorCode.REPLY_TARGET_NOT_FOUND);
         }
 
-        ContentComment patch = new ContentComment();
-        patch.setId(commentId);
-        patch.setStatus(STATUS_DELETED);
-        // ⚠️ 这里只改 status，刻意不碰 content / reply_user_id 等其他字段。
-        // 不用「读-改-写」把 comment 原样提交回去的原因同
-        // UserAdminServiceImpl.setStatus：comment 是 selectById 读回来的完整实体，
-        // 原样写回会把它这一瞬间读到的所有字段一起提交，
-        // 别人此刻的并发修改会被静默覆盖，且两边都是 200。
-        baseMapper.updateById(patch);
+        // ⚠️ 只改 status，刻意不碰 content / reply_user_id 等其他字段：
+        // 读-改-写会把这一瞬间读到的所有字段一起提交，覆盖别人的并发修改且两边都 200。
+        // 条件更新（WHERE status = 0）：只有真正完成 0→1 流转的那一次才允许减计数；
+        // 用 updateById 的话两个并发删除都会影响 1 行，comment_count 会被减两次。
+        int affected = baseMapper.markDeleted(commentId);
+
+        // Day33 通道 C：只对根评论减 1，且必须由「本次真的删掉了」驱动
+        if (affected > 0 && ROOT_ID.equals(comment.getParentId())) {
+            decreaseCommentCount(comment.getContentId());
+        }
+    }
+
+    /**
+     * 评论计数 +1（fail-open，<b>不重试</b>）。
+     *
+     * <p>为什么不能重试：每次 create 都是新行，重试同一个请求的 +1 就变成 +2；
+     * 一次失败直接放弃，靠无阈值对账按 {@code COUNT(root)} 修回。</p>
+     */
+    private void increaseCommentCount(Long contentId) {
+        try {
+            var result = contentFeignClient.increaseCommentCount(contentId);
+            if (result == null || !result.isSuccess()) {
+                log.warn("评论计数 +1 未成功（不影响评论）：contentId={} msg={}", contentId,
+                        result == null ? "null" : result.getMsg());
+            }
+        } catch (Exception e) {
+            log.warn("评论计数 +1 调用失败（不影响评论）：contentId={} err={}", contentId, e.getMessage());
+        }
+    }
+
+    /** 评论计数 -1（fail-open，不重试）；失败留下的是多计，同样由对账修回 */
+    private void decreaseCommentCount(Long contentId) {
+        try {
+            var result = contentFeignClient.decreaseCommentCount(contentId);
+            if (result == null || !result.isSuccess()) {
+                log.warn("评论计数 -1 未成功（不影响删除）：contentId={} msg={}", contentId,
+                        result == null ? "null" : result.getMsg());
+            }
+        } catch (Exception e) {
+            log.warn("评论计数 -1 调用失败（不影响删除）：contentId={} err={}", contentId, e.getMessage());
+        }
+    }
+
+    @Override
+    public List<com.codemark.common.feign.ContentIdCountVO> countComments(List<Long> contentIds) {
+        if (contentIds == null || contentIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Integer> counts = new LinkedHashMap<>();
+        List<com.codemark.common.feign.ContentIdCountVO> rows = baseMapper.countRootsByContentIds(contentIds);
+        if (rows != null) {
+            for (com.codemark.common.feign.ContentIdCountVO row : rows) {
+                counts.put(row.getContentId(), row.getCount());
+            }
+        }
+        List<com.codemark.common.feign.ContentIdCountVO> result = new ArrayList<>(contentIds.size());
+        for (Long contentId : contentIds) {
+            com.codemark.common.feign.ContentIdCountVO vo = new com.codemark.common.feign.ContentIdCountVO();
+            vo.setContentId(contentId);
+            vo.setCount(counts.getOrDefault(contentId, 0));
+            result.add(vo);
+        }
+        return result;
     }
 
     private boolean canDelete(ContentComment comment, Long userId, Long contentAuthor, boolean isAdmin) {

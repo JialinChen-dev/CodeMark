@@ -81,6 +81,12 @@
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
 
+        <!--Day33 通道 A：点赞计数消费者。版本由 Boot BOM 托管（spring-kafka 3.1.4 / clients 3.6.2），不写死-->
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka</artifactId>
+        </dependency>
+
         <!--测试-->
         <dependency>
             <groupId>org.springframework.boot</groupId>

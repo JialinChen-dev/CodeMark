@@ -61,4 +61,23 @@ public interface InteractionFeignClient {
                                     @RequestParam("type") Integer type,
                                     @RequestParam("content") String content,
                                     @RequestParam("actorId") Long actorId);
+
+    /**
+     * 点赞真值（Day33 对账用）：按 contentId 批量 COUNT。
+     *
+     * <p>⚠️ 每个入参都必须返回一项（无点赞行的返回 0）。调用方只信「完整列表」，
+     * 不信「缺失 key」—— 缺失说明对端不完整，那一轮就不能拿它当真相。</p>
+     */
+    @GetMapping("/internal/likes/counts")
+    Result<java.util.List<ContentIdCountVO>> countLikes(@RequestParam("contentIds") java.util.List<Long> contentIds);
+
+    /**
+     * 评论真值（Day33 通道 C 对账用）：按 contentId 批量 COUNT <b>根评论</b>。
+     *
+     * <p>口径与 {@code countRoots} / {@code sync_counts.py} / 契约 3.3 一致：
+     * 只数 {@code parent_id = 0 AND status = 0}。回复不计入。</p>
+     */
+    @GetMapping("/internal/comments/counts")
+    Result<java.util.List<ContentIdCountVO>> countComments(
+            @RequestParam("contentIds") java.util.List<Long> contentIds);
 }

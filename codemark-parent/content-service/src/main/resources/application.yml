@@ -55,6 +55,30 @@ spring:
       connect-timeout: 500ms
       timeout: 500ms
       database: 0
+  # Day33 通道 A 消费端。前缀必须是 spring.kafka.*：写到顶层 kafka.* 不报错，只会静默用默认值。
+  # value 用 StringDeserializer：JSON 由 KafkaJsonCodec 解，不带 __TypeId__（类改名后历史消息仍可读）。
+  kafka:
+    bootstrap-servers: ${KAFKA_ADDR:127.0.0.1:9092}
+    consumer:
+      # 不写 group-id：点赞消费者的组名显式写在 @KafkaListener 上，避免与弹幕组混用
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # 提交权必须留在业务代码手里（先计数后 ack）；开自动提交等于按时间提交，失败也会丢消息
+      enable-auto-commit: false
+      # 新消费组从最早位点读：组名换了不会静默跳过历史消息，重复由 ZSet 判重吸收
+      auto-offset-reset: earliest
+      # 500 × 单条耗时须远小于 max.poll.interval.ms（默认 5 分钟）
+      max-poll-records: 500
+    listener:
+      # ⚠️ 漏写 type: batch，List<ConsumerRecord> 签名直接不成立（Boot 默认 single）
+      type: batch
+      ack-mode: manual
+      concurrency: 3
+      # topic 尚未创建时只记日志，不拖垮启动
+      missing-topics-fatal: false
+    admin:
+      # 副本数大于可用 broker 数时 topic 创建会失败，只记日志
+      fail-fast: false
   servlet:
     # 三层大小防线的中间层（Nginx client_max_body_size ≥ 这里 ≥ 业务上限 5MB）：
     # 配得比业务上限低，超限请求就进不了 Controller，返回 500 而不是契约规定的 2007。
@@ -110,3 +134,24 @@ codemark:
       # Day29 T1：浏览量 Redis 计数批量落库间隔；DB 最多滞后这个窗口
       view-flush-interval-ms: 10000
       view-flush-initial-delay-ms: 10000
+  # Day33 唯一开关：与 interaction-service 共用同一个环境变量。
+  # 只开一边 = 事件没人消费 / 没有事件，且不会有任何报错。
+  kafka:
+    enabled: ${CODEMARK_KAFKA_ENABLED:false}
+    groups:
+      like-count: ${LIKE_COUNT_GROUP:codemark-content-like-count}
+  # Day33 计数底座节奏。全部可配：测试把间隔调到很大，避免定时任务干扰断言
+  counter:
+    like:
+      flush-initial-delay-ms: ${LIKE_FLUSH_INITIAL_DELAY_MS:60000}
+      flush-interval-ms: ${LIKE_FLUSH_INTERVAL_MS:300000}
+      reconcile-initial-delay-ms: ${LIKE_RECONCILE_INITIAL_DELAY_MS:300000}
+      reconcile-interval-ms: ${LIKE_RECONCILE_INTERVAL_MS:300000}
+      # 判重窗口必须大于消费者最长停摆时间；超过窗口的重投会再次计数（接受为代价）
+      dedup-retention-ms: ${LIKE_DEDUP_RETENTION_MS:86400000}
+      # 抽样规模：活跃内容优先，cold 全量另行纳入
+      sample-size: ${LIKE_RECONCILE_SAMPLE_SIZE:50}
+    comment:
+      reconcile-initial-delay-ms: ${COMMENT_RECONCILE_INITIAL_DELAY_MS:300000}
+      reconcile-interval-ms: ${COMMENT_RECONCILE_INTERVAL_MS:300000}
+      sample-size: ${COMMENT_RECONCILE_SAMPLE_SIZE:50}

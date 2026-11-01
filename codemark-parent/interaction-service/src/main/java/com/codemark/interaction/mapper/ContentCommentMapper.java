@@ -1,10 +1,12 @@
 package com.codemark.interaction.mapper;
 
+import com.codemark.common.feign.ContentIdCountVO;
 import com.codemark.interaction.entity.ContentComment;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -88,4 +90,35 @@ public interface ContentCommentMapper extends BaseMapper<ContentComment> {
                         </script>
                         """)
         List<ContentComment> selectRepliesByRootIds(@Param("rootIds") List<Long> rootIds);
+
+        /**
+         * 批量 COUNT <b>根评论</b>（Day33 通道 C 对账的真相源）。
+         *
+         * <p>口径必须与 {@link #countRoots} 完全一致：只数
+         * {@code parent_id = 0 AND status = 0}。回复不计入 ——
+         * 否则 {@code content.comment_count} 与列表 total 会永久对不上。</p>
+         *
+         * <p>没有评论的 contentId 不出现在结果里，由 Service 给每个入参补 0。</p>
+         */
+        @Select("""
+                        <script>
+                        SELECT content_id AS contentId, COUNT(*) AS count FROM content_comment
+                         WHERE parent_id = 0
+                           AND status = 0
+                           AND content_id IN
+                         <foreach collection="contentIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+                         GROUP BY content_id
+                        </script>
+                        """)
+        List<ContentIdCountVO> countRootsByContentIds(@Param("contentIds") List<Long> contentIds);
+
+        /**
+         * 逻辑删除，且<b>把「当前未删除」写进 WHERE</b>（Day33）。
+         *
+         * <p>⚠️ 不能用 {@code updateById}：它生成的是 {@code SET status = 1}，不带旧状态条件。
+         * 两个并发删除都会读到 status=0、都影响 1 行，于是评论计数被减两次。
+         * 影响行数才是「本次是否真的完成 0→1 流转」的判据，调用方据此决定要不要 -1。</p>
+         */
+        @Update("UPDATE content_comment SET status = 1 WHERE id = #{id} AND status = 0")
+        int markDeleted(@Param("id") Long id);
 }

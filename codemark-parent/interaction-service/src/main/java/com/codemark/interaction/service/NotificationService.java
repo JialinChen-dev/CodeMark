@@ -24,8 +24,9 @@ public interface NotificationService extends IService<Notification> {
      * 「点赞 → 取消 → 再点赞」只产生一条。别人点赞会各收一条
      * （这靠 actorId 参与唯一键 —— 缺它就会漏通知）。</p>
      *
-     * <p>自己操作自己<b>不产生</b>通知。落库是<b>同步</b>的：
-     * 通知表是用户唯一可见来源，异步化会静默失效（见实现的边界表）。</p>
+     * <p>自己操作自己<b>不产生</b>通知。落库默认<b>同步</b>（通知表是用户唯一可见来源）；
+     * Day33 起打开 {@code codemark.kafka.enabled} 后改为异步：发布失败<b>回退同步写</b>，
+     * 消费失败不 ack，靠唯一索引吸收重复。前提变了，但「不能静默丢」这条判断仍然有效。</p>
      *
      * @param receiverId 接收人（内容作者）
      * @param actorId    触发者（点赞的人）
@@ -64,6 +65,17 @@ public interface NotificationService extends IService<Notification> {
      * @return 新通知 id；<b>被过滤或已存在时返回 0</b>（不报错、不区分这两种情况）
      */
     Long notify(Long receiverId, Long actorId, Integer type, Long relatedId, String content);
+
+    /**
+     * 唯一通知落库出口（Day33）：同步路径与 Kafka 消费者共用。
+     *
+     * <p>⚠️ 业务代码优先用 {@link #notifyLike} / {@link #notifyComment} / {@link #notify}：
+     * 它们负责「发布时定稿文案」与「开关分支」。直接调它等于绕过这两条约定。</p>
+     *
+     * @return 新通知 id；被过滤或已存在时返回 0（不报错、不区分这两种情况）
+     */
+    Long writeNotification(Long receiverId, Long actorId, int type, Long relatedId,
+                           Long bizSubId, String content);
 
     /**
      * 未读通知数（契约 3.10，顶栏红点）。

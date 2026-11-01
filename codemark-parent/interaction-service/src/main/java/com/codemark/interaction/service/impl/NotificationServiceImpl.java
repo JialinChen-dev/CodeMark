@@ -3,13 +3,18 @@ package com.codemark.interaction.service.impl;
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
 import com.codemark.common.feign.UserBriefVO;
+import com.codemark.common.messaging.KafkaTopics;
+import com.codemark.common.messaging.NotificationEvent;
 import com.codemark.common.notify.NotificationType;
 import com.codemark.common.result.PageVO;
+import com.codemark.interaction.config.KafkaPublishProperties;
 import com.codemark.interaction.dto.NotificationVO;
 import com.codemark.interaction.entity.Notification;
 import com.codemark.interaction.mapper.ContentCommentMapper;
 import com.codemark.interaction.mapper.NotificationMapper;
+import com.codemark.interaction.messaging.KafkaEventPublisher;
 import com.codemark.interaction.service.NotificationService;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,11 +82,17 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
 
     private final NotificationAssembler notificationAssembler;
     private final ContentCommentMapper commentMapper;
+    private final KafkaPublishProperties kafkaProperties;
+    private final KafkaEventPublisher eventPublisher;
 
     public NotificationServiceImpl(NotificationAssembler notificationAssembler,
-            ContentCommentMapper commentMapper) {
+            ContentCommentMapper commentMapper,
+            KafkaPublishProperties kafkaProperties,
+            KafkaEventPublisher eventPublisher) {
         this.notificationAssembler = notificationAssembler;
         this.commentMapper = commentMapper;
+        this.kafkaProperties = kafkaProperties;
+        this.eventPublisher = eventPublisher;
     }
 
     // ======================================================================
@@ -90,7 +101,7 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
 
     @Override
     public void notifyLike(Long receiverId, Long actorId, Long contentId) {
-        notify(receiverId, actorId, TYPE_LIKE, contentId, NO_RELATION, "赞了你的内容");
+        dispatch(receiverId, actorId, TYPE_LIKE, contentId, NO_RELATION, "赞了你的内容");
     }
 
     /**
@@ -118,7 +129,8 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
     @Override
     public void notifyComment(Long receiverId, Long actorId, Long contentId, Long commentId) {
         // bizSubId = commentId：去重粒度落在「哪条评论」上，而不是「哪条内容」上
-        notify(receiverId, actorId, TYPE_COMMENT, contentId,
+        // ⚠️ preview 必须在**发布前**执行：事件里带最终文案，消费端不再查评论表（评论被删后文案不变）
+        dispatch(receiverId, actorId, TYPE_COMMENT, contentId,
                 commentId == null ? NO_RELATION : commentId,
                 "评论了你的内容：" + preview(commentId));
     }
@@ -160,7 +172,7 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
      */
     @Override
     public void notifySystem(Long receiverId, String content) {
-        notify(receiverId, NotificationAssembler.SENTINEL_ACTOR, TYPE_SYSTEM, NO_RELATION,
+        writeNotification(receiverId, NotificationAssembler.SENTINEL_ACTOR, TYPE_SYSTEM, NO_RELATION,
                 NO_RELATION, content);
     }
 
@@ -182,7 +194,39 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
                     "通知类型只能是 " + NotificationType.LIKE + "-" + NotificationType.REVIEW);
         }
-        return notify(receiverId, actorId, type.byteValue(), relatedId, NO_RELATION, content);
+        return writeNotification(receiverId, actorId, type.byteValue(), relatedId, NO_RELATION, content);
+    }
+
+    /**
+     * 同步 / 异步的唯一分叉点（Day33）。
+     *
+     * <p>开关关闭：原同步落库，行为零变化。
+     * 开关打开：只发 {@link NotificationEvent}，把落库移出请求线程。</p>
+     *
+     * <p><b>发布失败回退同步写</b>：通知写被 5 列唯一索引保护、重复无害，
+     * 所以回退是安全的；这与点赞计数「绝不回退」正好相反，两者不能统一。</p>
+     */
+    private Long dispatch(Long receiverId, Long actorId, int type, Long relatedId,
+                          Long bizSubId, String content) {
+        // 过滤 1 在发布前也要跑：不给「自己赞自己」发一条没人要的消息
+        if (receiverId == null || receiverId.equals(actorId)) {
+            return NOT_SENT;
+        }
+        if (!kafkaProperties.isEnabled()) {
+            return writeNotification(receiverId, actorId, type, relatedId, bizSubId, content);
+        }
+        try {
+            NotificationEvent event = new NotificationEvent(IdWorker.getId(), receiverId, actorId,
+                    type, relatedId, bizSubId, content, System.currentTimeMillis(),
+                    NotificationEvent.CURRENT_VERSION);
+            eventPublisher.publish(KafkaTopics.TOPIC_NOTIFICATION, String.valueOf(receiverId), event);
+            // 已入队；真正的 id 在消费后才产生，调用方本来也不用它
+            return NOT_SENT;
+        } catch (RuntimeException publishFailure) {
+            log.warn("[notification] 发布失败，回退同步写：receiver={} type={} related={}",
+                    receiverId, type, relatedId, publishFailure);
+            return writeNotification(receiverId, actorId, type, relatedId, bizSubId, content);
+        }
     }
 
     /**
@@ -198,7 +242,8 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
      * @param relatedId 关联业务 ID（前端跳转依据）；系统通知传 {@link #NO_RELATION}
      * @param bizSubId  同一关联下的具体记录 ID（评论通知=评论 ID），其余类型传 {@link #NO_RELATION}
      */
-    private Long notify(Long receiverId, Long actorId, byte type, Long relatedId,
+    @Override
+    public Long writeNotification(Long receiverId, Long actorId, int type, Long relatedId,
                         Long bizSubId, String content) {
         // 过滤 1：没有接收人（内容作者已注销等）或自己操作自己，都不通知。
         // 合成一个卫语句：receiverId 为 null 时 equals 会 NPE，短路顺带把它挡住了。
@@ -227,7 +272,7 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
         Notification n = new Notification();
         n.setReceiverId(receiverId);
         n.setActorId(actorId == null ? NotificationAssembler.SENTINEL_ACTOR : actorId);
-        n.setType(type);
+        n.setType((byte) type);
         n.setRelatedId(relatedId == null ? NO_RELATION : relatedId);
         n.setBizSubId(bizSubId == null ? NO_RELATION : bizSubId);
         n.setContent(content);
@@ -263,13 +308,14 @@ public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Not
      * 前置查询失败时选择「宁可多一条通知，也不要静默不通知」：
      * 多一条是噪音，漏一条是功能坏了，后者严重得多。
      */
-    private boolean alreadyNotifiedWithSameText(Long receiverId, byte type, Long relatedId,
+    private boolean alreadyNotifiedWithSameText(Long receiverId, int type, Long relatedId,
             Long actorId, String content) {
         if (content == null || content.isBlank()) {
             return false;
         }
         try {
-            return baseMapper.countSameTextNotification(receiverId, type, relatedId, actorId, content) > 0;
+            return baseMapper.countSameTextNotification(receiverId, (byte) type, relatedId, actorId,
+                    content) > 0;
         } catch (Exception e) {
             log.debug("通知判重查询失败，按未通知处理：receiver={} err={}", receiverId, e.getMessage());
             return false;

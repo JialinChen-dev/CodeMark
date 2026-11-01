@@ -6,7 +6,10 @@ import com.codemark.common.feign.UserBriefVO;
 import com.codemark.common.feign.UserFeignClient;
 import com.codemark.common.result.Result;
 import com.codemark.interaction.entity.Notification;
+import com.codemark.interaction.config.KafkaPublishProperties;
+import com.codemark.interaction.mapper.ContentCommentMapper;
 import com.codemark.interaction.mapper.NotificationMapper;
+import com.codemark.interaction.messaging.KafkaEventPublisher;
 import com.codemark.interaction.service.impl.NotificationAssembler;
 import com.codemark.interaction.service.impl.NotificationServiceImpl;
 import com.codemark.interaction.support.MybatisPlusTestSupport;
@@ -63,6 +66,13 @@ class NotificationServiceImplTest {
     private NotificationMapper notificationMapper;
     @Mock
     private UserFeignClient userFeignClient;
+    /** Day33：新增的两个构造依赖；默认 enabled=false，走原同步路径 */
+    @Mock
+    private ContentCommentMapper contentCommentMapper;
+    @Mock
+    private KafkaPublishProperties kafkaProperties;
+    @Mock
+    private KafkaEventPublisher eventPublisher;
 
     @InjectMocks
     private NotificationServiceImpl service;

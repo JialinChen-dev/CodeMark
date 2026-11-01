@@ -43,4 +43,12 @@ public interface ContentLikeService extends IService<ContentLike> {
      * @return 已点赞的 contentId 子集；未点赞的不出现在结果里
      */
     List<Long> listLikedContentIds(Long userId, List<Long> contentIds);
+
+    /**
+     * 批量点赞真值（Day33 对账用）。
+     *
+     * <p>每个入参都返回一项：没有点赞行的 contentId 补 0。
+     * 调用方只信「完整列表」—— 缺失说明对端不完整，那一轮对账不可信。</p>
+     */
+    List<com.codemark.common.feign.ContentIdCountVO> countLikes(List<Long> contentIds);
 }

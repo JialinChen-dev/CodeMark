@@ -4,7 +4,7 @@
 > 状态：**只读对账完成，未改任何代码**。本文只定行为、边界、任务、验收；教学页与代码冲突时，以代码为准。
 > **范围变更（2026-10-27，用户拍板）**：不做**评论异步落地**（评论请求量不会打满，异步收益低，且评论必须同步可见）；把**通知异步**从第二阶段提前到第一阶段。点赞计数异步（L1 心脏）保持不变。
 > 结论：教学页 §0.1 / §0.2 / §12 的多条前置事实已过期；Day32 消费端代码已落地且定向测试全绿；Kafka / MySQL 可用，Redis 不可达；数据库存量计数已经不一致，必须先校准再打开开关。通知异步**不被 Redis 阻塞**，可与计数通道并行推进。
-> 拍板：Q1 计数底座放 content-service；Q2 Redis 冷启动**从 0 起算并打 cold 标记**；Q3 点赞计数发布失败**不回退同步加计数**；Q4 不做 DLT；Q5 评论整体不做异步；Q6 flush 后必须发缓存失效事件；Q7 多实例对账用 Redis `SET NX`；Q8 真机验收先起 Redis；**Q9 通知走独立 `codemark.notification` topic + `NotificationEvent`，不由 `codemark.like` 派生；Q10 通知发布失败回退同步写（唯一索引幂等，重复无害）**。
+> 已拍板：第一阶段只做「点赞计数异步 + 通知异步 + 评论计数同步写」，评论落库不做异步（Q1/Q13）；点赞计数发布失败**不回退同步加计数**（Q3，已拍板）；**对账不设阈值，`diff > 0` 即修**（Q15，已拍板）；不做 DLT（Q4）；flush 后**只删缓存，且后续也不做读路径叠加**（Q5）；Redis 冷启动**从 0 起算并打 cold 标记**（Q6）；多实例对账用 Redis `SET NX`；真机 Redis 由 **VM 虚拟机 `192.168.126.144:6379` 提供**（Q8）；通知走独立 `codemark.notification` topic + `NotificationEvent`（Q9）；通知发布失败**回退同步写**（Q10）。
 
 ---
 
@@ -26,7 +26,7 @@
 | **通知异步：`NotificationEventConsumer`（interaction-service）** | **是（新）** | 今天 | 自产自消；5 列唯一索引天然幂等，重投只留 1 行 |
 | 测试先行 + 真机验收 | **是** | 今天 | 计数不幂等、通知走 at-least-once，单靠功能测试抓不到重复消费/冷启动/对账写反方向 |
 | **评论落库异步** | **否（本次裁掉）** | — | 用户拍板：请求量不会打满，异步收益低；评论必须同步可见，异步反而引入“发了看不到”的窗口 |
-| **评论计数异步** | 否 | 暂不做 | 既然不做评论事件，就没有增量来源；`comment_count` 现状见 §15 第 5 条 |
+| **评论计数同步写（根评论 +1/-1）** | **是（Q13 方案 B）** | 今天 | `comment_count` 至今没有任何写路径，`api.md` 3.4 的承诺一直是空的 |
 | 审核通知（type=4）异步 | 否 | — | 跨服务同步 Feign，量小且调用方要通知 id；改异步会让 `createNotification` 返回值失去意义 |
 | 从 `codemark.like` 派生通知 | 否 | — | 评论没有事件，会变成“点赞一套、评论一套”；改用独立 `codemark.notification`，一个机制覆盖两类通知 |
 | DLT / 死信 topic | 否 | — | 跟随 Day32 Q1：当前没有毒丸来源，不做过度兜底 |
@@ -154,6 +154,9 @@
 | **B24** | **审核通知不变** | content-service 审核通过/下架 | 仍同步 `/internal/notifications`；返回通知 id（被过滤/已存在返回 0） | P0 |
 | **B25** | **通知可见时间** | 开关打开 | 请求返回时通知**可能**尚未可见；消费完成后（通常 <1s）可在 3.9/3.10 查到 | P1 |
 | **B26** | **通知消费组隔离** | 任意实例 | 通知组名独立，既不等于弹幕组，也不等于点赞计数组 | P0 |
+| **B27** | **根评论发表后计数 +1** | 发表根评论（`parentId` 为空或 0） | 同步调用 content-service 自增；回复不触发；缓存失效后详情显示新值 | P0 |
+| **B28** | **根评论删除后计数 -1** | 删除根评论（`status 0→1`） | 原子自减且带 `comment_count > 0`；已删除再删幂等不减；删除回复不动计数 | P0 |
+| **B29** | **计数写失败不阻断评论** | content-service 超时 / 500 | 评论仍 200；只 warn；**不重试**；对账按 `COUNT(root)` 修回 | P0 |
 
 ---
 
@@ -196,6 +199,9 @@
 | E26 | 消费者重启导致位点回退 | 重放整批；唯一索引吸收重复 | C10-2 |
 | E27 | 评论在发布后被删除 | 事件里已带发布时的文案，通知内容不受影响 | C9-3 |
 | E28 | 点赞行插入成功但通知事件未发出 | 点赞成功即响应；通知是旁路，丢失只影响提醒，不影响点赞数据 | 记录风险 |
+| **E29** | **评论 `+1` 调用超时** | **放弃本次自增，不重试**（重试会重复加）；评论已成功，靠对账修 | C11-5 |
+| **E30** | **评论 `-1` 调用失败** | 留下多计；对账修；同样不重试 | C11-6 |
+| **E31** | **评论所在内容不存在 / 已下架** | `+1` 按 id 直接加、不带 `status` 门禁；id 不存在则影响 0 行（少计） | C11-2 |
 
 ### 3.3 配置边界
 
@@ -328,12 +334,13 @@
 | **T3** | 点赞内部只读真值接口 | D4；B9/B10 | `/internal/likes/counts`、`InteractionFeignClient.countLikes`、`ContentLikeMapper` 批量 COUNT | T0 | `counts` 对每个入参都返回一项（无赞为 0）；空入参不发 `IN ()`；Feign 失败不返回半份数据 | C5-1 | 与 T1/T2 并行 |
 | **T4** | 计数底座（Lua + cold 标记 + 清理 + 上下文读接口） | 教学页块 B/C；D6/D10/D11；B12/B15 | `ContentCounterService`、`CounterDedupPurgeJob`、`like-context`、`live-like-count`、`ContentFeignClient` 两个读方法 | T1/T2 | 重复事件只生效一次；+1/-1 原子；负数抹平；缺 field 从 0 起算并打 cold；flush 跳过 cold；读回退 DB；首个点赞门禁返回 2001/2002；幂等分支读实时计数不改行为 | C3 / C6-5 | 依赖 T1/T2 |
 | **T5** | 定时刷回 + 缓存失效 | 教学页块 D；D5；P7/P8 | `LikeCounterFlushJob`、`ContentMapper.updateLikeCountIfChanged` | T4 | 空 Hash 不写 DB；读失败不写 DB；`<>` 条件；取消点赞能刷回；改 DB 后发 `LIKE_COUNT` | C4 / C8 | 依赖 T4 |
-| **T6** | 对账任务（L1 心脏） | 教学页块 E；D4/D11/D15 | `LikeCounterReconcileJob` | T3/T4/T5 | 抽样偏活跃且包含全部 cold；查不到跳过；阈值绝对+相对；cold 直接按真相修复；DB/Redis 都回真相；多实例只跑一个 | C5 | 依赖 T3/T4/T5 |
+| **T6** | 对账任务（L1 心脏） | 教学页块 E；D4/D11/D15；Q15 | `LikeCounterReconcileJob` | T3/T4/T5 | 抽样偏活跃且包含全部 cold；查不到跳过；**无阈值，`diff>0` 即修**；cold 直接按真相修复；DB/Redis 都回真相；多实例只跑一个 | C5 | 依赖 T3/T4/T5 |
 | **T7** | interaction-service 点赞生产双分支 | 教学页块 A/§4.4；D7/D12 | `ContentLikeServiceImpl` | T1/T2/T3/T4 | 开关关闭行为零变化；打开后不调 `like` 加计数；事件 key=contentId、delta=±1；幂等/冲突不发事件；门禁失败不落行；发布失败不降级加计数 | C6 | 依赖 T1–T4 |
 | **T8** | content-service 点赞消费者 | Day32 消费模型；B3–B6/B14 | `LikeEventConsumer` | T1/T2/T4 | 批量解析→校验→计数→ack；异常不 ack；空批不 ack；组名独立；不注入通知/内容反查 | C7 | 依赖 T4 |
 | **T9** | **通知生产双分支（interaction-service）** | **D21–D25；B17/B18/B21/B22/B24** | `NotificationService` + `impl`、`KafkaTopicConfig` 引用 common | T2 | 开关关闭：走原同步落库，零行为变化；打开：`notifyLike` / `notifyComment` 只发布、不落库；`notify(...)`（审核）与 `notifySystem` 仍同步；发布失败回退同步写；自己操作自己/无收件人零发布零写库；4 个既有通知测试类全绿（仅 `NotificationServiceImplTest` 补 mock） | C9 | 与 T4–T8 并行（不依赖 Redis） |
 | **T10** | **通知消费者（interaction-service）** | **D22/D23；B19/B20/B23/B25/B26；M11–M16** | `NotificationEventConsumer`（新增）、`codemark.kafka.groups.notification` | T2/T9 | 批量解码→校验→`writeNotification`→ack；异常不 ack；空批不 ack；组名独立；不注入跨服务依赖；重复投递只留 1 行 | C10 | 依赖 T9 |
-| **T11** | 测试先行与回归（A+B） | 项目铁律 | 新增 8–10 个测试文件 + 更新 1 个（`NotificationServiceImplTest`） | T4–T10 | 新增用例先红后绿；既有 interaction / content 测试全绿；默认关闭有断言 | 全模块测试 | 依赖 T4–T10 |
+| **T14** | **评论计数同步写 + 对账（Q13 方案 B）** | **Q13/§10.1；B27–B29；E29–E31** | `ContentMapper` 两条 SQL、`ContentService`/`InternalContentController`、`ContentFeignClient`、`ContentCommentServiceImpl`、`InteractionFeignClient` + `/internal/comments/counts`、对账任务复用 | T0 | 只根评论 +1；根评论删除 -1；回复不改计数；`+1` 不带 `status` 门禁；不重试；对账按 `COUNT(root)` 修且无阈值；cache 失效 | C11 | 与 T4–T10 并行（只依赖 T0） |
+| **T11** | 测试先行与回归（A+B+C） | 项目铁律 | 新增 10–12 个测试文件 + 更新 1 个（`NotificationServiceImplTest`） | T4–T10/T14 | 新增用例先红后绿；既有 interaction / content 测试全绿；默认关闭有断言 | 全模块测试 | 依赖 T4–T10/T14 |
 | **T12** | 真机端到端验收（A+B） | 教学页 §9.4；§14 | 环境 + 手工 | T11 | 开关关闭零变化；打开后点赞生产→消费→Redis→flush→DB；通知生产→消费→落库；重复投递只加一次/只留一行；取消能刷回；Redis 清空能从真相源恢复；对账能修 | §13 手工清单 | 依赖 T11 |
 | **T13** | 文档与交接 | 项目惯例 | `api.md`、本文件、坑位本 | T12 | 记录实测数字、坑位、后续衔接；`api.md` 修正响应语义、通知异步语义、5 列索引列名 | 人工 | 串行 |
 
@@ -344,9 +351,14 @@
   - `like_count = SELECT COUNT(*) FROM content_like WHERE content_id = ?`
   - `comment_count = SELECT COUNT(*) FROM content_comment WHERE content_id = ? AND parent_id = 0 AND status = 0`
 - `.workbuddy/sync_counts.py` 已使用这两个口径；但它是写脚本，执行前要向用户确认。当前数据只存在“明细 > 列”的方向，脚本会补列，不会造假明细。
-- Redis：本机 6379 未监听，`.env` 指向 `192.168.126.144:6379` 且超时。T0 必须先二选一：
-  - 起远端 Redis 并确认 `PING`；
-  - 或 `docker run -d --name codemark-redis -p 6379:6379 redis:7`，并把 `.env` 的 `REDIS_HOST` 临时改成本机（改 `.env` 属于本地环境，提交前确认）。
+- Redis：本机 6379 未监听，`.env` 已指向 `192.168.126.144:6379` 但超时。**Q8 已拍板：Redis 跑在 VM 上**，T0 按这个顺序做：
+  1. VM 内 `redis-cli ping` → `PONG`（证明 Redis 本身活着）；
+  2. 查 `/etc/redis/redis.conf`：`bind` 必须包含 `0.0.0.0` 或 `192.168.126.144`（默认 `127.0.0.1` 会让外部一律超时）；无密码时 `protected-mode no`；
+  3. VM 防火墙放行 6379（`firewall-cmd --add-port=6379/tcp --permanent` 或 `ufw allow 6379`）；
+  4. 本机 `Test-NetConnection 192.168.126.144 -Port 6379` → `TcpTestSucceeded: True`，再跑 `redis-cli -h 192.168.126.144 PING`；
+  5. 量一下往返延迟：应用侧 `connect-timeout` / `timeout` 都是 `500ms`，跨 VM 若贴边就调成 `1000ms`（改配置而不是放宽到默认 60s）。
+- ⚠️ **Redisson 在 interaction-service 建 bean 阶段就会连 Redis**，所以 Redis 必须先起，否则 interaction-service 直接启动失败——这是 T0 的顺序约束，不是可选项。
+- `.env` 不用改（已经指向 VM）；不要把本机 Docker 方案再混进来，否则两套地址会漂移。
 - Kafka / MySQL 已可用，不需要再装；T0 只核对 topic 和库表。
 - **Redis 起不来不阻塞通知通道**：T9/T10 只用 Kafka + MySQL，可以先做。
 
@@ -547,13 +559,21 @@ Map<Long, Integer> truthMap = toCompleteMap(truth); // 缺失的 key 视为“�
   - 返回列表里没有某个 id → 该 id 跳过；
   - Redis field 缺失且不在 cold → 按真相值回填；
   - DB 查不到（内容已删）→ 跳过。
-- 阈值（只对非 cold 字段生效）：
+- **不设阈值（Q15 已拍板）**：
 
 ```java
 int diff = Math.abs(real - observed);
-return diff > Math.max(ABS_THRESHOLD, (int) (real * RATIO_THRESHOLD));
-// ABS=5, RATIO=0.05；diff 恰好 5 不算漂移（“超过”阈值）
+if (diff > 0) {
+    repair(contentId, real);          // DB 用 <> 条件写，Redis 用 HSET 回真相
+    log.warn("[counter] drift repaired contentId={} real={} redis={} db={} diff={}",
+            contentId, real, redisValue, dbValue, diff);
+}
 ```
+
+- 任何 `diff > 0` 都修：`diff = 1` 的小漂移也必须修。否则“少计靠对账补”不成立（点赞/评论的计数都可能只差 1）。
+- **删除 `ABS_THRESHOLD` / `RATIO_THRESHOLD` 配置**：阈值一旦可配，就会变成“把修复关掉”的开关，而它关掉的正是唯一兜底。
+- 日志统一 `warn`（一次对账最多几十条，量可控）；不要按 diff 分级，分级会重新引入阈值语义。
+- 代价：抽样范围内每次跑都可能产生若干条 warn；用抽样规模（50 + cold 全量）控制噪声，而不是用阈值。
 
 - 修正：
   1. **cold 字段不走阈值**：直接按真相值修 Redis，`SREM cold`；若 DB 也不等于真相，则一起修 DB；
@@ -762,7 +782,9 @@ T0（基线校准 + Redis 环境）
 
 T2 ──→ T9（通知生产）──→ T10（通知消费者）      ← 不依赖 Redis，可与 T4–T8 并行
 
-T4–T10 全部完成 → T11（测试 + 回归）→ T12（真机）→ T13（文档）
+T0 ──→ T14（评论计数同步写 + 对账）              ← 只依赖校准与表结构，可与 T4–T10 并行
+
+T4–T10 + T14 全部完成 → T11（测试 + 回归）→ T12（真机）→ T13（文档）
 ```
 
 - T1/T2/T3 互不冲突，可并行；但测试先行：三组红测试先落，再实现。
@@ -815,18 +837,46 @@ T4–T10 全部完成 → T11（测试 + 回归）→ T12（真机）→ T13（�
 |---|---|---|---|
 | Q1 | 第一阶段范围：点赞计数异步 + 通知异步，评论整体不做？ | **是（本次已拍板）** | T 清单为 T0–T13 |
 | Q2 | 异步路径的响应 `likeCount` 用哪个值？ | **读取时已知的 Redis 值（Redis 不可用则 DB）** | `LikeResultVO` 语义、前端体验 |
-| Q3 | 点赞计数发布失败是否降级同步加计数？ | **不降级**；保留点赞行，靠对账补 | 少计数 vs 双加；C6-6 |
+| Q3 | 点赞计数发布失败是否降级同步加计数？ | **不降级（已拍板）**；保留点赞行，靠对账逐条修正（Q15 无阈值） | 少计数 vs 双加；C6-6 |
 | Q4 | 是否做 DLT？ | **不做**，跟随 Day32 Q1 | 两类毒丸都只剩日志 |
-| Q5 | flush 后只删缓存，还是详情读路径叠加 Redis？ | **只删缓存**；读叠加后续做 | 详情最多滞后一个 flush 周期（5min） |
+| Q5 | flush 后只删缓存，还是详情读路径叠加 Redis？ | **只删缓存，且后续也不做读路径叠加（已拍板）**；详情最多滞后一个 flush 周期（5min），这是接受的设计代价，不是待办项 | 缓存策略；§16 已移除“读叠加” |
 | Q6 | 冷启动怎么处理？ | **从 0 起算 + cold 标记**；消费端不从 DB/COUNT 重建 | Redis 重启后是否会覆盖 DB |
 | Q7 | 存量计数现在校准吗？ | **是**：先跑 `sync_counts.py` 或等价 SQL，再开开关 | 避免对账把历史账当新漂移 |
-| Q8 | Redis 怎么起？ | 远端 VM 或本机 Docker，二选一 | T0/T12 阻塞范围 |
+| Q8 | Redis 怎么起？ | **VM 虚拟机启动（已拍板）**：`192.168.126.144:6379`；先确认 `bind` / `protected-mode` / 防火墙，否则本机仍然超时 | T0/T12 是否阻塞 |
 | Q9 | 通知用独立 `codemark.notification`，还是从 `codemark.like` 派生？ | **独立 topic + `NotificationEvent`**（已拍板）：评论没有事件，派生方案会变成两套机制 | T2/T9/T10 |
 | Q10 | 通知发布失败是否回退同步写？ | **回退**（已拍板）：唯一索引幂等，重复无害；与计数策略相反 | T9/C9-6 |
 | Q11 | 通知是否与点赞计数共用同一个开关？ | **共用**：一次开关切换整条异步链路；后续要灰度再拆 flag，本阶段不拆 | 运维复杂度 vs 灰度能力 |
 | Q12 | 审核通知（type=4）是否也异步？ | **不异步**：跨服务、量小、调用方要 id | 不给 content-service 加生产者 |
-| Q13 | 评论计数现状（`comment_count` 无写路径）本阶段修吗？ | **不修**：本次已裁掉评论方向；记录为已知缺陷（§15 第 5 条），下阶段再定 | API 3.4 的承诺仍不成立 |
+| Q13 | 评论计数现状（`comment_count` 无写路径）本阶段修吗？ | **采用方案 B（已拍板）**：同步直写 + 对账；任务见 **T14**，方案细节见 §10.1 | 新增 T14 + C11 |
 | Q14 | 对账首轮是否 dry-run？ | **首轮只告警不修正**，确认基线校准后再开自动修正 | 防止存量/口径问题导致批量误修正 |
+| Q15 | 对账的“修复”是否也受阈值限制？ | **不加阈值（已拍板）**：`diff > 0` 一律修并 `log.warn`（带四值）；删除 `ABS_THRESHOLD` / `RATIO_THRESHOLD` 配置，避免“改阈值把修复关掉” | 改 T6 修正条件；C5-3 的 Oracle 同步改 |
+
+### 10.1 Q13 备选方案：评论计数写入
+
+口径统一：**只数根评论**（`parent_id = 0 AND status = 0`）；回复不动计数；删除只对“根评论且 `status 0 → 1`”减 1（已删除再删走现有 early-return，不会重复减）。
+
+| 方案 | 做法 | 一致性 | 代价 | 结论 |
+|---|---|---|---|---|
+| **A 同步直写** | 根评论 create 后调 content-service `+1`；根评论 delete 后调 `-1`；失败 fail-open（只 warn） | 失败方向：少计（+1 失败）或 多计（-1 失败），都可被对账修 | 写路径各多一次 Feign；无事务 | 最小改动，可单独上线 |
+| **B A + 对账（推荐）** | A + 复用对账任务，真相源 `COUNT(root)`，按 `<>` 条件修 `comment_count` 并清缓存 | 小漂移也能收敛（前提 Q15 拍板） | 多一个批量真值接口 + 复用 1 个 job | **推荐**：与点赞通道同一套“少计可补”原则 |
+| **C 读时计算** | 不维护列；详情/列表批量向 interaction 要 `COUNT(root)`（列表可与 `liked-content-ids` 并列复用一次往返） | 无副本漂移，但受缓存 TTL 影响 | 读路径多一次 Feign；`content.comment_count` 变成“假字段”；下架内容也得算 | 正确性最高，改动面也最大 |
+| D 事件化异步 | 评论发 `CommentEvent`，content-service 消费 | 最终一致 | 新增 topic/消费者/判重 | 已排除（本次裁掉评论异步） |
+
+实现要点（A/B 共用）：
+
+```sql
+-- 加法不带 status 门禁：评论是历史事实，内容下架后计数仍应保留
+-- 否则“下架窗口内发的评论”永远补不回来（点赞的 +1 带门禁是另一套语义，不要照抄）
+UPDATE content SET comment_count = comment_count + 1 WHERE id = #{id}
+
+-- 减法把下界写进 SQL，防负数；返回 0 有两种含义（内容不存在 / 已经 0）
+UPDATE content SET comment_count = comment_count - 1 WHERE id = #{id} AND comment_count > 0
+```
+
+- **不要重试**：`+1` 的超时重试会变成重复加；一次失败就放弃，交给对账（Q15 拍板后 `diff=1` 也会被修）。
+- 对账真值接口：interaction-service `GET /internal/comments/counts?contentIds=...`，`GROUP BY content_id` 统计根评论，缺失的 id 由调用方补 0（与 `/internal/likes/counts` 同一形状）。
+- 与点赞对账的复用：两条通道的“抽样 → 取真值 → 比阈值 → 修 DB → 清缓存”结构完全一致，建议抽一个共用的 `CounterReconcileJob` 模板，而不是复制两份（这是“现在就有两个实例”的复用，不是提前抽象）。
+- 存量：先跑 `sync_counts.py` 把 5 条不一致补平（T0），否则对账首轮会把历史账当新漂移。
 
 ---
 
@@ -841,7 +891,7 @@ T4–T10 全部完成 → T11（测试 + 回归）→ T12（真机）→ T13（�
 7. **取消点赞**：Redis 41、DB 42 → 跑一次 flush → DB 41；不能被 `<` 挡住。
 8. **空/失败保护**：flush 时 Hash 为空或 Redis 读失败 → 一行 DB 都不改。
 9. **对账**：真相源取不到 → 整轮不修；真相 42/Redis 37/DB 37 → 两者都修成 42；告警含四个字段。
-10. **阈值**：真实 10/差 4（40%）告警；真实 100000/差 200（0.2%）不告警；差恰好 5 不告警。
+10. **无阈值**：真实 42 / Redis 41（差 1）→ 修成 42；真相 100000 / Redis 99999 → 同样修。代码里不得出现“小差异跳过”分支，也不得保留阈值配置项。
 11. **计数缓存**：flush 改 DB 后详情缓存被删；下一次详情读看到新值。
 12. **通知默认路径**：开关关闭时 `notifyLike` / `notifyComment` 仍同步插入，测试断言不变。
 13. **通知异步路径**：开关打开时请求不写 `notification`；事件 key = receiverId；消费后落库字段与同步路径一致。
@@ -867,6 +917,26 @@ T4–T10 全部完成 → T11（测试 + 回归）→ T12（真机）→ T13（�
 > mvn -o -pl interaction-service test
 > ```
 
+### 12.0 已落地的红测试文件（2026-10-29）
+
+| 文件 | 覆盖 | 现状 |
+|---|---|---|
+| `content-service/.../kafka/ContentConsumerConfigRedTest` | C1-1 … C1-4 | 4/4 红（无 Kafka 配置） |
+| `content-service/.../counter/LikeCounterContractRedTest` | C3-1 … C3-3（Java 层传参 + Lua 脚本契约） | 4/4 红（`ContentCounterService` 不存在） |
+| `content-service/.../counter/LikeEventConsumerRedTest` | C7-1 … C7-8 | 8/8 红（`LikeEventConsumer` 不存在） |
+| `content-service/.../mapper/CommentCountSqlRedTest` | C11-1 … C11-3c（H2 真表） | 5/5 红（`addCommentCount` / `subCommentCountWherePositive` 不存在） |
+| `interaction-service/.../notification/NotificationAsyncRedTest` | C9-1 … C9-7 | 5 绿（默认/过滤/审核） + 2 红（异步分支未实现） |
+| `interaction-service/.../notification/NotificationEventConsumerRedTest` | C10-1 … C10-8 | 8/8 红（`NotificationEventConsumer` 不存在） |
+| `interaction-service/.../service/CommentCountWriteRedTest` | C11-4 … C11-6b（写侧接线） | 3 红（根评论未接线） + 2 绿（回复不动计数） |
+
+**尚未落地的切片**（依赖其生产类型先出现，按 TDD 垂直切片补写，不一次性铺开）：
+
+- C4 / C5 / C8：flush 与对账。它们的第一步是 job 的公开方法，而 Redis 访问形状（`opsForHash` 还是 `execute`）尚未定；现在写只能靠猜，会把测试绑死在实现细节上。等 T5/T6 落地时按增量补。
+- C2 / C10-10：`LikeEvent` / `NotificationEvent` 的编解码往返，等 T2 把 codec 迁进 common 后与类型一起写。
+- C6：点赞生产双分支。`like-context` 是新增 Feign 方法，现在只能用「按方法名反射的 Answer」模拟，写出来是实现的影子；等 T4 的方法签名定下来再写。
+
+**为什么不能一次写全**：TDD 的垂直切片要求「一个测试 → 一段实现 → 再下一个」，横向铺开全部用例验的是想象中的接口形状。上面 7 个文件选的是**接口已经确定、且现在就能跑红**的接缝；其余留到对应任务，避免把测试写成对未实现 API 的猜测。
+
 ### 12.1 通道 A：点赞计数
 
 | # | 用例 | Seam | 动作 | Oracle | 初始状态 |
@@ -891,7 +961,7 @@ T4–T10 全部完成 → T11（测试 + 回归）→ T12（真机）→ T13（�
 | C4-6 | cold field 不刷回 | 同上 | Redis=1、DB=42、field 在 cold | DB 保持 42；日志 info | 红 |
 | C5-1 | 真相源失败整轮跳过 | `LikeCounterReconcileJob` + mock Feign | Feign 抛异常 | 零 DB 更新、零 Redis 写 | 红 |
 | C5-2 | 修正方向以真相源为准 | 同上 | real=42, redis=37, db=37 | 两者都 42；告警含四值 | 红 |
-| C5-3 | 阈值 | 同上 | (10,6)、(100000,99800)、(10,5) | 第一组告警；后两组不告警 | 红 |
+| C5-3 | 无阈值：差 1 也修 | 同上 | (42,41)、(100000,99999)、(10,9) | 三组都修正并 warn；不存在“小差异跳过” | 红 |
 | C5-4 | 抽样偏活跃 | 同上 | 活跃内容有漂移、冷内容无漂移 | 活跃内容被抽中 | 红 |
 | C5-5 | 多实例对账守卫 | 同上 | 先占锁再跑 | 第二个实例跳过 | 红 |
 | C5-6 | cold 字段按真相修复 | 同上 | real=42、redis=1、db=42、field 在 cold | Redis=42；`SREM cold`；DB 保持 42；info 日志 | 红 |
@@ -937,7 +1007,20 @@ T4–T10 全部完成 → T11（测试 + 回归）→ T12（真机）→ T13（�
 | C10-9 | DB 异常不吞 | 同上 | `writeNotification` 抛 RuntimeException | 异常抛出；ack 0 次 | 红 |
 | C10-10 | `NotificationEvent` 往返 | `KafkaJsonCodec` | encode→decode | 字段全等；19 位 `receiverId`/`relatedId` 精度不丢 | 红 |
 
-### 12.3 变异锚点（实现后逐条打）
+### 12.3 通道 C：评论计数（Q13 方案 B）
+
+| # | 用例 | Seam | 动作 | Oracle | 初始状态 |
+|---|---|---|---|---|---|
+| C11-1 | 根评论 +1 走 SQL 表达式 | `ContentMapper.addCommentCount` + H2 真表 | `comment_count=0` 执行一次 | 影响 1 行；值为 1 | 红（方法不存在） |
+| C11-2 | `+1` 不带 `status` 门禁 | 同上 | 内容 `status=2` 时执行 | 影响 1 行；计数照涨 | 红 |
+| C11-3 | 自减带 `>0` 下界 | `ContentMapper.subCommentCountWherePositive` | 计数 0 时执行 | 影响 0 行；不变负 | 红 |
+| C11-4 | 回复不动计数 | `ContentCommentServiceImpl.create` + mock Feign | `parentId != 0` | `addCommentCount` 0 次 | 红 |
+| C11-5 | 根评论 +1 超时不重试、不阻断 | 同上 | Feign 抛异常 | 评论 200；调用恰好 1 次；warn | 红 |
+| C11-6 | 删除根评论 -1；重复删除不减 | `ContentCommentServiceImpl.delete` | 先删一次，再删一次 | 第一次 1 次调用；第二次 0 次 | 红 |
+| C11-7 | 对账按 `COUNT(root)` 修、无阈值 | `CommentCounterReconcileJob` | real=3、db=2 | db 修为 3；diff=1 也修 | 红 |
+| C11-8 | 真值接口每个入参都返回 | interaction `/internal/comments/counts` | 传入 3 个 id，其中 2 个无评论 | 返回 3 项；无评论为 0 | 红 |
+
+### 12.4 变异锚点（实现后逐条打）
 
 1. `ack` 挪到计数之前 → C7-3 红。
 2. 去掉 `ZADD NX` → C3-1 红。
@@ -1031,7 +1114,7 @@ T4–T10 全部完成 → T11（测试 + 回归）→ T12（真机）→ T13（�
 2. **Redis 当前不可达**：所有 Lua、判重、冷启动、flush、对账的真机行为都未验证；只能写“设计 + 静态推导”。
 3. **Kafka / MySQL 可用，但服务未启动**：没有端到端数据；Day32 只有定向测试通过，不代表全模块回归通过。
 4. **存量计数已经不一致**：`like_count` 1 条、`comment_count` 5 条；T0 未执行前，对账首轮一定会看到历史漂移，不能把它当成新 bug。
-5. **`comment_count` 仍无写路径**：本次裁掉评论方向后，`api.md` 3.4 承诺的“+1”依然不成立。这是已知缺陷，不是本阶段遗漏；下阶段要么补同步写，要么连评论计数一起做（§16）。
+5. **`comment_count` 曾无写路径，本次由 T14 补齐**：只数根评论（`parent_id=0 AND status=0`），`+1` 不带 `status` 门禁、`-1` 带 `>0` 下界；失败方向允许少计/多计，但**都必须能被无阈值对账修回**。存量 5 条历史不一致仍要先跑 `sync_counts.py`。
 6. **通知异步没有真机验证**：`codemark.notification` 从未有消息；消费者、幂等、LAG 全部待 T12。
 7. **通知的“异步窗口”**：请求返回时通知可能尚未可见；列表/未读接口最终一致，不是强一致。
 8. **通知发布异步段失败会丢**：`KafkaEventPublisher` 的异步回调失败只 `log.error`；此时 HTTP 200 已返回。生产端 `acks=all` + 30s 超时能覆盖绝大多数情况，但不承诺零丢失。
@@ -1052,7 +1135,6 @@ T4–T10 全部完成 → T11（测试 + 回归）→ T12（真机）→ T13（�
 | 通知推送（WebSocket） | 复用 `/ws/danmaku` 长连接加 `/topic/notification/{userId}`；通知表仍是唯一真相 | 推送失败要回落到拉 |
 | 通知事件多消费方 | 同一个 `codemark.notification` 可由推送服务、审计服务各自用不同 groupId 消费 | 需要约定“事件是事实，不是命令” |
 | 前端计数乐观更新 | 点赞/评论计数以响应为准，但不在异步窗口内回退乐观值；详情页可轮询或按需刷新 | 响应语义 Q2 |
-| 读路径叠加 Redis | 详情/列表用 `HMGET` 叠加计数器，彻底消除 flush 窗口 | 需要改缓存 payload 与列表组装 |
 | DLT | 出现外部生产者/多事件格式时再补 `DefaultErrorHandler` + 死信 topic | 当前无来源 |
 | Redis 持久化 | 生产给 Redis 配 AOF/RDB；应用侧对账仍是最终兜底 | 运维配置，不替代对账 |
 | Day34 Sentinel | 计数底座 + 对账形状可复用到限流降级：阈值在线调整 + 降级后行为仍正确 | 不在本阶段 |

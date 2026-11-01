@@ -171,4 +171,36 @@ public interface ContentService extends IService<Content> {
      * 所以入参只有一个已归一化的 {@link AdminContentQuery}。</p>
      */
     PageVO<ContentBriefVO> pageAdminContents(PageParams params, AdminContentQuery query);
+
+    // ------------------------------------------------------------------
+    // Day33：异步点赞的只读入口 + 评论计数写入
+    // ------------------------------------------------------------------
+
+    /**
+     * 首个点赞的门禁上下文（Day33 通道 A）。
+     *
+     * <p>异步路径不能再靠 {@link #likeOnce} 做门禁（那个会直接改计数），
+     * 所以单独给一个只读入口：不存在 2001、非已发布 2002，并带回最新计数与作者。</p>
+     */
+    com.codemark.common.feign.LikeContextVO likeContext(Long id);
+
+    /**
+     * 只读当前点赞数（不带门禁）。
+     *
+     * <p>幂等分支（已点赞再点）用它：内容后来被删，仍按 Day21 语义返回 200，
+     * 不能突然变成 2001。Redis 为 cold / 不可用时回退 DB。</p>
+     */
+    int liveLikeCount(Long id);
+
+    /**
+     * 评论计数 +1（Day33 通道 C，只由根评论调用）。
+     *
+     * <p>不带 status 门禁：评论是历史事实，内容下架后计数仍应保留。</p>
+     */
+    int addCommentCount(Long id, int delta);
+
+    /**
+     * 评论计数 -1，计数已为 0 时不减；内容不存在抛 2001。
+     */
+    int subCommentCount(Long id);
 }

@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 class KafkaJsonCodecRedTest {
 
-    private static final String CODEC = "com.codemark.interaction.messaging.KafkaJsonCodec";
+    private static final String CODEC = "com.codemark.common.messaging.KafkaJsonCodec";
     private static final long MSG_ID = 1234567890123456789L;
 
     @Test

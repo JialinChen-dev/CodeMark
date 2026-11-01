@@ -1,5 +1,6 @@
 package com.codemark.interaction.messaging;
 
+import com.codemark.common.messaging.KafkaJsonCodec;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

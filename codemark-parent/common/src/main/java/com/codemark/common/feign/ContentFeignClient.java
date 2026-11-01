@@ -110,4 +110,38 @@ public interface ContentFeignClient {
      */
     @GetMapping("/internal/contents/count-by-users")
     Result<List<ContentCountRow>> countByUserIds(@RequestParam("userIds") List<Long> userIds);
+
+    // ------------------------------------------------------------------
+    // Day33：异步点赞的只读入口 + 评论计数
+    // ------------------------------------------------------------------
+
+    /**
+     * 点赞门禁上下文（不存在 2001 / 非已发布 2002）。
+     *
+     * <p>异步路径用它替代 {@link #like} 做门禁：{@code like} 会直接改计数，
+     * 而门禁必须在落点赞行之前完成。</p>
+     */
+    @GetMapping("/internal/contents/{id}/like-context")
+    Result<LikeContextVO> likeContext(@PathVariable("id") Long id);
+
+    /**
+     * 只读实时点赞数，<b>不带门禁</b>；内容不存在返回 0。
+     *
+     * <p>幂等分支（已点赞再点）用它：不能因为内容后来被删就把 200 变成 2001。</p>
+     */
+    @GetMapping("/internal/contents/{id}/live-like-count")
+    Result<Integer> getLiveLikeCount(@PathVariable("id") Long id);
+
+    /**
+     * 评论计数 +1（只由根评论调用）。
+     *
+     * <p>⚠️ 与 {@link #like} 不对称：<b>不带 status 门禁</b>。
+     * 评论是已经发生的事实，内容下架后计数仍应保留。</p>
+     */
+    @PostMapping("/internal/contents/{id}/comment-count/increase")
+    Result<Integer> increaseCommentCount(@PathVariable("id") Long id);
+
+    /** 评论计数 -1；计数已为 0 时不减，内容不存在返回 2001 */
+    @PostMapping("/internal/contents/{id}/comment-count/decrease")
+    Result<Integer> decreaseCommentCount(@PathVariable("id") Long id);
 }

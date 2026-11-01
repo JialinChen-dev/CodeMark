@@ -3,6 +3,7 @@ package com.codemark.content.controller;
 import com.codemark.common.feign.ContentCountRow;
 import com.codemark.common.feign.ContentLikeOutcomeVO;
 import com.codemark.common.feign.ContentStatsVO;
+import com.codemark.common.feign.LikeContextVO;
 import com.codemark.common.result.Result;
 import com.codemark.content.service.ContentService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -143,5 +144,57 @@ public class InternalContentController {
     @GetMapping("/{id}/author")
     public Result<Long> author(@PathVariable("id") Long id) {
         return Result.success(contentService.findAuthorId(id));
+    }
+
+    // ------------------------------------------------------------------
+    // Day33 通道 A：异步点赞的只读入口
+    // ------------------------------------------------------------------
+
+    /**
+     * 首个点赞的门禁上下文。
+     *
+     * <p>只读：绝不改计数。异步路径必须先过这里再落点赞行，
+     * 否则被门禁拒绝的点赞会留下「已点赞但没计数」的脏行。</p>
+     */
+    @Operation(summary = "点赞门禁上下文",
+            description = "不存在 2001、非已发布 2002；返回当前计数与作者，只读")
+    @GetMapping("/{id}/like-context")
+    public Result<LikeContextVO> likeContext(@PathVariable("id") Long id) {
+        return Result.success(contentService.likeContext(id));
+    }
+
+    /**
+     * 只读当前点赞数，<b>不带门禁</b>。
+     *
+     * <p>幂等分支专用：已点赞的内容后来被删，仍要按 Day21 语义返回 200。</p>
+     */
+    @Operation(summary = "只读实时点赞数", description = "不带门禁；内容不存在返回 0")
+    @GetMapping("/{id}/live-like-count")
+    public Result<Integer> liveLikeCount(@PathVariable("id") Long id) {
+        return Result.success(contentService.liveLikeCount(id));
+    }
+
+    // ------------------------------------------------------------------
+    // Day33 通道 C：评论计数
+    // ------------------------------------------------------------------
+
+    /**
+     * 评论计数 +1（只由「根评论」调用）。
+     *
+     * <p>不带 status 门禁：评论是历史事实，内容下架后计数仍应保留。</p>
+     */
+    @Operation(summary = "评论计数+1", description = "不带状态门禁；内容不存在影响 0 行")
+    @PostMapping("/{id}/comment-count/increase")
+    public Result<Integer> increaseCommentCount(@PathVariable("id") Long id) {
+        return Result.success(contentService.addCommentCount(id, 1));
+    }
+
+    /**
+     * 评论计数 -1，计数已为 0 时不减；内容不存在抛 2001。
+     */
+    @Operation(summary = "评论计数-1", description = "计数已为 0 时不减；内容不存在返回 2001")
+    @PostMapping("/{id}/comment-count/decrease")
+    public Result<Integer> decreaseCommentCount(@PathVariable("id") Long id) {
+        return Result.success(contentService.subCommentCount(id));
     }
 }
