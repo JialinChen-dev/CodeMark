@@ -1,5 +1,8 @@
 /* ============================================================
    全局基础样式：重置、排版默认值、可访问性底线
+   ------------------------------------------------------------
+   这里只放「每个页面都成立」的东西。组件级样式（.card / .btn / .rail…）
+   在 Phase 3 跟组件一起写，不要提前堆成一份万能样式表。
    ============================================================ */
 
 *,
@@ -16,27 +19,22 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: var(--cm-font-ui);
-  font-size: var(--cm-text-body);
-  line-height: var(--cm-leading-body);
-  color: var(--cm-ink);
-  background-color: var(--cm-paper);
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--ink);
+  background-color: var(--paper);
 
-  /* 极轻的点阵纹理 —— 呼应「技术方格纸」。
-     1px 点、22px 间距，视觉上几乎只是一层质感，
-     作用是把大面积留白从「空」变成「有材质」。 */
-  background-image: radial-gradient(
-    circle at 1px 1px,
-    rgba(28, 35, 64, 0.05) 1px,
-    transparent 0
-  );
-  background-size: 22px 22px;
+  /* 方格纸点阵：把大面积留白从「空」变成「有材质」。
+     用令牌而不是写死，暗区/深色容器才能复用同一套点阵。 */
+  background-image: var(--dots);
+  background-size: var(--dots-size) var(--dots-size);
 
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* 标题默认紧凑，行高由具体组件按字阶覆盖 */
+/* 标题默认紧凑，具体字阶由使用它的组件决定 */
 h1,
 h2,
 h3,
@@ -44,23 +42,21 @@ h4,
 h5,
 h6 {
   margin: 0;
-  font-weight: var(--cm-weight-semibold);
-  line-height: var(--cm-leading-title);
-  color: var(--cm-ink);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-title);
+  color: var(--ink);
 }
 
 p {
   margin: 0;
 }
 
+/* 链接默认跟随正文色：这个站里大部分链接是卡片标题，
+   给它们上蓝色会让每张卡都变成"一个蓝色的东西"。
+   需要蓝色语义的地方（正文里的链接）由组件显式指定。 */
 a {
-  color: var(--cm-accent);
+  color: inherit;
   text-decoration: none;
-  transition: color 0.15s ease;
-}
-
-a:hover {
-  color: var(--cm-accent-hover);
 }
 
 img,
@@ -78,22 +74,43 @@ ol {
 
 button {
   font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
 }
 
 code,
 kbd,
 pre,
 samp {
-  font-family: var(--cm-font-code);
+  font-family: var(--font-code);
   font-size: 0.92em;
 }
 
+/* ---------- 荧光笔的最小出场位置 ----------
+   选中文字 = 马克笔涂过，这是品牌签名成本最低的一次出场 */
+::selection {
+  background: var(--mark);
+  color: var(--ink);
+}
+
 /* ---------- 可访问性底线 ----------
-   键盘可达：只给键盘焦点画环，鼠标点击不留环 */
+   键盘可达：只给键盘焦点画环，鼠标点击不留环。
+   像素风下用 2px 实线 + 2px 偏移，与边框语汇一致。 */
 :focus-visible {
-  outline: 2px solid var(--cm-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 2px;
 }
 
 :focus:not(:focus-visible) {
@@ -101,7 +118,7 @@ samp {
 }
 
 /* 屏幕阅读器专用文本 */
-.cm-sr-only {
+.sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -114,7 +131,8 @@ samp {
 }
 
 /* ---------- 尊重系统的「减弱动态效果」 ----------
-   前庭功能障碍用户会因动画不适，这是必须尊重的偏好 */
+   前庭功能障碍用户会因动画不适，这是必须尊重的偏好。
+   弹幕层自己也有降级路径（见 Phase 3 的 DanmakuLayer），这里是兜底。 */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -126,134 +144,11 @@ samp {
   }
 }
 
-/* ---------- 文本工具类 ---------- */
-
-/* 页面级大标题 */
-.cm-display {
-  font-size: var(--cm-text-display);
-  line-height: var(--cm-leading-display);
-  font-weight: var(--cm-weight-semibold);
-  letter-spacing: -0.01em;
-}
-
-.cm-title {
-  font-size: var(--cm-text-title);
-  line-height: var(--cm-leading-title);
-}
-
-.cm-heading {
-  font-size: var(--cm-text-heading);
-  line-height: var(--cm-leading-title);
-}
-
-/* 元信息：时间、计数、辅助说明 */
-.cm-meta {
-  font-size: var(--cm-text-meta);
-  line-height: var(--cm-leading-meta);
-  color: var(--cm-ink-3);
-}
-
-/* 等宽小字：数字、ID、技术标签。
-   等宽字体在这里承担「技术」声部，而非装饰。 */
-.cm-mono {
-  font-family: var(--cm-font-code);
-  font-size: var(--cm-text-meta);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 正文容器：限制行宽，保证可读性 */
-.cm-prose {
-  max-width: var(--cm-measure);
-  line-height: var(--cm-leading-body);
-}
-
-/* 细线分割 —— 本设计的主要结构手段 */
-.cm-rule {
-  border: 0;
-  border-top: 1px solid var(--cm-line);
-  margin: 0;
-}
-
-.cm-rule-soft {
-  border-top-color: var(--cm-line-soft);
-}
-
-/* ---------- 荧光笔工具类 ----------
-
-/* 选中文字 = 荧光笔涂过 —— 品牌签名最小的出场位置 */
-::selection {
-  background: var(--cm-mark);
-  color: var(--cm-ink);
-}
-
-/* .cm-mark —— 静态荧光笔标记（画在字下面，两端不规则收尾） */
-.cm-mark {
-  background-image: linear-gradient(
-    104deg,
-    rgba(255, 216, 76, 0) 1%,
-    var(--cm-mark) 4%,
-    var(--cm-mark) 96%,
-    rgba(255, 216, 76, 0) 99%
-  );
-  background-repeat: no-repeat;
-  background-size: 100% 46%;
-  background-position: 0 84%;
-  padding: 0 0.06em;
-}
-
-/* .cm-mark-in —— 页面加载时马克笔从左到右「划上」的一下。
-   全站每屏最多出现一次：马克笔划过是开场动作，不是常驻装饰。 */
-.cm-mark-in {
-  background-size: 0% 46%;
-  animation: cm-mark-sweep 0.7s 0.55s cubic-bezier(0.55, 0, 0.15, 1) forwards;
-}
-
-@keyframes cm-mark-sweep {
-  to {
-    background-size: 100% 46%;
-  }
-}
-
-/* .cm-sweep —— 悬停时荧光笔扫过（链接、导航、卡片标题通用） */
-.cm-sweep {
-  background-image: linear-gradient(var(--cm-mark), var(--cm-mark));
-  background-repeat: no-repeat;
-  background-size: 0% 42%;
-  background-position: 0 82%;
-  transition:
-    background-size 0.25s ease,
-    color 0.2s ease;
-}
-
-.cm-sweep:hover {
-  background-size: 100% 42%;
-}
-
-/* ---------- 内容卡片网格 ----------
-   内容平台的内容流统一布局：宽屏三列、平板两列、手机单列。
-   卡片本体样式在 ContentCard 内，这里只管排布 */
-.cm-card-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--cm-space-5);
-}
-
-@media (max-width: 1080px) {
-  .cm-card-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .cm-card-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ---------- 滚动条：与整体克制风格一致 ---------- */
+/* ---------- 滚动条 ----------
+   像素风下不用圆角胶囊，改成方块 + 墨色边，与整体几何一致 */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
 }
 
 ::-webkit-scrollbar-track {
@@ -261,11 +156,11 @@ samp {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d8dad6;
-  border-radius: 999px;
-  border: 3px solid var(--cm-paper);
+  background: var(--ink-4);
+  border: 3px solid var(--paper);
+  border-radius: 0;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #bfc2bd;
+  background: var(--ink-3);
 }

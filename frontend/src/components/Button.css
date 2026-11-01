@@ -1,0 +1,72 @@
+/* ============================================================
+   按钮（全站共用）
+   ============================================================ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 9px 16px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-sm);
+  box-shadow: var(--sh-sm);
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+  line-height: 1.4;
+  white-space: nowrap;
+  transition:
+    transform var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--sh-md);
+}
+
+.btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: var(--sh-press);
+}
+
+.btn--primary {
+  background: var(--ink);
+  color: var(--mark);
+}
+
+.btn--mark {
+  background: var(--mark);
+  color: var(--ink);
+}
+
+.btn--quiet {
+  background: transparent;
+  border-color: var(--line-2);
+  box-shadow: none;
+  color: var(--ink-2);
+}
+
+.btn--quiet:hover:not(:disabled) {
+  border-color: var(--ink);
+  color: var(--ink);
+  transform: none;
+  box-shadow: none;
+}
+
+.btn--block {
+  width: 100%;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn:disabled:hover {
+  transform: none;
+  box-shadow: var(--sh-sm);
+}

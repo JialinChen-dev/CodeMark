@@ -1,0 +1,306 @@
+/* ============================================================
+   个人主页
+   ------------------------------------------------------------
+   信息卡是「工牌」：墨底黄字的大头像 + 用户名 + 两枚统计。
+   右上角斜放的荧光笔色块只做一次 —— 这是「我的地盘」的标记。
+   ============================================================ */
+
+.profile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---------- 个人信息卡 ---------- */
+.profile-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 24px 26px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-lg);
+}
+
+.profile-card::after {
+  content: '';
+  position: absolute;
+  right: -70px;
+  top: -80px;
+  width: 220px;
+  height: 220px;
+  background: var(--mark);
+  opacity: 0.18;
+  transform: rotate(20deg);
+  pointer-events: none;
+}
+
+.profile-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.pavatar {
+  width: 84px;
+  height: 84px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--ink);
+  border: var(--px) solid var(--ink);
+  border-radius: 14px;
+  box-shadow: var(--sh-sm);
+  color: var(--mark);
+  font-family: var(--font-code);
+  font-size: 32px;
+  font-weight: var(--weight-bold);
+}
+
+.pavatar__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pinfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pname {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 26px;
+  font-weight: var(--weight-bold);
+  line-height: 1.3;
+}
+
+.pbadge {
+  padding: 1px 7px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 4px;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-normal);
+}
+
+.pid {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+}
+
+.pbio {
+  max-width: 52ch;
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.pbio.is-empty {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+}
+
+.pstats {
+  display: flex;
+  gap: 22px;
+  margin-top: 4px;
+}
+
+.pstat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pstat__num {
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 20px;
+  font-weight: var(--weight-bold);
+}
+
+.pstat__label {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.profile__actions {
+  display: flex;
+  flex: none;
+  gap: 10px;
+}
+
+/* ---------- 分页签 ----------
+   做成「文件夹标签」：贴在分隔线下方，选中项与内容区连成一片 */
+.ptabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: var(--px) solid var(--ink);
+}
+
+.ptab {
+  position: relative;
+  top: 2px;
+  padding: 8px 14px 7px;
+  background: transparent;
+  border: var(--px) solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+}
+
+button.ptab:hover {
+  color: var(--ink);
+}
+
+.ptab.is-on {
+  background: var(--surface);
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: var(--weight-bold);
+}
+
+.ptab__n {
+  margin-left: 5px;
+  color: var(--ink-4);
+  font-size: var(--text-micro);
+}
+
+.ptab.is-on .ptab__n {
+  color: var(--accent-ink);
+}
+
+/* ---------- 内容网格 ---------- */
+.profile__count {
+  margin-bottom: var(--space-2);
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.profile__count span {
+  color: var(--ink-2);
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+/* ---------- 骨架 ---------- */
+.profile__skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: var(--px) dashed var(--line-2);
+  border-radius: var(--r-md);
+}
+
+.profile__skeleton-cover {
+  height: 108px;
+  background: var(--sunken);
+  border-radius: 6px;
+  animation: profile-pulse 1.4s ease-in-out infinite;
+}
+
+.profile__skeleton-avatar {
+  width: 84px;
+  height: 84px;
+  flex: none;
+  background: var(--sunken);
+  border-radius: 14px;
+  animation: profile-pulse 1.4s ease-in-out infinite;
+}
+
+.profile__skeleton-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile__skeleton-lines span,
+.profile__skeleton-line {
+  display: block;
+  height: 14px;
+  background: var(--sunken);
+  border-radius: 3px;
+  animation: profile-pulse 1.4s ease-in-out infinite;
+}
+
+.profile__skeleton-lines span.is-short,
+.profile__skeleton-line.is-short {
+  width: 45%;
+}
+
+@keyframes profile-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ---------- 自己的主页说明 ---------- */
+.page-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 12px 14px;
+  border: var(--px) dashed var(--line-2);
+  border-radius: var(--r-sm);
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.page-note__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 2px;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1120px) {
+  .profile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px;
+  }
+
+  .profile__actions {
+    width: 100%;
+  }
+}

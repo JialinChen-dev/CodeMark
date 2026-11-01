@@ -1,0 +1,45 @@
+/* ============================================================
+   404
+   ============================================================ */
+
+.nf {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: clamp(48px, 12vh, 120px) var(--space-5);
+  text-align: center;
+}
+
+/* 数字用等宽字体 + 荧光笔底线：像编辑器里被标记的一行错误日志 */
+.nf__code {
+  display: inline-block;
+  margin-bottom: var(--space-4);
+  padding: 0 var(--space-3) 2px;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: clamp(48px, 8vw, 72px);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  letter-spacing: 0.08em;
+  background-image: linear-gradient(var(--mark), var(--mark));
+  background-repeat: no-repeat;
+  background-size: 100% 10px;
+  background-position: 0 88%;
+  text-shadow: 4px 4px 0 var(--sunken);
+}
+
+.nf__title {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-title);
+}
+
+.nf__detail {
+  margin-bottom: var(--space-6);
+  color: var(--ink-3);
+  line-height: var(--leading-body);
+}
+
+.nf__actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+}

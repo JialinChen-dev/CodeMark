@@ -1,0 +1,175 @@
+/* ============================================================
+   搜索页
+   ============================================================ */
+
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---------- 搜索区 ----------
+   方格纸底的卡片：搜索是「在纸上找东西」，界面也该是一张纸 */
+.search-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 22px 24px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-md);
+}
+
+.search-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--sunken) 1px, transparent 1px),
+    linear-gradient(90deg, var(--sunken) 1px, transparent 1px);
+  background-size: 20px 20px;
+  pointer-events: none;
+}
+
+.search-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.search-hero__row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.search-hero__row .searchbar {
+  flex: 1;
+}
+
+.search-hero__row .btn {
+  flex: none;
+  padding-inline: 22px;
+}
+
+.hot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: 14px;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+}
+
+/* ---------- 结果计数条 ---------- */
+.result-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: var(--px) solid var(--ink);
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+  flex-wrap: wrap;
+}
+
+.result-bar b {
+  color: var(--ink);
+  font-weight: var(--weight-bold);
+}
+
+.result-bar__sep {
+  color: var(--ink-4);
+}
+
+.result-bar__kw {
+  padding: 1px 5px;
+  background: var(--accent-tint);
+  border-radius: 4px;
+  color: var(--accent-ink);
+}
+
+/* ---------- 结果网格 ---------- */
+.search-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+/* ---------- 骨架 ---------- */
+.search__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: var(--px) dashed var(--line-2);
+  border-radius: var(--r-md);
+}
+
+.search__skeleton-cover {
+  height: 120px;
+  background: var(--sunken);
+  border-radius: 6px;
+  animation: search-pulse 1.4s ease-in-out infinite;
+}
+
+.search__skeleton-line {
+  height: 12px;
+  background: var(--sunken);
+  border-radius: 3px;
+  animation: search-pulse 1.4s ease-in-out infinite;
+}
+
+.search__skeleton-line.is-short {
+  width: 60%;
+}
+
+@keyframes search-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.search__panel {
+  margin-top: var(--space-2);
+}
+
+.search__more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-5);
+}
+
+.search__end {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 900px) {
+  .search-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .search-hero__row {
+    flex-direction: column;
+  }
+
+  .search-hero__row .btn {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 760px) {
+  .page-head__title {
+    font-size: 24px;
+  }
+
+  .search-hero {
+    padding: 18px 16px;
+  }
+}

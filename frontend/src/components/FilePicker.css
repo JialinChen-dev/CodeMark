@@ -1,0 +1,165 @@
+/* ============================================================
+   文件选择 / 上传进度
+   ------------------------------------------------------------
+   未选择时是虚线框：表示「这里还空着，等你放东西」。
+   已选择后切成实线 + 墨边：文件被「钉」进表单了。
+   ============================================================ */
+
+.picker {
+  background: var(--surface);
+  border: var(--px) solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) ease;
+}
+
+.picker--ready {
+  border-color: var(--ink);
+}
+
+.picker--error {
+  border-color: var(--danger);
+}
+
+/* ---------- 未选择 ---------- */
+.picker__drop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 0;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.picker__drop:hover {
+  background: var(--mark-tint);
+}
+
+.picker__drop.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.picker__icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  background: var(--sunken);
+  border: var(--px) solid var(--line-2);
+  border-radius: 6px;
+  color: var(--ink-2);
+}
+
+.picker__label {
+  color: var(--ink-2);
+  font-size: var(--text-meta);
+}
+
+.picker__hint {
+  margin-left: auto;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 已选择 ---------- */
+.picker__chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.picker__thumb {
+  width: 56px;
+  height: 36px;
+  flex: none;
+  object-fit: cover;
+  border: var(--px) solid var(--ink);
+  border-radius: 4px;
+  background: var(--sunken);
+}
+
+.picker__info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.picker__name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--text-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker__sub {
+  margin-top: 2px;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.picker__status {
+  margin-top: 2px;
+  color: var(--accent);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.picker__status.is-error {
+  color: var(--danger);
+}
+
+.picker__detail {
+  color: var(--ink-4);
+}
+
+.picker__clear {
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  background: transparent;
+  border: var(--px) solid var(--line-2);
+  border-radius: 5px;
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  transition:
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.picker__clear:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* ---------- 进度条：像素风的「加载格」 ----------
+   不用圆角细条：轨道 + 黄色填充 + 右侧墨边，
+   读起来像一段正在被填满的方块。 */
+.picker__bar {
+  height: 10px;
+  margin: 0 var(--space-4) var(--space-3);
+  background: var(--sunken);
+  border: var(--px) solid var(--ink);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.picker__bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--mark);
+  border-right: var(--px) solid var(--ink);
+  transition: width var(--dur-fast) linear;
+}
+
+.picker__error {
+  padding: 0 var(--space-4) var(--space-3);
+  color: var(--danger);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}

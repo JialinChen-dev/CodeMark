@@ -1,0 +1,87 @@
+/* ============================================================
+   表单字段与输入框
+   ------------------------------------------------------------
+   输入框是「纸上的格子」：2px 线、直角感、聚焦时荧光笔底色描一圈。
+   不用柔和投影 —— 那会让表单看起来像贴在页面上的气泡。
+   ============================================================ */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field__label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-semibold);
+}
+
+.field__req {
+  color: var(--danger);
+}
+
+.field__opt {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-normal);
+}
+
+.field__hint {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  line-height: 1.65;
+}
+
+.field__err {
+  color: var(--danger);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 输入框 ---------- */
+.input,
+.textarea {
+  width: 100%;
+  padding: 11px 12px;
+  background: var(--surface);
+  border: var(--px) solid var(--line-2);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 14px;
+  outline: none;
+  transition:
+    border-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--ink-4);
+  font-family: var(--font-ui);
+}
+
+.input:focus,
+.textarea:focus {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--mark-tint);
+}
+
+.input:disabled,
+.textarea:disabled {
+  background: var(--sunken);
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+/* 登录/注册这类表单用无衬线：等宽字更适合代码与筛选器，
+   不适合让人「读」的字段标签 */
+.auth-field .input {
+  font-family: var(--font-ui);
+}

@@ -1,0 +1,50 @@
+/* ============================================================
+   消息提示
+   ------------------------------------------------------------
+   每条提示都是一张「便签」：墨边 + 硬投影 + 左色条。
+   语气只靠左色条区分，正文永远是墨色 —— 彩色文字在像素风里太吵。
+   ============================================================ */
+
+.toaster {
+  position: fixed;
+  right: var(--gutter);
+  bottom: var(--space-5);
+  z-index: var(--z-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: min(360px, calc(100vw - 2 * var(--gutter)));
+}
+
+.toast {
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-left-width: 6px;
+  border-radius: var(--r-sm);
+  box-shadow: var(--sh-md);
+  color: var(--ink);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  text-align: left;
+  animation: toast-in var(--dur-base) var(--ease-out);
+}
+
+.toast--info {
+  border-left-color: var(--accent);
+}
+
+.toast--success {
+  border-left-color: var(--success);
+}
+
+.toast--error {
+  border-left-color: var(--danger);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

@@ -1,0 +1,347 @@
+/* ============================================================
+   登录 / 注册
+   ------------------------------------------------------------
+   两栏：左边是深色「现场」（预告你进来会看到什么），
+   右边是纸面表单。深色块是全站唯一的暗区复用 ——
+   与详情页的视频舞台同一种墨，不是另做一套主题。
+   ============================================================ */
+
+.auth {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 40px 24px;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1.02fr 0.98fr;
+  gap: 26px;
+  align-items: stretch;
+}
+
+/* ---------- 左栏 ---------- */
+.auth__aside {
+  position: relative;
+  overflow: hidden;
+  padding: 38px 36px 30px;
+  background: var(--stage);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-lg);
+  color: var(--on-stage);
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+/* 方格纸底纹：与页面底同一种材质，只是换了深浅 */
+.auth__aside::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 26px 26px;
+  pointer-events: none;
+}
+
+/* 右上角斜放的荧光笔色块：整页唯一一处「装饰」，
+   用在最高亮度的角落，暗示品牌而不是抢内容 */
+.auth__aside::after {
+  content: '';
+  position: absolute;
+  right: -80px;
+  top: -90px;
+  width: 240px;
+  height: 240px;
+  background: var(--mark);
+  opacity: 0.16;
+  transform: rotate(24deg);
+  pointer-events: none;
+}
+
+.auth__aside > * {
+  position: relative;
+  z-index: 1;
+}
+
+.auth__wordmark {
+  color: #ffffff;
+  font-family: var(--font-code);
+  font-size: 30px;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.02em;
+}
+
+.auth__wordmark .m {
+  margin-left: 3px;
+  padding: 0 5px 1px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 4px;
+  color: var(--ink);
+}
+
+.auth__slogan {
+  color: #ffffff;
+  font-size: clamp(26px, 2.6vw, 30px);
+  font-weight: var(--weight-bold);
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+.auth__slogan .hl {
+  padding: 0 6px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 4px;
+  color: var(--ink);
+}
+
+.auth__desc {
+  margin-top: var(--space-3);
+  color: var(--on-stage-dim);
+  font-size: 13.5px;
+  line-height: 1.85;
+}
+
+.auth__points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: 20px;
+  border-top: 2px dashed #3a4470;
+}
+
+.auth__points li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--on-stage-dim);
+  font-size: var(--text-meta);
+  line-height: 1.6;
+}
+
+.auth__points b {
+  flex: none;
+  padding: 1px 6px;
+  border: 1.5px solid #4a5585;
+  border-radius: 4px;
+  color: var(--mark);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-normal);
+}
+
+/* ---------- 演示终端 ----------
+   视频暗区与编辑器现场的一次合演：
+   代码是背景，弹幕是前景 —— 这正是用户进来后会看到的东西 */
+.auth__demo {
+  margin-top: auto;
+  overflow: hidden;
+  background: rgba(23, 29, 54, 0.6);
+  border: var(--px) solid #3f4a7d;
+  border-radius: var(--r-sm);
+}
+
+.auth__demo-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  background: var(--stage-2);
+  border-bottom: var(--px) solid #3f4a7d;
+}
+
+.auth__demo-bar i {
+  width: 8px;
+  height: 8px;
+  background: #3f4a7d;
+  border-radius: 2px;
+}
+
+.auth__demo-bar i:first-child {
+  background: var(--mark);
+}
+
+.auth__demo-body {
+  position: relative;
+  min-height: 128px;
+  padding: 12px 14px 16px;
+  color: #c8cfea;
+  font-family: var(--font-code);
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+/* 演示终端专用语法色：只服务于这张装饰卡，不进入设计令牌 */
+.auth__demo-body .k {
+  color: #ffb3d1;
+}
+
+.auth__demo-body .f {
+  color: #7fe0c0;
+}
+
+.auth__demo-body .c2 {
+  color: #6e79a8;
+}
+
+.auth__dm {
+  position: absolute;
+  right: 10px;
+  color: #fff;
+  font-family: var(--font-code);
+  font-size: 12px;
+  white-space: nowrap;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+}
+
+.auth__dm--1 {
+  top: 16px;
+  color: var(--mark);
+}
+
+.auth__dm--2 {
+  top: 56px;
+  color: #7fe0c0;
+}
+
+.auth__dm--3 {
+  top: 96px;
+  color: #ffb3d1;
+}
+
+.auth__demo-hint {
+  padding: 0 14px 12px;
+  color: #6e79a8;
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 右栏表单卡 ---------- */
+.auth__card {
+  padding: 34px 32px 28px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  justify-content: center;
+}
+
+.auth__card h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 24px;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.01em;
+}
+
+/* 标题右侧的小黄方块：像编辑器光标停在标题末尾 */
+.auth__card h1::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 2px;
+}
+
+.auth__card-sub {
+  margin-top: -8px;
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+}
+
+/* ---------- 表单 ---------- */
+.auth__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth-field .input {
+  font-family: var(--font-ui);
+}
+
+.auth__error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 9px 12px;
+  background: var(--danger-tint);
+  border: var(--px) solid var(--danger);
+  border-radius: var(--r-sm);
+  color: #991b1b;
+  font-size: 12.5px;
+}
+
+.auth__submit {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+
+.auth__switch {
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+  text-align: center;
+}
+
+.auth__switch a {
+  color: var(--accent-ink);
+  font-weight: var(--weight-bold);
+}
+
+.auth__legal {
+  padding-top: 14px;
+  border-top: 2px dashed var(--line);
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  line-height: 1.7;
+  text-align: center;
+}
+
+/* ---------- 入场编排 ----------
+   全页只做一次：品牌语 → 表单，依次落位。
+   其余动效留给「回应用户动作」的时刻 */
+.auth__pitch {
+  animation: auth-rise 0.55s 0.05s ease backwards;
+}
+
+.auth__card {
+  animation: auth-rise 0.55s 0.15s ease backwards;
+}
+
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* ---------- 窄屏：隐藏品牌栏，只保留「顺利登录」这一件事 ---------- */
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: 1fr;
+    padding: 24px 16px;
+    gap: 0;
+  }
+
+  .auth__aside {
+    display: none;
+  }
+
+  .auth__card {
+    max-width: 420px;
+    margin: 0 auto;
+    align-self: center;
+    padding: 28px 22px 24px;
+  }
+}

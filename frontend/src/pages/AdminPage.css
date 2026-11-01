@@ -1,0 +1,525 @@
+/* ============================================================
+   管理后台
+   ------------------------------------------------------------
+   三张表共用一套语汇：
+     · 模式切换做成「文件夹标签」—— 选中项贴着下面的墨线
+     · 表头是下沉的灰底 + 墨色底线，行与行之间用虚线（不是斑马纹）
+     · 状态徽标是浅底 + 语义色文字，不用实心块 —— 实心块会抢标题的注意力
+   ============================================================ */
+
+.admin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---------- 模式切换 ---------- */
+.admin-modes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: var(--px) solid var(--ink);
+}
+
+.admin-mode {
+  position: relative;
+  top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px 7px;
+  background: transparent;
+  border: var(--px) solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: 13px;
+  cursor: pointer;
+  transition: color var(--dur-fast) ease;
+}
+
+.admin-mode:hover {
+  color: var(--ink);
+}
+
+.admin-mode.is-on {
+  background: var(--surface);
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: var(--weight-bold);
+}
+
+.admin-mode__cnt {
+  padding: 0 5px;
+  background: var(--sunken);
+  border-radius: 3px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+
+.admin-mode.is-on .admin-mode__cnt {
+  background: var(--mark);
+  color: var(--ink);
+}
+
+/* ---------- 筛选条 ---------- */
+.admin-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: var(--space-3) 0;
+}
+
+.admin-filters__label {
+  flex: none;
+  width: 2.2em;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.admin-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 260px;
+  margin-left: auto;
+  padding: 0 5px 0 10px;
+  background: var(--surface);
+  border: var(--px) solid var(--line-2);
+  border-radius: var(--r-sm);
+}
+
+.admin-search:focus-within {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--mark-tint);
+}
+
+.admin-search > svg {
+  flex: none;
+  color: var(--ink-4);
+}
+
+.admin-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+}
+
+.admin-search input::placeholder {
+  color: var(--ink-4);
+  font-family: var(--font-ui);
+}
+
+/* 搜索框里的按钮要缩一号：它属于输入框的附属件，不是主行动 */
+.admin-search .btn {
+  padding: 5px 10px;
+  border-color: var(--line-2);
+  box-shadow: none;
+  font-size: 12px;
+}
+
+.admin-search .btn:hover:not(:disabled) {
+  transform: none;
+  border-color: var(--ink);
+  box-shadow: none;
+}
+
+.admin-count {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 表格 ---------- */
+.admin-table-wrap {
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-md);
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+}
+
+.admin-table thead th {
+  padding: 10px 14px;
+  background: var(--sunken);
+  border-bottom: var(--px) solid var(--ink);
+  color: var(--ink-2);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.admin-table tbody td {
+  padding: 12px 14px;
+  border-bottom: 2px dashed var(--line);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  vertical-align: middle;
+}
+
+.admin-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.admin-table tbody tr:hover td {
+  background: var(--accent-tint-2);
+}
+
+.admin-title-cell {
+  max-width: 360px;
+}
+
+.admin-link {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-meta);
+}
+
+.admin-link:hover {
+  color: var(--accent);
+}
+
+.admin-sub {
+  margin-top: 2px;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.admin-author {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.admin-mono {
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- 用户单元格 ---------- */
+.admin-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+
+.admin-av {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  background: var(--ink);
+  border: var(--px) solid var(--ink);
+  border-radius: 6px;
+  color: var(--mark);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-bold);
+}
+
+img.admin-av {
+  object-fit: cover;
+}
+
+/* 管理员头像压暗一档：与「普通用户」区分，又不像禁用那样发灰 */
+.admin-av.is-admin {
+  background: var(--sunken);
+  border-color: var(--line-2);
+  color: var(--ink-2);
+}
+
+.admin-name {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.admin-me {
+  padding: 0 4px;
+  background: var(--accent-tint);
+  border-radius: 4px;
+  color: var(--accent-ink);
+  font-family: var(--font-code);
+  font-size: 10.5px;
+}
+
+/* ---------- 状态徽标 ---------- */
+.admin-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: var(--px) solid transparent;
+  border-radius: 4px;
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  white-space: nowrap;
+}
+
+.admin-st::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.admin-st--wait {
+  background: var(--mark-tint);
+  border-color: #e8cf7a;
+  color: var(--mark-ink);
+}
+
+.admin-st--ok {
+  background: var(--success-tint);
+  border-color: #b7e8d4;
+  color: #0f7a55;
+}
+
+.admin-st--down {
+  background: var(--danger-tint);
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.admin-st--off {
+  background: var(--sunken);
+  border-color: var(--line-2);
+  color: var(--ink-3);
+}
+
+/* 角色徽标不带圆点：它不是「状态」，没有可变的余地 */
+.admin-st--role {
+  background: var(--accent-tint);
+  border-color: #c3cdfb;
+  color: var(--accent-ink);
+}
+
+.admin-st--role::before {
+  display: none;
+}
+
+/* 普通用户用中性灰：角色是身份描述，不该像内容类型徽标那样带蓝底 */
+.admin-role-user {
+  display: inline-block;
+  padding: 2px 7px;
+  background: var(--sunken);
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  color: var(--ink-2);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  line-height: 1.5;
+}
+
+/* ---------- 操作列 ---------- */
+.admin-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.admin-actions .btn {
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.admin-actions .btn + .btn {
+  margin-left: 6px;
+}
+
+.admin-note-inline {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: 10.5px;
+}
+
+/* ---------- 标签管理 ---------- */
+.admin-tag-create {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 2px dashed var(--line);
+}
+
+.admin-tag-create .input {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+/* 宽度写在带父级的选择器里：全局 .input 是 width:100%，直接写会被它盖掉 */
+.admin-tag-create .admin-w-name {
+  width: 240px;
+}
+
+.admin-tag-create .admin-w-sort,
+.admin-table .admin-w-sort {
+  width: 88px;
+}
+
+.admin-table .admin-w-edit {
+  width: 200px;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+
+.admin-tag {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.admin-tag__mark {
+  padding: 1px 6px;
+  background: var(--accent-tint);
+  border: 1px solid #c3cdfb;
+  border-radius: 4px;
+  color: var(--accent-ink);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.admin-tag__name {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- 表尾 ---------- */
+.admin-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 2px 0;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 空态 / 错误面板 ---------- */
+.admin-panel {
+  max-width: none;
+  padding: var(--space-6) var(--space-5);
+}
+
+/* ---------- 骨架 ---------- */
+.admin-skel {
+  overflow: hidden;
+  background: var(--surface);
+  border: var(--px) dashed var(--line-2);
+  border-radius: var(--r-md);
+}
+
+.admin-skel__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 14px;
+  border-bottom: 2px dashed var(--line);
+}
+
+.admin-skel__row:last-child {
+  border-bottom: 0;
+}
+
+.admin-skel__row span {
+  height: 12px;
+  flex: 1;
+  background: var(--sunken);
+  border-radius: 3px;
+  animation: admin-pulse 1.4s ease-in-out infinite;
+}
+
+.admin-skel__row span.is-wide {
+  flex: 2.4;
+}
+
+.admin-skel__row span.is-short {
+  flex: 0.6;
+}
+
+@keyframes admin-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ---------- 底部说明 ---------- */
+.admin-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 12px 14px;
+  border: var(--px) dashed var(--line-2);
+  border-radius: var(--r-sm);
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.admin-note__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 2px;
+}
+
+/* ---------- 驳回弹框 ---------- */
+/* 比确认框宽一档：理由是一段话，420px 里只放得下两行 */
+.dlg--reason {
+  width: min(520px, 100%);
+}
+
+.admin-reason {
+  margin-top: var(--space-4);
+}
+
+.admin-reason .textarea {
+  min-height: 96px;
+  resize: vertical;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 760px) {
+  .admin-search {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .admin-mode {
+    padding: 7px 11px 6px;
+  }
+}

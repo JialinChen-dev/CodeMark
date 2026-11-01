@@ -1,0 +1,65 @@
+/* ============================================================
+   弹幕层（全局样式）
+   ------------------------------------------------------------
+   弹幕元素是 createElement 建的，不参与 React 渲染，
+   所以这一层不能依赖组件作用域样式，全部用稳定类名。
+   ============================================================ */
+
+.danmaku {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* 关键：不拦截鼠标事件，否则会挡住播放器控制栏与进度条拖动 */
+  pointer-events: none;
+}
+
+.danmaku--hidden {
+  display: none;
+}
+
+.danmaku__item {
+  position: absolute;
+  left: 0;
+  white-space: nowrap;
+  font-family: var(--font-ui);
+  /* 视频画面明暗不可控，加描边保证任何底色上都看得清 */
+  text-shadow:
+    0 0 2px rgba(0, 0, 0, 0.9),
+    0 0 4px rgba(0, 0, 0, 0.6);
+  will-change: transform;
+  animation-fill-mode: forwards;
+  pointer-events: none;
+}
+
+@keyframes danmaku-scroll {
+  from {
+    transform: translateX(var(--danmaku-from, 100%));
+  }
+  to {
+    transform: translateX(var(--danmaku-to, -100%));
+  }
+}
+
+@keyframes danmaku-fade {
+  0% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 尊重系统的「减弱动态效果」：持续横向滚动会让前庭功能障碍用户不适，
+     改为原地淡入淡出，信息仍然可达 */
+  .danmaku__item {
+    animation: danmaku-fade 4000ms ease-out forwards !important;
+    left: 50% !important;
+  }
+}

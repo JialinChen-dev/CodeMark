@@ -1,0 +1,63 @@
+/* ============================================================
+   空态 / 待实现面板
+   ============================================================ */
+
+.pending {
+  max-width: var(--measure);
+  padding: var(--space-7) var(--space-5);
+  border: var(--px) dashed var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  text-align: center;
+}
+
+/* 三个点：借用「输入中」的语汇，暗示这里「在建设中」而不是「坏了」 */
+.pending__mark {
+  display: inline-flex;
+  gap: 5px;
+  margin-bottom: var(--space-4);
+}
+
+.pending__dot {
+  width: 6px;
+  height: 6px;
+  background: var(--ink);
+  opacity: 0.24;
+}
+
+.pending__dot:nth-child(2) {
+  opacity: 0.5;
+}
+
+.pending__dot:nth-child(3) {
+  opacity: 0.9;
+}
+
+.pending__title {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-heading);
+}
+
+.pending__detail {
+  max-width: 42ch;
+  margin: 0 auto;
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.pending__aside {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 2px dashed var(--line);
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.pending__actions {
+  margin-top: var(--space-5);
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+}

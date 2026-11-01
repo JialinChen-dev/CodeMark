@@ -1,135 +1,162 @@
 /* ============================================================
-   码刻 CodeMark — 设计令牌
+   码刻 CodeMark — 设计令牌（像素风 × 代码编辑器）
    ------------------------------------------------------------
-   设计立场：荧光笔标记 × 代码编辑器。
-   品牌名 CodeMark 即「刻下标记」——全站唯一的大胆元素是
-   荧光笔黄（--cm-mark），用在标记、选中、悬停扫过；
-   其余保持冷白纸面 + 深靛墨色的克制，让黄色每次出现都有分量。
+   这一层只放「值」，不放任何选择器规则。页面与组件一律引用这里，
+   不允许在组件里出现字面色值 —— 否则换主题时会散落一地改不完。
 
-   刻意避开两套「AI 生成页面」的模板化配色：
-     ✗ 暖米底 #F4F1EA + 陶土色 #D97757 + 高对比衬线标题
-     ✗ 近黑底 + 单一荧光绿/朱红强调
+   语汇来源：docs/preview/ 那套已确认的视觉预览。
+     · 2px 墨色实边框 + 无模糊硬投影（像素质感，阴影不是"柔和发光"而是"错位一块"）
+     · 等宽字体承担「代码」声部，中文正文用无衬线
+     · 荧光笔黄（--mark）只做「标记」语义：选中、扫过、未读、品牌
+     · 结构靠线不靠阴影；阴影只给浮起与悬停
+
+   与 Vue 版命名对照（迁移期间两边对照用，不是长期包袱）：
+     --cm-ink        → --ink          --cm-mark      → --mark
+     --cm-ink-2      → --ink-2        --cm-mark-tint → --mark-tint
+     --cm-paper      → --paper        --cm-accent    → --accent
+     --cm-surface    → --surface      --cm-stage     → --stage
+     --cm-line       → --line         --cm-danger    → --danger
+     --cm-font-code  → --font-code    --cm-text-body → --text-body
    ============================================================ */
 
 :root {
-  /* ---------- 颜色：靛墨与冷纸 ---------- */
-  --cm-ink: #1c2340; /* 主文本。深靛而非纯黑，与视频暗区同族 */
-  --cm-ink-2: #454d6e; /* 次级文本 */
-  --cm-ink-3: #6b7292; /* 元信息：时间、计数、辅助说明 */
-  --cm-ink-4: #9ba1b8; /* 占位符、禁用态 */
+  /* ---------- 颜色：靛墨与冷纸 ----------
+     深靛而非纯黑：与视频暗区（--stage）同族，这样暗区看起来是
+     「同一种墨的另一种浓度」，而不是另一套配色。 */
+  --ink: #1c2340; /* 主文本、边框、硬投影 */
+  --ink-2: #454d6e; /* 次级文本 */
+  --ink-3: #6b7292; /* 元信息：时间、计数、辅助说明 */
+  --ink-4: #9ba1b8; /* 占位符、禁用态 */
 
-  --cm-paper: #f6f7f9; /* 页面底。冷白，避免纯白刺眼 */
-  --cm-surface: #ffffff; /* 卡片/输入框，比底色亮一档形成层次 */
-  --cm-surface-sunken: #eff1f6; /* 下沉区：代码块、引用 */
+  --paper: #f6f7f9; /* 页面底。冷白，避免纯白刺眼 */
+  --surface: #ffffff; /* 卡片/输入框，比底色亮一档形成层次 */
+  --sunken: #eff1f6; /* 下沉区：代码块、引用、表头 */
 
-  /* ---------- 线条：本设计的分割手段（替代阴影） ---------- */
-  --cm-line: #e4e7ee; /* 常规分割线 */
-  --cm-line-soft: #eceef4; /* 极轻分割，用于列表项之间 */
-  --cm-line-strong: #d2d6e2; /* 强调边界：输入框 hover、表格头 */
+  /* ---------- 线条：本设计的主要分割手段 ---------- */
+  --line: #e4e7ee; /* 常规分割线 */
+  --line-2: #d2d6e2; /* 强调边界：输入框 hover、表格头 */
 
-  /* ---------- 主张色：荧光笔黄（mark） ----------
-     品牌签名。只承担「标记」语义：悬停扫过、选中态、发布入口、
-     待处理徽标。大面积铺黄是禁区 —— 荧光笔永远画在字下面。 */
-  --cm-mark: #ffd84c;
-  --cm-mark-soft: rgba(255, 216, 76, 0.4); /* 扫过时的浅层 */
-  --cm-mark-tint: #fff3c9; /* 浅底标记 */
-  --cm-mark-ink: #6b5200; /* 黄底上的文字色 */
+  /* ---------- 主张色：荧光笔黄 ----------
+     品牌签名。只承担「标记」语义：悬停扫过、选中态、未读点、发布入口。
+     大面积铺黄是禁区 —— 荧光笔永远画在字下面、画在边角上。
+     注意：--mark 与 --ink 组合的对比度不足以承载正文，黄底上必须用 --mark-ink。 */
+  --mark: #ffd84c;
+  --mark-tint: #fff3c9; /* 浅底标记 */
+  --mark-ink: #6b5200; /* 黄底上的文字色 */
 
   /* ---------- 强调色：编辑蓝（动作与链接） ---------- */
-  --cm-accent: #3a5bff;
-  --cm-accent-hover: #2e4ae6;
-  --cm-accent-active: #263fcc;
-  --cm-accent-tint: #e3e9ff; /* 浅底：选中项、标签背景 */
-  --cm-accent-tint-2: #f1f4ff; /* 极浅底：hover 行 */
-  --cm-accent-ink: #2b3fb0; /* 浅底上的文字色 */
-
-  /* ---------- 状态色：琥珀（只用于「状态」语义） ----------
-     已并入主张色体系：琥珀即荧光笔黄的状态形态。
-     语义：审核中 / 待处理 / 未读 —— 「让每一点成长被看见」。 */
-  --cm-signal: #ffd84c;
-  --cm-signal-tint: #fff3c9;
-  --cm-signal-ink: #6b5200;
+  --accent: #3a5bff;
+  --accent-strong: #2e4ae6; /* hover / 按下 */
+  --accent-tint: #e3e9ff; /* 浅底：选中项、标签背景 */
+  --accent-tint-2: #f1f4ff; /* 极浅底：hover 行 */
+  --accent-ink: #2b3fb0; /* 浅底上的文字色 */
 
   /* ---------- 语义色 ---------- */
-  --cm-danger: #dc2626;
-  --cm-danger-tint: #fef2f2;
-  --cm-success: #18b981;
-  --cm-success-tint: #e2f7ef;
-
-  /* ---------- 辅助角色色 ----------
-     green = 成长（打卡、成功）；pink = 互动（弹幕、点赞反馈）。
-     它们是配角，不参与页面结构着色。 */
-  --cm-green: #18b981;
-  --cm-pink: #ff6b9d;
+  --danger: #dc2626;
+  --danger-tint: #fef2f2;
+  --success: #18b981;
+  --success-tint: #e2f7ef;
 
   /* ---------- 视频暗区 ----------
      全站唯一的深色区域。弹幕浮于其上，成为视觉焦点。
      结构含义：这里是你消费内容的地方，其余是你记录的地方。 */
-  --cm-stage: #171d36;
-  --cm-stage-2: #232a4d;
+  --stage: #171d36;
+  --stage-2: #232a4d;
+  /* 暗区里的文字与线条，不要用 --ink 系列的浅色版去凑，单独给值 */
+  --on-stage: #e8ecff;
+  --on-stage-dim: #9aa3cc;
 
   /* ---------- 字体 ----------
-     不使用外链字体：本机已确认可用的是
-       Consolas（等宽）、Microsoft YaHei / Noto Sans SC（中文）
+     不使用外链字体：本机确认可用的是
+       Consolas（等宽）、Microsoft YaHei / Noto Sans SC（中文）。
      JetBrains Mono / Cascadia Code 本机没有，放进降级链但不作依赖。 */
-  --cm-font-ui:
+  --font-ui:
     'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC', -apple-system,
     BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
-  --cm-font-code:
+  --font-code:
     Consolas, 'Cascadia Code', 'JetBrains Mono', 'Courier New', ui-monospace,
     monospace;
 
   /* ---------- 字阶 ----------
-     中文比西文需要更大行高。正文 1.75 是中文阅读舒适区。 */
-  --cm-text-display: 30px;
-  --cm-text-title: 22px;
-  --cm-text-heading: 17px;
-  --cm-text-body: 15px;
-  --cm-text-meta: 13px;
-  /* 12px 对中文偏小（汉字笔画在小字号下会糊成一团，不像拉丁字母那样耐缩）。
-     等宽字体在 Windows 上也没有 hinting 优势，所以定在 13px。 */
-  --cm-text-micro: 13px;
+     中文比西文需要更大行高。正文 1.75 是中文阅读舒适区。
+     --text-micro 只给「等宽拉丁标签」（SORT: TITLE FIRST、03:12 这类）：
+     11px 对汉字偏小，汉字在 11px 下笔画会糊成一团，所以中文元信息用 --text-meta。 */
+  --text-display: clamp(34px, 4.6vw, 56px); /* Hero 大标题，随视口收放 */
+  --text-title: 22px;
+  --text-heading: 17px;
+  --text-body: 15px;
+  --text-meta: 13px;
+  --text-micro: 11px;
 
-  --cm-leading-display: 1.3;
-  --cm-leading-title: 1.4;
-  --cm-leading-body: 1.75; /* 中文正文 */
-  --cm-leading-meta: 1.55;
+  --leading-display: 1.18;
+  --leading-title: 1.4;
+  --leading-body: 1.75; /* 中文正文 */
+  --leading-meta: 1.55;
 
-  --cm-weight-normal: 400;
-  --cm-weight-medium: 500;
-  --cm-weight-semibold: 600;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
 
-  /* 中文正文行宽上限。内容平台正文要铺开读：56ch ≈ 28 个汉字/行，
-     长文阅读的舒适上限，比老版 46ch 宽出一截 */
-  --cm-measure: 56ch;
+  /* 中文正文行宽上限：56ch ≈ 28 个汉字/行。
+     详情页正文另设 --prose-max，因为那边有固定像素宽度需求（侧栏要贴住）。 */
+  --measure: 56ch;
 
   /* ---------- 间距：8px 基准 ---------- */
-  --cm-space-1: 4px;
-  --cm-space-2: 8px;
-  --cm-space-3: 12px;
-  --cm-space-4: 16px;
-  --cm-space-5: 24px;
-  --cm-space-6: 32px;
-  --cm-space-7: 48px;
-  --cm-space-8: 64px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
 
-  /* ---------- 圆角：按层级分级 ----------
-     交互元素 8px、成组容器 14px —— 圆角大小编码元素层级，
-     而不是全站同一个值（那是 SaaS 卡片套件的破绽）。 */
-  --cm-radius: 8px;
-  --cm-radius-lg: 14px;
-  --cm-radius-pill: 999px;
+  /* ---------- 像素几何：本设计的签名 ----------
+     --px       边框粗细。全站统一 2px，1px 会显得"只是普通描边"
+     --sh-*     无模糊硬投影：一层位移的实色块，看起来像贴纸/终端窗口
+     --sh-press 按下时位移回退，产生"按进去"的物理反馈 */
+  --px: 2px;
+  --sh-sm: 3px 3px 0 0 var(--ink);
+  --sh-md: 4px 4px 0 0 var(--ink);
+  --sh-lg: 8px 8px 0 0 var(--ink);
+  --sh-press: 1px 1px 0 0 var(--ink);
+
+  /* 圆角按层级分级：交互元素小、容器大。
+     全站同一个圆角值正是"模板感"的来源。 */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+
+  /* ---------- 底纹 ----------
+     方格纸质感：1 点 + 16px 间距，几乎只是一层材质，
+     作用是把大面积留白从「空」变成「有东西」。
+     暗区（视频舞台）用同一套点阵但换成浅色，保持"同一种纸的不同浓度"。 */
+  --dots-size: 16px;
+  --dots-color: rgba(28, 35, 64, 0.07);
+  --dots: radial-gradient(var(--dots-color) 1px, transparent 1px);
+  --dots-on-stage-color: rgba(232, 236, 255, 0.12);
+
+  /* ---------- 动效 ----------
+     像素风的动效要"硬"：短、线性或轻微缓动，不做长时间漂浮。
+     弹幕滚动是例外，它的时长由视频时长决定，见 utils/danmaku.ts。 */
+  --dur-fast: 120ms;
+  --dur-base: 220ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
 
   /* ---------- 布局 ----------
-     外壳 1440：内容平台要撑满宽屏，两侧留白只留呼吸缝，
-     不做「一柱擎天」的窄文档版心 */
-  --cm-shell-max: 1440px;
-  --cm-main-width: 780px;
-  --cm-rail-width: 280px;
-  --cm-header-h: 60px;
+     --shell-max  外壳宽度：内容平台要撑满宽屏，两侧只留呼吸缝
+     --rail-w     左侧导航。88px ≈ 1/16 视口，只承载「去哪」，不承载文字说明
+     --aside-w    详情页右栏（作者卡 / 相关内容）
+     --prose-max  详情页正文行宽 */
+  --shell-max: 1440px;
+  --rail-w: 88px;
+  --aside-w: 300px;
+  --prose-max: 780px;
+  --gutter: 28px; /* 外壳左右内边距 */
 
-  /* ---------- 阴影 ----------
-     静息态用线不用影；阴影只给两层：悬停抬起的卡片、浮起的弹层。 */
-  --cm-shadow-pop: 0 4px 16px rgba(28, 35, 64, 0.12);
-  --cm-shadow-lift: 0 14px 30px -12px rgba(28, 35, 64, 0.22);
+  /* ---------- 层级 ----------
+     只保留三档：正常流 / 吸附导航 / 浮层（弹幕、弹窗、toast） */
+  --z-rail: 10;
+  --z-overlay: 100;
 }

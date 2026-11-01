@@ -1,0 +1,99 @@
+/* ============================================================
+   小标签 / 筛选片
+   ============================================================ */
+
+/* ---------- 筛选片 ---------- */
+.chip {
+  padding: 4px 10px;
+  background: var(--surface);
+  border: var(--px) solid var(--line-2);
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-family: var(--font-code);
+  font-size: 12px;
+  line-height: 1.5;
+  transition:
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.chip:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+/* 选中：整块反色。像素风里「被按下」就是被人为涂黑 */
+.chip.is-on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--mark);
+}
+
+.chip.is-on-mark {
+  background: var(--mark);
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 0 var(--ink);
+}
+
+/* ---------- 标签 ---------- */
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  background: var(--accent-tint-2);
+  border: 2px solid transparent;
+  border-radius: 5px;
+  color: var(--accent-ink);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  line-height: 1.6;
+}
+
+button.tag-chip {
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+button.tag-chip:hover {
+  border-color: var(--ink);
+}
+
+.tag-chip.is-on {
+  background: var(--mark);
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 0 var(--ink);
+}
+
+.tag-chip__count {
+  color: var(--ink-4);
+  font-size: 10px;
+}
+
+.tag-chip.is-on .tag-chip__count {
+  color: var(--ink-2);
+}
+
+/* ---------- 类型徽标 ---------- */
+.chip-static {
+  display: inline-block;
+  padding: 2px 7px;
+  background: var(--accent-tint);
+  border: 1px solid #c3cdfb;
+  border-radius: 5px;
+  color: var(--accent-ink);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  line-height: 1.5;
+}
+
+.chip-static.is-video {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--mark);
+}

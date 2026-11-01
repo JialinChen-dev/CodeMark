@@ -1,0 +1,298 @@
+/* ============================================================
+   通知页
+   ------------------------------------------------------------
+   列表是一张「收件箱」卡片：未读行左侧有荧光笔竖条、
+   底色微微偏黄 —— 一眼扫过去就知道哪些还没看。
+   ============================================================ */
+
+.notifications {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---------- 筛选 ---------- */
+.notif-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: 10px;
+}
+
+.notif-filters__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.notif-label {
+  width: 2.2em;
+  flex: none;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.notif-count {
+  margin-left: auto;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 列表 ---------- */
+.notif-list {
+  overflow: hidden;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-md);
+}
+
+.notif-item {
+  position: relative;
+  border-bottom: var(--px) dashed var(--line);
+  background: var(--surface);
+  transition: background-color var(--dur-fast) ease;
+}
+
+.notif-item:last-child {
+  border-bottom: 0;
+}
+
+.notif-item:hover {
+  background: var(--accent-tint-2);
+}
+
+.notif-item.is-unread {
+  background: #fffdf2;
+}
+
+.notif-item.is-unread:hover {
+  background: var(--mark-tint);
+}
+
+/* 未读竖条：与内容流的「时间轴」语汇一致，不用红色圆点 */
+.notif-item.is-unread::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--mark);
+  border-right: var(--px) solid var(--ink);
+}
+
+.notif-btn {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 15px 16px 15px 19px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+
+.notif-av {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--ink);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-sm);
+  color: var(--mark);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-bold);
+}
+
+img.notif-av {
+  object-fit: cover;
+}
+
+.notif-av.is-system {
+  background: var(--sunken);
+  color: var(--ink-2);
+}
+
+.notif-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notif-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.notif-type {
+  padding: 1px 6px;
+  background: var(--accent-tint);
+  border-radius: 4px;
+  color: var(--accent-ink);
+}
+
+.notif-type.is-system {
+  background: var(--mark-tint);
+  color: var(--mark-ink);
+}
+
+.notif-time {
+  color: var(--ink-4);
+}
+
+.notif-text {
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.notif-item.is-unread .notif-text {
+  color: var(--ink);
+}
+
+.notif-jump {
+  margin-top: 2px;
+  color: var(--accent);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.notif-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-top: 8px;
+  background: var(--mark);
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+}
+
+/* ---------- 加载更多 ---------- */
+.notif-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+
+.notif-end {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 骨架 ---------- */
+.notif-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: var(--px) dashed var(--line-2);
+  border-radius: var(--r-md);
+}
+
+.notif-skeleton__item {
+  display: flex;
+  gap: var(--space-3);
+  padding: 15px 16px;
+  border-bottom: var(--px) dashed var(--line);
+}
+
+.notif-skeleton__item:last-child {
+  border-bottom: 0;
+}
+
+.notif-skeleton__avatar {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  background: var(--sunken);
+  border-radius: var(--r-sm);
+  animation: notif-pulse 1.4s ease-in-out infinite;
+}
+
+.notif-skeleton__lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notif-skeleton__lines span {
+  height: 12px;
+  background: var(--sunken);
+  border-radius: 3px;
+  animation: notif-pulse 1.4s ease-in-out infinite;
+}
+
+.notif-skeleton__lines span:first-child {
+  width: 30%;
+}
+
+.notif-skeleton__lines span.is-short {
+  width: 70%;
+}
+
+@keyframes notif-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* 空态 / 错误态面板在列表区域内，需要一点内边距 */
+.nt-panel {
+  max-width: none;
+  padding: var(--space-6) var(--space-5);
+}
+
+/* ---------- 底部说明 ---------- */
+.page-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 12px 14px;
+  border: var(--px) dashed var(--line-2);
+  border-radius: var(--r-sm);
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.page-note__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 2px;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 760px) {
+  .notif-label {
+    width: 100%;
+  }
+
+  .notif-count {
+    margin-left: 0;
+  }
+
+  .notif-btn {
+    padding: 13px 12px 13px 15px;
+  }
+}

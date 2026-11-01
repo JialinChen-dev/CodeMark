@@ -1,0 +1,193 @@
+/* ============================================================
+   评论区
+   ------------------------------------------------------------
+   发表区是「编辑器现场」：墨边输入框 + 右下角主按钮。
+   输入框用等宽字体吗？不用 —— 评论是自然语言，等宽会显得像代码。
+   ============================================================ */
+
+.cs {
+  padding-top: var(--space-5);
+  border-top: var(--px) solid var(--ink);
+}
+
+.cs__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.cs__title {
+  font-size: var(--text-meta);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+}
+
+.cs__count {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 发表区 ---------- */
+.cs__compose {
+  margin-bottom: var(--space-5);
+}
+
+.cs__input {
+  width: 100%;
+  padding: var(--space-3);
+  background: var(--surface);
+  border: var(--px) solid var(--line-2);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+  resize: vertical;
+  transition: border-color var(--dur-fast) ease;
+}
+
+.cs__input:hover {
+  border-color: var(--ink-3);
+}
+
+.cs__input:focus {
+  border-color: var(--ink);
+  outline: none;
+  box-shadow: var(--sh-sm);
+}
+
+.cs__input.is-reply {
+  background: var(--surface);
+}
+
+.cs__compose-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.cs__hint {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 按钮：像素风小按钮 ---------- */
+.cs__btn {
+  padding: 6px 14px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--sh-sm);
+  transition:
+    transform var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.cs__btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--sh-md);
+}
+
+.cs__btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: var(--sh-press);
+}
+
+.cs__btn:disabled {
+  opacity: 0.45;
+}
+
+.cs__btn.is-ghost {
+  background: var(--surface);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-normal);
+}
+
+/* ---------- 列表 ---------- */
+.cs__loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+
+.cs__skeleton {
+  height: 14px;
+  width: 100%;
+  background: var(--sunken);
+  border-radius: 3px;
+  animation: cs-pulse 1.4s ease-in-out infinite;
+}
+
+.cs__skeleton:nth-child(2) {
+  width: 82%;
+}
+
+.cs__skeleton:nth-child(3) {
+  width: 64%;
+}
+
+@keyframes cs-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.cs__state {
+  padding: var(--space-6) 0;
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  text-align: center;
+}
+
+.cs__more {
+  padding: var(--space-5) 0 var(--space-2);
+  text-align: center;
+}
+
+/* ---------- 回复输入 ---------- */
+.cs__reply {
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  background: var(--sunken);
+  border: var(--px) solid var(--line-2);
+  border-left: 6px solid var(--accent);
+  border-radius: var(--r-sm);
+}
+
+.cs__reply-target {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.cs__reply-name {
+  color: var(--accent);
+  font-weight: var(--weight-medium);
+}
+
+.cs__reply-cancel {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--text-micro);
+}
+
+.cs__reply-cancel:hover {
+  color: var(--danger);
+}

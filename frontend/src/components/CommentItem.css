@@ -1,0 +1,144 @@
+/* ============================================================
+   单条评论
+   ------------------------------------------------------------
+   头像与「我」徽标用墨块 / 荧光笔，与全站印章语汇一致。
+   回复不做层层缩进，只用左侧 2px 竖线 —— 2 层时缩进白浪费横向空间。
+   ============================================================ */
+
+.cmt {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-bottom: 2px dashed var(--line);
+}
+
+.cmt:last-child {
+  border-bottom: 0;
+}
+
+/* 回复：左侧竖线表示「这是某条讨论的一部分」 */
+.cmt.is-reply {
+  padding-left: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-left: var(--px) solid var(--ink-4);
+  border-bottom: 0;
+}
+
+.cmt__avatar {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  object-fit: cover;
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+}
+
+.cmt__avatar.is-fallback {
+  display: grid;
+  place-items: center;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.cmt__body {
+  min-width: 0;
+}
+
+.cmt__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.cmt__author {
+  color: var(--ink);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-semibold);
+}
+
+/* 「我」的标记：荧光笔划过，与全站「状态用黄」的约定一致 */
+.cmt__badge {
+  padding: 0 4px;
+  background: var(--mark);
+  border-radius: 2px;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.cmt__arrow {
+  color: var(--ink-4);
+  font-size: var(--text-micro);
+}
+
+.cmt__reply-to {
+  color: var(--accent);
+  font-size: var(--text-micro);
+}
+
+.cmt__time {
+  margin-left: auto;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.cmt__text {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  /* 保留用户输入里的换行，但不解析 HTML（避免 XSS） */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cmt__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+
+.cmt__action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  transition: color var(--dur-fast) ease;
+}
+
+.cmt__action:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.cmt__action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cmt__action.is-danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.cmt__action.is-toggle {
+  color: var(--accent);
+}
+
+.cmt__replies {
+  grid-column: 2;
+  margin-top: var(--space-2);
+}
+
+.cmt__replies-loading {
+  padding: var(--space-2) 0;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}

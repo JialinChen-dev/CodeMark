@@ -1,0 +1,327 @@
+/* ============================================================
+   发布页
+   ------------------------------------------------------------
+   表单是一张「纸卡」，侧栏是三张说明卡。
+   表单里没有装饰性色块 —— 写东西的时候，界面越安静越好。
+   ============================================================ */
+
+.publish {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.publish-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 288px;
+  gap: 24px;
+  align-items: start;
+}
+
+.formcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: 26px 26px 22px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-md);
+}
+
+.publish__error {
+  padding: 9px 12px;
+  background: var(--danger-tint);
+  border: var(--px) solid var(--danger);
+  border-radius: var(--r-sm);
+  color: #991b1b;
+  font-size: 12.5px;
+}
+
+/* ---------- 字段 ---------- */
+.pub-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pub-field__label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ink);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.pub-field__req {
+  color: var(--danger);
+}
+
+.pub-field__opt {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-normal);
+}
+
+.pub-hint {
+  color: var(--ink-4);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.pub-counter {
+  flex: none;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.pub-counter.is-block {
+  align-self: flex-end;
+}
+
+/* ---------- 分段控件 ----------
+   比筛选片更重：这是主选择，选中态用荧光笔铺底 + 硬投影 */
+.seg {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+.seg__btn {
+  padding: 8px 16px;
+  background: var(--surface);
+  border: var(--px) solid var(--line-2);
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+  transition:
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
+}
+
+.seg__btn:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.seg__btn.is-on {
+  background: var(--mark);
+  border-color: var(--ink);
+  box-shadow: 2px 2px 0 0 var(--ink);
+  color: var(--ink);
+  font-weight: var(--weight-bold);
+}
+
+/* ---------- 标题行 ---------- */
+.pub-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pub-input-row .input {
+  flex: 1;
+}
+
+.input--title {
+  font-family: var(--font-ui);
+  font-size: 16px;
+  font-weight: var(--weight-medium);
+}
+
+.textarea {
+  min-height: 168px;
+  line-height: 1.85;
+  resize: vertical;
+}
+
+/* ---------- 标签 ---------- */
+.tagsel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ---------- 提交 ---------- */
+.pub-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: var(--space-4);
+  border-top: 2px dashed var(--line);
+}
+
+.pub-actions__note {
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 侧栏 ---------- */
+.publish-side {
+  position: sticky;
+  top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.side-card {
+  padding: 16px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-sm);
+}
+
+.side-card__title {
+  margin-bottom: 10px;
+  font-size: var(--text-meta);
+  font-weight: var(--weight-bold);
+}
+
+.side-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+/* 每条前面用「//」而不是圆点：延续代码注释的语汇 */
+.side-list li::before {
+  content: '// ';
+  color: var(--ink-4);
+  font-family: var(--font-code);
+}
+
+.side-list code {
+  padding: 0 4px;
+  background: var(--mark-tint);
+  border-radius: 3px;
+  color: var(--mark-ink);
+}
+
+.side-note {
+  padding: 12px 14px;
+  background: var(--stage);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-sm);
+  box-shadow: var(--sh-sm);
+  color: #c8cfea;
+  font-family: var(--font-code);
+  font-size: 12px;
+  line-height: 1.9;
+  white-space: pre;
+}
+
+.side-note .c2 {
+  color: #6e79a8;
+}
+
+.side-note .s {
+  color: var(--mark);
+}
+
+/* ---------- 成功页 ---------- */
+.done {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: clamp(48px, 10vh, 100px) var(--space-5);
+  text-align: center;
+}
+
+.done__mark {
+  display: inline-flex;
+  gap: 5px;
+  margin-bottom: var(--space-4);
+}
+
+.done__dot {
+  width: 6px;
+  height: 6px;
+  background: var(--success);
+}
+
+.done__dot:nth-child(2) {
+  opacity: 0.6;
+}
+
+.done__dot:nth-child(3) {
+  opacity: 0.3;
+}
+
+.done__title {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-title);
+}
+
+.done__detail {
+  color: var(--ink-3);
+  line-height: var(--leading-body);
+}
+
+.done__id {
+  padding: 1px 6px;
+  background: var(--sunken);
+  border-radius: 4px;
+  color: var(--ink-2);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+}
+
+.done__note {
+  margin: var(--space-4) auto 0;
+  max-width: 40ch;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  line-height: 1.7;
+}
+
+.done__actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1040px) {
+  .publish-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .publish-side {
+    position: static;
+    order: 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .formcard {
+    padding: 20px 18px 18px;
+  }
+
+  .publish-side {
+    grid-template-columns: 1fr;
+  }
+
+  .pub-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .pub-actions .btn {
+    width: 100%;
+  }
+}

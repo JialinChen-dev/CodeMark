@@ -338,7 +338,15 @@ export interface CreateCommentRequest {
   replyUserId?: ID
 }
 
-export type NotificationType = 1 | 2 | 3 // 1 点赞 2 评论 3 系统
+/**
+ * 通知类型：1 点赞 2 评论 3 系统 4 审核结果
+ *
+ * ⚠️ 4 是后端 Day24 加的 REVIEW 常量（`NotificationType.REVIEW = 4`）。
+ * 契约文档（frontend/docs/api.md 3.9）还停在 1-3，但真接口已经在发 4 了。
+ * 前端不认 4 的后果很具体：通知列表的类型标记是一块**空白**，
+ * 而且筛选器里根本没有「审核」这一项 —— 用户看得见通知，却分类不了。
+ */
+export type NotificationType = 1 | 2 | 3 | 4
 export type ReadStatus = 0 | 1
 
 export interface Notification {

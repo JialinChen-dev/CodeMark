@@ -1,0 +1,522 @@
+/* ============================================================
+   首页
+   ------------------------------------------------------------
+   Hero 是一张「贴在纸上的卡片」：方格底纹 + 四角墨色角标 +
+   右上角斜放的荧光笔色块。它是全站唯一同时出现这三种装饰的地方，
+   因为首页只需要一次自我介绍。
+   ============================================================ */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* ---------- Hero ---------- */
+.hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 30px;
+  align-items: center;
+  padding: 30px 32px 28px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-lg);
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--sunken) 1px, transparent 1px),
+    linear-gradient(90deg, var(--sunken) 1px, transparent 1px);
+  background-size: 22px 22px;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.hero::after {
+  content: '';
+  position: absolute;
+  top: -46px;
+  right: -40px;
+  width: 190px;
+  height: 190px;
+  background: var(--mark);
+  opacity: 0.28;
+  transform: rotate(22deg);
+  pointer-events: none;
+}
+
+.hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 四角角标：像素风里「取景框」比圆角更明确 */
+.corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  z-index: 2;
+}
+
+.corner i {
+  position: absolute;
+  background: var(--ink);
+}
+
+.corner--tl {
+  top: 8px;
+  left: 8px;
+}
+
+.corner--tl i {
+  width: 12px;
+  height: var(--px);
+  top: 0;
+  left: 0;
+}
+
+.corner--tl i + i {
+  width: var(--px);
+  height: 12px;
+  top: 0;
+  left: 0;
+}
+
+.corner--tr {
+  top: 8px;
+  right: 8px;
+}
+
+.corner--tr i {
+  width: 12px;
+  height: var(--px);
+  top: 0;
+  right: 0;
+}
+
+.corner--tr i + i {
+  width: var(--px);
+  height: 12px;
+  top: 0;
+  right: 0;
+}
+
+.corner--bl {
+  bottom: 8px;
+  left: 8px;
+}
+
+.corner--bl i {
+  width: 12px;
+  height: var(--px);
+  bottom: 0;
+  left: 0;
+}
+
+.corner--bl i + i {
+  width: var(--px);
+  height: 12px;
+  bottom: 0;
+  left: 0;
+}
+
+.corner--br {
+  bottom: 8px;
+  right: 8px;
+}
+
+.corner--br i {
+  width: 12px;
+  height: var(--px);
+  bottom: 0;
+  right: 0;
+}
+
+.corner--br i + i {
+  width: var(--px);
+  height: 12px;
+  bottom: 0;
+  right: 0;
+}
+
+.hero__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: 14px;
+  padding: 4px 10px;
+  background: var(--sunken);
+  border: var(--px) solid var(--ink);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+}
+
+.hero__kicker b {
+  color: var(--accent);
+  font-weight: var(--weight-bold);
+}
+
+/* 绿点 = 「在线/可用」；用 steps 跳变而不是渐隐，保持像素感 */
+.dot-live {
+  width: 8px;
+  height: 8px;
+  background: var(--success);
+  border-radius: 1px;
+  animation: dot-pulse 1.6s steps(2, end) infinite;
+}
+
+@keyframes dot-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.wordmark {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: clamp(38px, 5.4vw, 62px);
+  font-weight: var(--weight-bold);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.wordmark .m {
+  margin-left: 4px;
+  padding: 0 6px 2px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 4px;
+  color: var(--ink);
+}
+
+.caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 8px;
+  background: var(--ink);
+  vertical-align: -0.08em;
+  animation: caret-blink 1.05s steps(2, end) infinite;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.hero__tag {
+  margin: 0 0 22px;
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: 14px;
+}
+
+.hero__tag .c {
+  color: var(--ink-4);
+}
+
+/* ---------- 装饰令牌 ---------- */
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: 20px;
+}
+
+.token {
+  padding: 3px 8px;
+  background: var(--surface);
+  border: var(--px) solid var(--line-2);
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-family: var(--font-code);
+  font-size: 12px;
+  transition:
+    transform var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.token:hover {
+  transform: translateY(-2px);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.token--mark {
+  background: var(--mark-tint);
+  border-color: var(--ink);
+  color: var(--mark-ink);
+}
+
+/* ---------- 代码窗口 ---------- */
+.codewin {
+  overflow: hidden;
+  background: var(--stage);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-md);
+}
+
+.codewin__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--stage-2);
+  border-bottom: var(--px) solid var(--ink);
+}
+
+.codewin__bar i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.codewin__bar i:nth-child(1) {
+  background: var(--mark);
+}
+
+.codewin__bar i:nth-child(2) {
+  background: #7b86bd;
+}
+
+.codewin__bar i:nth-child(3) {
+  background: #3f4a7d;
+}
+
+.codewin__file {
+  margin-left: 8px;
+  color: var(--on-stage-dim);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.codewin__body {
+  padding: 12px 12px 14px;
+  color: #c8cfea;
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  line-height: 1.9;
+  counter-reset: ln;
+}
+
+.cl {
+  display: flex;
+  gap: 10px;
+  white-space: pre;
+}
+
+/* 行号：与编辑器一致地贴在左侧，弱化但不能缺 */
+.cl::before {
+  counter-increment: ln;
+  content: counter(ln);
+  flex: none;
+  width: 18px;
+  color: #4a5585;
+  text-align: right;
+}
+
+.codewin .k {
+  color: #ffb3d1;
+}
+
+.codewin .s {
+  color: var(--mark);
+}
+
+.codewin .f {
+  color: #7fe0c0;
+}
+
+.codewin .c2 {
+  color: #6e79a8;
+}
+
+.codewin .n {
+  color: #9fb4ff;
+}
+
+.cursor {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  background: var(--mark);
+  vertical-align: -2px;
+  animation: caret-blink 1.05s steps(2, end) infinite;
+}
+
+/* ---------- 区块标题 ---------- */
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.section-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-semibold);
+}
+
+/* 标题前的小黄方块：与登录卡片标题后的光标是同一枚印章 */
+.section-head h2::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--mark);
+  border: var(--px) solid var(--ink);
+  border-radius: 2px;
+}
+
+.feed__count {
+  margin-right: auto;
+  margin-left: var(--space-1);
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+.section-head__tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.tabs-group {
+  display: flex;
+  gap: 6px;
+}
+
+/* ---------- 标签行 ---------- */
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+/* ---------- 卡片网格 ---------- */
+.feed-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+/* ---------- 加载骨架 ---------- */
+.feed__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: var(--px) dashed var(--line-2);
+  border-radius: var(--r-md);
+}
+
+.feed__skeleton-cover {
+  height: 108px;
+  background: var(--sunken);
+  border-radius: 6px;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.feed__skeleton-line {
+  height: 12px;
+  background: var(--sunken);
+  border-radius: 3px;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.feed__skeleton-line.is-short {
+  width: 60%;
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ---------- 加载更多 / 到底 ---------- */
+.feed__more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-5);
+}
+
+.feed__end {
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}
+
+/* ---------- 页脚 ---------- */
+.home__footer {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 2px dashed var(--line);
+  text-align: center;
+  color: var(--ink-4);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  line-height: 1.9;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1120px) {
+  .feed-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1040px) {
+  /* 代码窗口只是氛围，窄屏优先保证搜索与内容可见 */
+  .hero {
+    grid-template-columns: 1fr;
+  }
+
+  .codewin {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .feed-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero {
+    padding: 22px 18px 20px;
+  }
+
+  .section-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .feed__count {
+    order: 3;
+    margin-left: 0;
+  }
+}

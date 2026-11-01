@@ -4,10 +4,7 @@ import { join, extname } from 'node:path'
 import type { Connect, Plugin } from 'vite'
 
 import { defineConfig, loadEnv } from 'vite'
-import vue from '@vitejs/plugin-vue'
-import AutoImport from 'unplugin-auto-import/vite'
-import Components from 'unplugin-vue-components/vite'
-import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
+import react from '@vitejs/plugin-react'
 
 /**
  * 让开发服务器支持 HTTP Range 请求（视频断点续播 / 进度条拖动）。
@@ -27,9 +24,16 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
  *   联调效率，而且现象很像"播放器坏了"，很难联想到 Range。
  *
  * 只处理视频扩展名，不碰 JS/CSS 等需要 Vite 转换的资源。
+ * 这段与框架无关，从 Vue 版原样搬过来，不要删。
  */
 function rangeRequestPlugin(): Plugin {
   const VIDEO_EXTENSIONS = new Set(['.mp4', '.webm', '.mov', '.m4v'])
+  const VIDEO_MIME: Record<string, string> = {
+    '.mp4': 'video/mp4',
+    '.m4v': 'video/mp4',
+    '.webm': 'video/webm',
+    '.mov': 'video/quicktime',
+  }
 
   return {
     name: 'codemark:range-requests',
@@ -60,6 +64,23 @@ function rangeRequestPlugin(): Plugin {
 
           // 无论是否带 Range，都要声明支持，否则浏览器不会认为可 seek
           res.setHeader('Accept-Ranges', 'bytes')
+          /*
+           * ⚠️ 必须显式给 Content-Type。
+           * 少了它，浏览器拿到的是一段「没有媒体类型」的二进制 ——
+           * Chrome 不会按扩展名猜，video.js 直接报 CODE:4
+           * (MEDIA_ERR_SRC_NOT_SUPPORTED)，表现是「播放器根本没渲染」。
+           * Vue 版没有这行，但那边由 sirv 兜底；React 版这里接管了整个
+           * 视频路由，兜底不存在了。E2E 的「seek 后弹幕出现」正是被这条卡住的。
+           */
+          res.setHeader('Content-Type', VIDEO_MIME[extname(url).toLowerCase()])
+          res.statusCode = 200
+
+          // HEAD 只要头，不写 body；否则浏览器会收到一个「有长度但没内容」的响应
+          if (req.method === 'HEAD') {
+            res.setHeader('Content-Length', String(size))
+            res.end()
+            return
+          }
 
           const range = req.headers.range
           if (!range) {
@@ -126,53 +147,21 @@ function rangeRequestPlugin(): Plugin {
 
 // 后端网关地址。开发期前端只发相对路径 /api，
 // 由这里代理到网关，浏览器视角是同源请求 → 完全不涉及跨域。
-// 漂移点 P7：端口不再写死，从仓库根 .env 的 GATEWAY_PORT 读（下面 defineConfig 里算出来）。
-
-/**
- * 仓库根的 `.env`（模板见 `.env.example`）—— 后端落盘根、Nginx 端口、
- * 前端媒体地址都从那里来，三端共用一份真源，避免「三处配置各自漂移」。
- *
- * ⚠️ 这里只用 `loadEnv` 读它，**没有设 `envDir`**。
- * 因为 `envDir` 是**整体替换**而不是追加：一旦指向仓库根，
- * `frontend/.env.development` 里的 VITE_USE_MOCK / VITE_API_BASE 就全读不到了
- * （Vite 的 .env、.env.local、.env.[mode] 都从 envDir 一个目录取）。
- * 后果是 dev 模式 MSW 不启用、未实现的接口全部打到真后端拿 404。
- * 前端专属变量留在 frontend/.env.development，共用变量走仓库根 —— 各归各。
- *
- * ⚠️ 第三参从 `'VITE_'` 改成 `''`：端口类键（GATEWAY_PORT / FRONTEND_PORT）
- * 刻意不带 VITE_ 前缀 —— 它们只在 dev server 进程内用，不该打进浏览器产物。
- * 这不会泄漏到客户端：暴露给 `import.meta.env` 的仍由 Vite 的 envPrefix 决定，默认只认 VITE_。
- */
+// 端口不再写死，从仓库根 .env 的 GATEWAY_PORT 读。
 const ENV_DIR = fileURLToPath(new URL('..', import.meta.url))
 
 export default defineConfig(({ mode }) => {
+  // 仓库根 .env 与本目录 .env.* 各归各：
+  // 这里只用 loadEnv 读根目录，**没有设 envDir**（envDir 是整体替换而非追加）。
   const env = loadEnv(mode, ENV_DIR, '')
 
-  // 端口真源在 .env（漂移点 P7）。.env 缺失时回落与 .env.example 相同的默认值，
-  // 这样「没有 .env 也能起」，而「有 .env 时只有一个地方改」。
   const GATEWAY_TARGET = `http://localhost:${env.GATEWAY_PORT || '8080'}`
+  // React 版已接管 frontend/（Vue 版归档在 frontend-vue/），
+  // 沿用仓库既有的 FRONTEND_PORT=5173，start-all 与 Nginx 都不需要改。
   const FRONTEND_PORT = Number(env.FRONTEND_PORT) || 5173
 
   return {
-    plugins: [
-      vue(),
-      rangeRequestPlugin(),
-      // 自动导入 Vue / Router / Pinia 的 API，减少样板 import
-      AutoImport({
-        imports: ['vue', 'vue-router', 'pinia'],
-        // Element Plus 的 ElMessage / ElMessageBox 等函数式组件需要显式解析
-        // 原因：它们不是模板里出现的标签，无法被 Components 插件识别
-        resolvers: [ElementPlusResolver()],
-        dts: 'src/types/auto-imports.d.ts',
-        eslintrc: { enabled: false },
-      }),
-      // 按需引入 Element Plus 组件
-      Components({
-        resolvers: [ElementPlusResolver()],
-        dts: 'src/types/components.d.ts',
-        dirs: ['src/components'],
-      }),
-    ],
+    plugins: [react(), rangeRequestPlugin()],
 
     resolve: {
       alias: {
@@ -192,18 +181,14 @@ export default defineConfig(({ mode }) => {
          * 里面那个仍被写入进程锁定的 .tmp 文件，Windows 上直接抛
          * `EBUSY: resource busy or locked` —— 而这个错误会**让整个 dev server 退出**，
          * 表现为"改了一下样式，页面突然打不开了"，非常难联想。
-         *
-         * 忽略这些目录即可彻底避免。
          */
         ignored: [
           '**/.*.tmpdir/**',
           '**/*.tmpdir/**',
           '**/.e2e-profile/**',
           '**/.pnpm-store/**',
-          // 二进制媒体不要监听。
-          // 踩过的坑：public/ 下的大文件（视频样本）在被写入的同时
-          // 被 Vite 的 watcher 打开，Windows 直接抛 EBUSY 让 dev server 退出。
-          // 这类文件在开发期也不需要热更新（页面刷新时会重新请求）。
+          // 二进制媒体不要监听：Windows 上写入同时被 watcher 打开会抛 EBUSY，
+          // 让 dev server 直接退出。开发期也不需要热更新它们。
           '**/*.mp4',
           '**/*.webm',
           '**/*.mov',
@@ -238,19 +223,9 @@ export default defineConfig(({ mode }) => {
         output: {
           // 把体积大且不常变的库拆出来，改善二次加载
           manualChunks: {
-            vue: ['vue', 'vue-router', 'pinia'],
-            element: ['element-plus'],
-            /**
-             * video.js 单独成块。
-             *
-             * 不拆的话它会被 rollup 并进 ContentDetailView 那个 chunk ——
-             * 实测详情页 chunk 涨到 732KB（gzip 221KB），
-             * 而 video.js 只被视频详情页用到，进首页也要付这个代价。
-             * 拆开后它是独立文件，浏览器按需加载并能长期缓存。
-             *
-             * 只列入口 'video.js'，不要把它的内部模块逐个列出来 ——
-             * 那样反而容易和路由分包打架。
-             */
+            react: ['react', 'react-dom'],
+            // 详情页已接入 VideoPlayer，video.js 不再被 tree-shake ——
+            // 单独成块，让只看图文详情的用户不必重复下载播放器
             videojs: ['video.js'],
           },
         },
@@ -263,4 +238,3 @@ export default defineConfig(({ mode }) => {
     },
   }
 })
-

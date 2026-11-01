@@ -1,0 +1,162 @@
+/* ============================================================
+   Video.js 皮肤对齐（全局）
+   ------------------------------------------------------------
+   必须是全局样式：video.js 生成的 DOM 不参与 React 渲染，
+   CSS 模块/作用域都碰不到它内部的多层结构。
+
+   设计立场：播放器是全站唯一的深色区域（--stage），
+   控件也必须服从它 —— 默认皮肤是亮蓝按钮 + 灰底，
+   放在这里会像「贴了个别人的插件」。所以只重设颜色与几何，
+   不改控件布局（布局是 video.js 调过的，动它容易出进度条错位）。
+   ============================================================ */
+
+.cm-player {
+  width: 100%;
+  height: 100%;
+}
+
+/* video.js 的播放器根（内层 div）：无论它保留 data-vjs-player 还是被改名成
+   video-js，都必须填满外层容器 —— 外层负责定位（如 .stage__player 的 inset:0） */
+.cm-player > div {
+  width: 100%;
+  height: 100%;
+}
+
+.video-js {
+  /* 圆角跟随成组容器档；像素风下不用胶囊 */
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  font-family: var(--font-ui);
+  /* 进度条高度：默认 3px 太细，视频内容本就暗，需要更明确的操作提示 */
+  --vjs-progress-h: 4px;
+}
+
+/* 进度条底槽：默认半透明黑，改成用暗区色阶，视觉上更贴合 */
+.video-js .vjs-progress-control {
+  font-size: var(--vjs-progress-h);
+}
+
+.video-js .vjs-progress-holder {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+/* 缓冲条：比播放条暗一档，用户能看出「还有多少没加载」 */
+.video-js .vjs-load-progress {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* 已播放部分用品牌强调色：与全站链接、按钮同源 */
+.video-js .vjs-play-progress {
+  background-color: var(--accent);
+}
+
+/* hover 时进度条变高 —— 让用户更容易瞄准。
+   只在 hover 变，静止态保持细，避免控制条显得笨重。 */
+.video-js:hover .vjs-progress-holder {
+  font-size: calc(var(--vjs-progress-h) * 1.75);
+}
+
+/* 中央大播放按钮：改成方形并用荧光笔黄。
+   黄色在这里的语义是「标记/主行动」——全站唯一敢大面积用黄的地方 */
+.video-js .vjs-big-play-button {
+  border-radius: var(--r-sm);
+  background-color: var(--mark);
+  color: var(--ink);
+  border: var(--px) solid var(--ink);
+  width: 68px;
+  height: 68px;
+  line-height: 64px;
+  margin-left: -34px;
+  margin-top: -34px;
+  box-shadow: var(--sh-md);
+  transition:
+    transform var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.video-js:hover .vjs-big-play-button,
+.video-js .vjs-big-play-button:focus {
+  background-color: var(--mark);
+  transform: scale(1.04);
+}
+
+/* 播放/暂停图标是 Font Awesome 字体，染成墨色才看得见 */
+.video-js .vjs-big-play-button .vjs-icon-placeholder {
+  color: var(--ink);
+}
+
+/* 控制条背景：默认渐变太重，改为与暗区同族的深靛 */
+.video-js .vjs-control-bar {
+  background-color: rgba(23, 29, 54, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  /* 弹幕层叠在播放画面之上，控制条必须始终在它之下 ——
+     万一弹幕层样式被改坏，控制条至少不会被盖住导致无法拖进度。 */
+  z-index: 2;
+}
+
+/* 按钮常态不刺眼，hover 才亮起 */
+.video-js .vjs-control:focus-visible,
+.video-js .vjs-control:hover {
+  color: var(--mark);
+}
+
+.video-js .vjs-control:focus-visible .vjs-icon-placeholder {
+  color: var(--mark);
+}
+
+/* 音量面板与进度条对齐 */
+.video-js .vjs-volume-panel {
+  align-items: center;
+}
+
+/* 时间显示用等宽字体：时间数字宽度会随秒数变化，
+   用比例字体时控制条会随播放轻微抖动（这是很显眼的廉价感来源） */
+.video-js .vjs-time-control {
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+  line-height: 3.4em;
+  padding: 0 4px;
+}
+
+/* 加载中的 spinner：默认转得太快很焦躁 */
+.video-js .vjs-loading .vjs-loading-circle {
+  animation: vjs-spin 0.9s linear infinite;
+}
+
+@keyframes vjs-spin {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* 菜单（倍速、画质）：默认是亮底，在暗区里像贴纸 */
+.video-js .vjs-menu-button-popup .vjs-menu .vjs-menu-content {
+  background-color: var(--stage-2);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--r-sm);
+}
+
+.video-js .vjs-menu li.vjs-selected,
+.video-js .vjs-menu li.vjs-selected:focus {
+  background-color: var(--accent);
+  color: #fff;
+}
+
+.video-js .vjs-menu li:hover,
+.video-js .vjs-menu li:focus {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* 错误提示层：video.js 默认是白底红字，改成暗区风格 */
+.video-js .vjs-error .vjs-error-display .vjs-error-details {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* 焦点环在暗区里用浅色，否则深蓝描边等于看不见 */
+.video-js .vjs-control:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 1px;
+}

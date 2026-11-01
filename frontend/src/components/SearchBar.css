@@ -1,0 +1,52 @@
+/* ============================================================
+   像素搜索框
+   ============================================================ */
+
+.searchbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-sm);
+}
+
+.searchbar:focus-within {
+  box-shadow:
+    var(--sh-sm),
+    0 0 0 3px var(--mark-tint);
+}
+
+.searchbar > svg {
+  flex: none;
+  color: var(--ink);
+}
+
+.searchbar input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 14px;
+}
+
+.searchbar input::placeholder {
+  color: var(--ink-4);
+}
+
+.kbd {
+  flex: none;
+  padding: 2px 6px;
+  background: var(--sunken);
+  border: var(--px) solid var(--line-2);
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  color: var(--ink-2);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+}

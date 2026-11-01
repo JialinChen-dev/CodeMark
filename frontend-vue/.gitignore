@@ -1,0 +1,42 @@
+node_modules
+dist
+dist-ssr
+*.local
+
+# 编辑器
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# 日志
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 依赖缓存（沙箱环境要求落在工作区内）
+.npm-cache
+
+# MSW 生成的 Service Worker 由 `msw init` 产出，可复现，不入库
+public/mockServiceWorker.js
+
+# 端到端验证脚本的产物与残留（数据目录已在脚本里改到系统临时目录，
+# 这里只是防止早期版本留下的目录被误提交）
+.e2e-profile
+e2e-*.png
+
+# 自动生成的类型声明
+src/types/auto-imports.d.ts
+src/types/components.d.ts
+
+# Vite 在加载 vite.config.ts 时会为每次热更新生成一个带时间戳的临时模块
+# （config 文件变更 → 重新编译 → 留下 .timestamp-xxx.mjs）。正常会被清掉，
+# 但 vite 进程被强杀时会残留几十个，所以必须忽略。
+vite.config.ts.timestamp-*.mjs

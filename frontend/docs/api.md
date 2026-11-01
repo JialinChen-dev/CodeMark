@@ -1043,7 +1043,7 @@ DELETE /api/interaction/likes/{contentId}   取消点赞
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `liked` | boolean | 操作后的状态 |
-| `likeCount` | int | 操作后的最新总数 |
+| `likeCount` | int | 操作后的计数。⚠️ Day33 起计数可能异步更新：返回的是**读取时已知的值**，可能不含本次事件（前端请保留乐观状态） |
 
 ```jsonc
 { "code": 200, "msg": "success", "data": { "liked": true, "likeCount": 43 } }
@@ -1336,25 +1336,31 @@ GET /api/interaction/notifications?page=1&size=10&isRead=&type=
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `isRead` | int | ❌ | `0` 未读 `1` 已读；不传返回全部 |
-| `type` | int | ❌ | `1` 点赞 `2` 评论 `3` 系统 |
+| `type` | int | ❌ | `1` 点赞 `2` 评论 `3` 系统 `4` 审核结果 |
 
 **响应**：分页结构，`records` 为 `Notification[]`
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `id` | string | 通知 ID |
-| `type` | int | `1` 点赞 `2` 评论 `3` 系统 |
+| `type` | int | `1` 点赞 `2` 评论 `3` 系统 `4` 审核结果 |
 | `content` | string | 通知文案，≤255 字符 |
-| `relatedId` | string \| null | 关联业务 ID（内容 ID / 评论 ID）；对应库列名 `biz_id` |
-| `sender` | object \| null | 触发者 `{ id, nickname, avatar }`；系统通知为 `null`。对应库列名 `actor_id`（**NOT NULL，系统通知用 `0` 哨兵值**） |
+| `relatedId` | string \| null | 关联业务 ID（**内容 ID**，前端跳转依据）；对应库列名 `related_id`。评论通知的「哪条评论」另存 `biz_sub_id`，不在这里 |
+| `sender` | object \| null | 触发者 `{ id, nickname, avatar }`；`type=3` 系统通知为 `null`，`type=4` 审核通知为执行审核的管理员。对应库列名 `actor_id`（**NOT NULL，系统通知用 `0` 哨兵值**） |
 | `isRead` | int | `0` 未读 `1` 已读 |
 | `createdAt` | string | ISO-8601 |
 
+> **type=4（审核结果）**：后端 Day24 新增了 `NotificationType.REVIEW = 4`，
+> 审核通过 / 驳回都会写一条，`relatedId` 为被审内容，`sender` 是执行审核的管理员。
+> 前端通知页已支持该类型（类型标记「审核」+ 筛选 `type=4`）。
+>
 > **表结构补充（Day23 定稿）**：`notification` 表在 `related_id` 之外**必须另有 `actor_id` 列**。
 > 原因见下方第 6 条业务规则 —— 去重键需要"触发者"，缺这一列则「我先点赞占位 → 别人点赞我收不到」。
 > `actor_id` **不能可空**：MySQL 唯一索引不认为两个 `NULL` 互为重复（`tag.deleted_at` 已踩过一次），
 > 系统通知统一用 `actor_id = 0` 作为哨兵值。
-> 唯一索引 `(receiver_id, type, biz_id, actor_id)` —— **索引的列集合就是"同一件事"的定义**。
+> 唯一索引 `(receiver_id, type, related_id, actor_id, biz_sub_id)` —— **索引的列集合就是"同一件事"的定义**。
+> 第五列 `biz_sub_id` 是后补的：缺它，「同一个人对同一条内容的多条评论」会被压成一条。
+> Day33 起通知可走 Kafka 异步落库（开关 `CODEMARK_KAFKA_ENABLED`），幂等仍由这条索引保证。
 > 触达方式（拉/推）的完整演进见 [7.1](#71-通知触达今天为什么做拉二期怎么做推)。
 
 > **前瞻设计**：`sender` 内联，让通知列表能直接显示头像昵称，不需要按 `relatedId` 再查一次。`relatedId` 是**前端跳转的依据**（点通知跳对应内容），但通知表本身不含内容标题——前端跳转后由内容详情接口补全。
@@ -1389,8 +1395,9 @@ PUT /api/interaction/notifications/read-all                全部已读
 > 1. **四个接口全部要求登录**（`isRead` 无「公开可看」的中间状态），
 >    未认证返回 `401`，前端会统一跳登录页。
 > 2. **响应里的 `sender` 内联**（`{ id, nickname, avatar }`），
->    **系统通知的 `sender` 必须是 `null` 而不是空对象** ——
+>    **`type=3` 系统通知的 `sender` 必须是 `null` 而不是空对象** ——
 >    前端用它判断"这条有没有触发者"，空对象会让头像区渲染成一个空白方块。
+>    `type=4` 审核通知则相反：`sender` 是真实管理员（谁审的谁负责，可追溯）。
 > 3. **非法筛选参数按"未传"处理，不要按默认值兜底**：
 >    `?isRead=`（空串）必须等同于查全部，不能变成 `isRead=0`（只查未读）。
 >    这个区别在界面上表现为"已读通知丢了"。

@@ -1,0 +1,135 @@
+/* ============================================================
+   码刻 CodeMark — 设计令牌
+   ------------------------------------------------------------
+   设计立场：荧光笔标记 × 代码编辑器。
+   品牌名 CodeMark 即「刻下标记」——全站唯一的大胆元素是
+   荧光笔黄（--cm-mark），用在标记、选中、悬停扫过；
+   其余保持冷白纸面 + 深靛墨色的克制，让黄色每次出现都有分量。
+
+   刻意避开两套「AI 生成页面」的模板化配色：
+     ✗ 暖米底 #F4F1EA + 陶土色 #D97757 + 高对比衬线标题
+     ✗ 近黑底 + 单一荧光绿/朱红强调
+   ============================================================ */
+
+:root {
+  /* ---------- 颜色：靛墨与冷纸 ---------- */
+  --cm-ink: #1c2340; /* 主文本。深靛而非纯黑，与视频暗区同族 */
+  --cm-ink-2: #454d6e; /* 次级文本 */
+  --cm-ink-3: #6b7292; /* 元信息：时间、计数、辅助说明 */
+  --cm-ink-4: #9ba1b8; /* 占位符、禁用态 */
+
+  --cm-paper: #f6f7f9; /* 页面底。冷白，避免纯白刺眼 */
+  --cm-surface: #ffffff; /* 卡片/输入框，比底色亮一档形成层次 */
+  --cm-surface-sunken: #eff1f6; /* 下沉区：代码块、引用 */
+
+  /* ---------- 线条：本设计的分割手段（替代阴影） ---------- */
+  --cm-line: #e4e7ee; /* 常规分割线 */
+  --cm-line-soft: #eceef4; /* 极轻分割，用于列表项之间 */
+  --cm-line-strong: #d2d6e2; /* 强调边界：输入框 hover、表格头 */
+
+  /* ---------- 主张色：荧光笔黄（mark） ----------
+     品牌签名。只承担「标记」语义：悬停扫过、选中态、发布入口、
+     待处理徽标。大面积铺黄是禁区 —— 荧光笔永远画在字下面。 */
+  --cm-mark: #ffd84c;
+  --cm-mark-soft: rgba(255, 216, 76, 0.4); /* 扫过时的浅层 */
+  --cm-mark-tint: #fff3c9; /* 浅底标记 */
+  --cm-mark-ink: #6b5200; /* 黄底上的文字色 */
+
+  /* ---------- 强调色：编辑蓝（动作与链接） ---------- */
+  --cm-accent: #3a5bff;
+  --cm-accent-hover: #2e4ae6;
+  --cm-accent-active: #263fcc;
+  --cm-accent-tint: #e3e9ff; /* 浅底：选中项、标签背景 */
+  --cm-accent-tint-2: #f1f4ff; /* 极浅底：hover 行 */
+  --cm-accent-ink: #2b3fb0; /* 浅底上的文字色 */
+
+  /* ---------- 状态色：琥珀（只用于「状态」语义） ----------
+     已并入主张色体系：琥珀即荧光笔黄的状态形态。
+     语义：审核中 / 待处理 / 未读 —— 「让每一点成长被看见」。 */
+  --cm-signal: #ffd84c;
+  --cm-signal-tint: #fff3c9;
+  --cm-signal-ink: #6b5200;
+
+  /* ---------- 语义色 ---------- */
+  --cm-danger: #dc2626;
+  --cm-danger-tint: #fef2f2;
+  --cm-success: #18b981;
+  --cm-success-tint: #e2f7ef;
+
+  /* ---------- 辅助角色色 ----------
+     green = 成长（打卡、成功）；pink = 互动（弹幕、点赞反馈）。
+     它们是配角，不参与页面结构着色。 */
+  --cm-green: #18b981;
+  --cm-pink: #ff6b9d;
+
+  /* ---------- 视频暗区 ----------
+     全站唯一的深色区域。弹幕浮于其上，成为视觉焦点。
+     结构含义：这里是你消费内容的地方，其余是你记录的地方。 */
+  --cm-stage: #171d36;
+  --cm-stage-2: #232a4d;
+
+  /* ---------- 字体 ----------
+     不使用外链字体：本机已确认可用的是
+       Consolas（等宽）、Microsoft YaHei / Noto Sans SC（中文）
+     JetBrains Mono / Cascadia Code 本机没有，放进降级链但不作依赖。 */
+  --cm-font-ui:
+    'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC', -apple-system,
+    BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  --cm-font-code:
+    Consolas, 'Cascadia Code', 'JetBrains Mono', 'Courier New', ui-monospace,
+    monospace;
+
+  /* ---------- 字阶 ----------
+     中文比西文需要更大行高。正文 1.75 是中文阅读舒适区。 */
+  --cm-text-display: 30px;
+  --cm-text-title: 22px;
+  --cm-text-heading: 17px;
+  --cm-text-body: 15px;
+  --cm-text-meta: 13px;
+  /* 12px 对中文偏小（汉字笔画在小字号下会糊成一团，不像拉丁字母那样耐缩）。
+     等宽字体在 Windows 上也没有 hinting 优势，所以定在 13px。 */
+  --cm-text-micro: 13px;
+
+  --cm-leading-display: 1.3;
+  --cm-leading-title: 1.4;
+  --cm-leading-body: 1.75; /* 中文正文 */
+  --cm-leading-meta: 1.55;
+
+  --cm-weight-normal: 400;
+  --cm-weight-medium: 500;
+  --cm-weight-semibold: 600;
+
+  /* 中文正文行宽上限。内容平台正文要铺开读：56ch ≈ 28 个汉字/行，
+     长文阅读的舒适上限，比老版 46ch 宽出一截 */
+  --cm-measure: 56ch;
+
+  /* ---------- 间距：8px 基准 ---------- */
+  --cm-space-1: 4px;
+  --cm-space-2: 8px;
+  --cm-space-3: 12px;
+  --cm-space-4: 16px;
+  --cm-space-5: 24px;
+  --cm-space-6: 32px;
+  --cm-space-7: 48px;
+  --cm-space-8: 64px;
+
+  /* ---------- 圆角：按层级分级 ----------
+     交互元素 8px、成组容器 14px —— 圆角大小编码元素层级，
+     而不是全站同一个值（那是 SaaS 卡片套件的破绽）。 */
+  --cm-radius: 8px;
+  --cm-radius-lg: 14px;
+  --cm-radius-pill: 999px;
+
+  /* ---------- 布局 ----------
+     外壳 1440：内容平台要撑满宽屏，两侧留白只留呼吸缝，
+     不做「一柱擎天」的窄文档版心 */
+  --cm-shell-max: 1440px;
+  --cm-main-width: 780px;
+  --cm-rail-width: 280px;
+  --cm-header-h: 60px;
+
+  /* ---------- 阴影 ----------
+     静息态用线不用影；阴影只给两层：悬停抬起的卡片、浮起的弹层。 */
+  --cm-shadow-pop: 0 4px 16px rgba(28, 35, 64, 0.12);
+  --cm-shadow-lift: 0 14px 30px -12px rgba(28, 35, 64, 0.22);
+}

@@ -1,0 +1,182 @@
+/* ============================================================
+   应用外壳：左侧 88px 导航 + 右侧主区
+   ------------------------------------------------------------
+   类名刻意保持全局、保持稳定（.shell / .rail / .rail__item…）：
+   Phase 5 的 e2e 要按类名定位，改成 hash 化类名会让断言全部失配。
+   ============================================================ */
+
+.shell {
+  max-width: var(--shell-max);
+  margin: 0 auto;
+  padding: 22px var(--gutter) 64px;
+  display: flex;
+  gap: 26px;
+  align-items: flex-start;
+}
+
+/* ---------- 左侧导航 ---------- */
+.rail {
+  position: sticky;
+  top: 22px;
+  width: var(--rail-w);
+  flex: 0 0 var(--rail-w);
+  height: fit-content;
+  padding: 12px 0 14px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  z-index: var(--z-rail);
+}
+
+/* 墨底黄块 = 编辑器暗底亮字的语义。
+   外面那圈黄色的"双描边"是整个站唯一一处环形装饰 —— 因为它是 logo */
+.rail__logo {
+  width: 40px;
+  height: 40px;
+  margin: 2px 0 10px;
+  background: var(--ink);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  box-shadow:
+    0 0 0 var(--px) var(--ink),
+    0 0 0 4px var(--mark);
+}
+
+.rail__logo svg {
+  display: block;
+}
+
+.rail__item {
+  position: relative;
+  width: 64px;
+  padding: 9px 0 7px;
+  border: var(--px) solid transparent;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ink-2);
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.rail__item:hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+/* 选中态 = 荧光笔整块划过：黄底 + 墨边 + 硬投影，像一枚贴上去的标签 */
+.rail__item.is-active {
+  background: var(--mark);
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: 2px 2px 0 0 var(--ink);
+}
+
+.rail__label {
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  letter-spacing: 0.04em;
+}
+
+/* 未读数：墨底黄字的小方块，与铃铛图形贴住角落。
+   不用红色 —— 红在本站专属「错误/危险」，拿它做未读会让导航看起来一直在报错 */
+.rail__badge {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  background: var(--ink);
+  color: var(--mark);
+  font-family: var(--font-code);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  border-radius: 4px;
+}
+
+.rail__sep {
+  width: 40px;
+  height: var(--px);
+  background: var(--line-2);
+  margin: 6px 0;
+}
+
+.rail__avatar {
+  width: 34px;
+  height: 34px;
+  margin-top: var(--space-1);
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--mark);
+  border-radius: var(--r-sm);
+  font-family: var(--font-code);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-bold);
+}
+
+.rail__login {
+  margin-top: var(--space-1);
+  padding: 5px 8px;
+  background: var(--mark);
+  color: var(--ink);
+  border: var(--px) solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 2px 2px 0 0 var(--ink);
+  font-family: var(--font-code);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-bold);
+}
+
+/* ---------- 主区 ---------- */
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* ---------- 窄屏：导航转横向，顶到最上面 ----------
+   竖排导航的价值是「宽屏上不占高度」，窄屏上这个前提不成立，
+   所以反过来：横向一条、贴顶、图标撑满一行 */
+@media (max-width: 760px) {
+  .shell {
+    flex-direction: column;
+    padding: 16px 16px 48px;
+    gap: 18px;
+  }
+
+  .rail {
+    position: static;
+    width: 100%;
+    flex: none;
+    flex-direction: row;
+    justify-content: space-around;
+    padding: var(--space-2);
+    border-radius: var(--r-md);
+  }
+
+  .rail__logo {
+    margin: 0;
+  }
+
+  /* 窄屏隐藏分隔线与账号块：横向一条放不下，
+     账号入口由「我的」导航项承担 */
+  .rail__sep,
+  .rail__avatar,
+  .rail__login {
+    display: none;
+  }
+}

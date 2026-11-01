@@ -1,0 +1,89 @@
+/* ============================================================
+   确认对话框
+   ------------------------------------------------------------
+   遮罩用墨色半透明（而不是纯黑）：与暗区同族，看起来是同一种墨的浓度。
+   对话框本身是一张贴在纸面上的卡：直角 + 墨边 + 大硬投影。
+   ============================================================ */
+
+.dlg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  display: grid;
+  place-items: center;
+  padding: var(--gutter);
+  background: rgba(23, 29, 54, 0.55);
+}
+
+.dlg {
+  width: min(420px, 100%);
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-lg);
+  animation: dlg-in var(--dur-base) var(--ease-out);
+}
+
+@keyframes dlg-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.dlg__title {
+  font-size: var(--text-heading);
+  margin-bottom: var(--space-2);
+}
+
+.dlg__message {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.dlg__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.dlg__btn {
+  padding: 6px 14px;
+  background: var(--surface);
+  border: var(--px) solid var(--ink);
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: var(--text-meta);
+  box-shadow: var(--sh-sm);
+  transition:
+    transform var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.dlg__btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--sh-md);
+}
+
+.dlg__btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: var(--sh-press);
+}
+
+.dlg__btn.is-primary {
+  background: var(--mark);
+}
+
+.dlg__btn.is-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.dlg__btn:disabled {
+  opacity: 0.5;
+}

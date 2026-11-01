@@ -1,7 +1,12 @@
-import type { FormItemRule } from 'element-plus'
-
-/**
- * 表单校验规则
+﻿/**
+ * 表单校验规则（框架中立）
+ * ------------------------------------------------------------
+ * 原实现直接复用 Element Plus 的 `FormItemRule` 类型，迁移到 React 后
+ * Element Plus 不复存在，因此这里改成一份自有声明：字段含义与 Vue 版
+ * 逐项对应（required / min / max / pattern / message / trigger / validator），
+ * 后续由表单适配层（React Hook Form 或 Ant Design Form）消费。
+ *
+ * 只改类型来源，**规则数值一个都没动** —— 它们必须与后端 DTO 注解一致。
  * ------------------------------------------------------------
  * 这些规则必须与后端 DTO 注解严格一致，否则会出现
  * 「前端放过去、后端 400」的经典撕扯：
@@ -14,26 +19,41 @@ import type { FormItemRule } from 'element-plus'
  * 彻底消除两端漂移。见 docs/api.md 第 7 节。
  */
 
-export const USERNAME_RULE: FormItemRule = {
+/** 单条字段校验规则。形状与 Element Plus 的 FormItemRule 对齐，但不依赖它 */
+export interface FieldRule {
+  required?: boolean
+  min?: number
+  max?: number
+  pattern?: RegExp
+  message?: string
+  trigger?: 'blur' | 'change'
+  validator?: (
+    rule: FieldRule,
+    value: string,
+    callback: (error?: Error) => void,
+  ) => void
+}
+
+export const USERNAME_RULE: FieldRule = {
   required: true,
   message: '请输入用户名',
   trigger: 'blur',
 }
 
-export const USERNAME_LENGTH_RULE: FormItemRule = {
+export const USERNAME_LENGTH_RULE: FieldRule = {
   min: 3,
   max: 32,
   message: '用户名长度需在 3 到 32 个字符之间',
   trigger: 'blur',
 }
 
-export const PASSWORD_RULE: FormItemRule = {
+export const PASSWORD_RULE: FieldRule = {
   required: true,
   message: '请输入密码',
   trigger: 'blur',
 }
 
-export const PASSWORD_LENGTH_RULE: FormItemRule = {
+export const PASSWORD_LENGTH_RULE: FieldRule = {
   min: 6,
   max: 32,
   message: '密码长度需在 6 到 32 个字符之间',
@@ -50,20 +70,20 @@ export const PASSWORD_LENGTH_RULE: FormItemRule = {
  */
 export const PHONE_PATTERN = /^1[3-9]\d{9}$/
 
-export const PHONE_RULE: FormItemRule = {
+export const PHONE_RULE: FieldRule = {
   pattern: PHONE_PATTERN,
   message: '请输入有效的手机号',
   trigger: 'blur',
 }
 
-export const NICKNAME_RULE: FormItemRule = {
+export const NICKNAME_RULE: FieldRule = {
   max: 64,
   message: '昵称最多 64 个字符',
   trigger: 'blur',
 }
 
 /** 确认密码：需要与 password 字段联动，因此做成工厂函数 */
-export function confirmPasswordRule(getPassword: () => string): FormItemRule {
+export function confirmPasswordRule(getPassword: () => string): FieldRule {
   return {
     required: true,
     trigger: 'blur',
