@@ -13,7 +13,7 @@
 ### 1.2 能力目标
 
 - 后端：掌握SpringCloud微服务架构设计、多级缓存、分布式锁、消息队列、限流降级、实时通信等高并发核心技术
-- 前端：基于Vue3快速完成ToC产品交互开发，熟悉vibe coding高效开发模式
+- 前端：基于React 18 + TypeScript快速完成ToC产品交互开发，熟悉组件化、状态管理（Zustand）与vibe coding高效开发模式
 - 产品：建立从用户痛点到功能落地的决策逻辑，理解MVP原则与差异化竞争思维
 
 ------
@@ -84,7 +84,7 @@
 | 实时通信   | WebSocket（STOMP协议）                    | Spring原生封装，快速实现弹幕实时推送                         |
 | 视频方案   | 前端Video.js + 后端Nginx静态代理          | MVP阶段轻量实现，不做转码，支持断点续播                      |
 | 部署方案   | Docker + Docker Compose                   | 已有基础，一键编排部署，方便演示与迁移                       |
-| 前端技术   | Vue3 + Vite + Element Plus + vue3-danmaku | 生态成熟，vibe coding效率最高，弹幕组件开箱即用              |
+| 前端技术   | React 18 + Vite + TypeScript + Zustand + react-router + MSW + video.js | 生态成熟、类型安全，自研像素风设计令牌与弹幕调度，vibe coding效率高 |
 
 ### 5.2 微服务拆分（4核心服务）
 

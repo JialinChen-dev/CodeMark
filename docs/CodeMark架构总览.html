@@ -239,7 +239,7 @@
     <ol>
       <li>区别于传统 CRUD/博客练手项目，严格按领域驱动拆分 <b>4 个微服务</b>，独立分库、网关治理、服务隔离，是真正的企业级微服务；</li>
       <li>业务天然驱动高并发：热点内容峰值访问、弹幕秒级并发写入、点赞高频更新，<b>不为堆技术硬塞场景</b>；</li>
-      <li>接口契约先行：<b>api.md 前后端唯一真源</b>，前端按契约 + MSW Mock 先行完成（310 项单测、220 项 e2e 全绿），后端补齐即自动接上，前端零改动；</li>
+      <li>接口契约先行：<b>api.md 前后端唯一真源</b>，前端按契约 + MSW Mock 先行完成（421 项单测、229 项 e2e 全绿），后端补齐即自动接上，前端零改动；</li>
       <li>架构预埋 Kafka 事件总线与 AI 能力接口，二期 Agent（创作辅助、智能答疑、学习路径推荐）可无缝融入。</li>
     </ol>
   </div>
@@ -340,7 +340,7 @@
 
     <div class="lbl t-blue gr1">客户端层</div>
     <div class="main full gr1"><div class="panel p-blue">
-      <div class="pill pb-blue">客户端网站<span>Vue3 + Vite + Element Plus + Pinia</span></div>
+      <div class="pill pb-blue">客户端网站<span>React 18 + Vite + TypeScript + Zustand + MSW</span></div>
     </div></div>
 
     <div class="lbl t-green gr2 sep">接入层</div>
@@ -409,11 +409,12 @@
       <tr><td class="k">Sentinel</td><td class="v">限流降级（第 7 周接入）</td></tr>
       <tr><td class="k">Nginx</td><td class="v">1.30.5（静态媒体直出 · Range 断点续传）</td></tr>
       <tr><td class="k">WebSocket</td><td class="v">STOMP over SockJS（弹幕实时推送）</td></tr>
-      <tr><td class="k">Vue</td><td class="v">3.5</td></tr>
+      <tr><td class="k">React</td><td class="v">18.3</td></tr>
       <tr><td class="k">Vite</td><td class="v">6.0</td></tr>
-      <tr><td class="k">Element Plus</td><td class="v">2.9</td></tr>
+      <tr><td class="k">Zustand</td><td class="v">5.0（认证 / 通知 / toast 三个 store）</td></tr>
+      <tr><td class="k">react-router</td><td class="v">6.30（路由守卫 + 页面标题）</td></tr>
       <tr><td class="k">TypeScript</td><td class="v">5.7</td></tr>
-      <tr><td class="k">Node.js</td><td class="v">≥ 20.19（Vitest 2.x 单测 + MSW 2.x Mock + 220 项 e2e）</td></tr>
+      <tr><td class="k">Node.js</td><td class="v">≥ 20.19（Vitest 2.x 单测 + MSW 2.x Mock + 229 项 e2e）</td></tr>
       <tr><td class="k">部署</td><td class="v">Docker + Docker Compose 一键编排</td></tr>
     </tbody>
   </table>

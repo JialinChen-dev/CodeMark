@@ -72,7 +72,7 @@ A3 最容易砍 —— 它的判定链路可以直接复用 A2，砍掉不损失
 ## 2. 架构
 
 ```plain
-Vue 前端
+React 前端
    │
    ├──► Gateway(8080) ──► content / interaction / user   ← Day 1-40 主链路，零改动
    │      ▲
