@@ -24,6 +24,13 @@ import org.springframework.context.annotation.ComponentScan;
 public class InteractionServiceApplication {
 
     public static void main(String[] args) {
+        // Day35 压测调优：与 content-service 同理。本服务点赞时经 Feign 调 content-service，
+        // JDK HttpURLConnection 的 keep-alive 池每主机默认 5 条连接，高并发下同样会
+        // 连接 churn 耗尽临时端口。放在 main 最前面，保证在 keep-alive 缓存初始化前生效。
+        // 已由运维 -Dhttp.maxConnections=N 指定时尊重它，不覆盖
+        if (System.getProperty("http.maxConnections") == null) {
+            System.setProperty("http.maxConnections", "300");
+        }
         SpringApplication.run(InteractionServiceApplication.class, args);
     }
 

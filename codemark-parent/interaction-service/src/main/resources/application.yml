@@ -17,6 +17,15 @@ spring:
     username: ${MYSQL_USER:root}
     password: ${MYSQL_PASSWORD:1234}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    # Day35-C：Hikari 默认最大连接数 10。弹幕历史这种「大结果集 + 长驻留」场景里，
+    # 吞吐 ≈ 连接数 ÷ 单次查询驻留时间（利特尔法则），10 条连接把上限钉死在约 1700 QPS
+    # （C6 实测：89/100 线程停在 HikariPool.getConnection，MySQL Threads_running 只有 8）。
+    # 扩到 20 是「加并行通道」，不改 SQL、不改业务；真正的杠杆在 A（缩小结果集）。
+    # ⚠️ 上限受 MySQL max_connections（默认 151）约束，且连接不是越多越好：
+    # 每个连接占内存、争 CPU，超过数据库并发能力后只会把排队位置从应用层挪到数据库层。
+    hikari:
+      maximum-pool-size: ${INTERACTION_DB_POOL_MAX:20}
+      minimum-idle: ${INTERACTION_DB_POOL_MIN_IDLE:10}
   # Redis（Day28 弹幕限流共享计数）。⚠️ Boot 3 前缀必须是 spring.data.redis.*：
   # 写成 spring.redis.* 不报错，只会静默回落 localhost。真值在 .env 的 REDIS_HOST/PORT。
   # 超时给短值：后端抖一下就该快速走降级本地计数，不能让发弹幕的线程挂着等。
@@ -97,7 +106,8 @@ mybatis-plus:
   mapper-locations: classpath*:com/codemark/**/mapper/**/*.xml   # XML映射文件位置
   configuration:
     map-underscore-to-camel-case: true          # 驼峰映射
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # 控制台打印SQL，开发期很有用
+    # Day35：同 content-service —— StdOutImpl 的 System.out 同步锁是压测瓶颈，改 Slf4jImpl
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
   global-config:
     banner: false
 
@@ -116,6 +126,11 @@ codemark:
     heartbeat:
       send-interval-ms: 30000      # 服务端每30s 给客户端发心跳
       receive-timeout-ms: 60000    # 60s 收不到任何帧（含心跳）就判定断连
+    history:
+      # Day35-A：单次区间查询的时间窗上限（秒）。60 与前端 danmaku-segments.ts 的
+      # DANMAKU_SEGMENT_SECONDS 对齐；配 0 表示不设限（回到「end 想给多大给多大」）。
+      # 服务端做这一层是因为接口公开：前端自觉分段 ≠ 调用方都会分段。
+      max-window-seconds: ${DANMAKU_MAX_WINDOW_SECONDS:60}
   # Day31 唯一开关：关闭时发弹幕仍同步落库；生产者内部不再判断它（两道闸会打架，导致静默丢弃）
   kafka:
     enabled: ${CODEMARK_KAFKA_ENABLED:false}

@@ -45,6 +45,32 @@ public interface DanmakuMapper extends BaseMapper<Danmaku> {
                                             @Param("end") BigDecimal end);
 
     /**
+     * Day35-D 增量拉取：游标（keyset）分页，只取「游标之后」的行。
+     *
+     * <p>与 {@link #selectByContentIdAndRange} 的差别不是「分页」而是<b>访问模式</b>：
+     * 区间查询每次都要从 {@code play_time = start} 开始走索引并回表，
+     * 而这里从 {@code since} 直接定位到索引中的起点，跳过前面所有行 ——
+     * 代价是随机访问消失：只能向前、拿不到总数、也不能跳页。</p>
+     *
+     * <p>为什么游标是 {@code (play_time, id)} 而不是单个 {@code play_time}：
+     * {@code play_time} 是 {@code decimal(10,2)}，同一秒内几十条弹幕共享同一个值，
+     * 只用 {@code play_time > ?} 会把这一批「等于游标」的行永久跳过（丢数据）。
+     * 复合游标用 id 打破平局，才能保证不重不漏。</p>
+     *
+     * <p>⚠️ 仍有一个前提：新写入行的 {@code play_time} 必须单调不减。用户在当前播放点
+     * 发的弹幕满足这条；但「回到 10 秒补发一条」这类回填会被游标漏掉 ——
+     * 所以增量通道只用于直播/播放中的补洞，历史回看仍走区间查询。</p>
+     */
+    @Select("SELECT id, content_id, user_id, text, play_time, color, mode, created_at "
+            + "FROM danmaku WHERE content_id = #{contentId} "
+            + "AND (play_time > #{since} OR (play_time = #{since} AND id > #{sinceId})) "
+            + "ORDER BY play_time, id LIMIT #{limit}")
+    List<Danmaku> selectSince(@Param("contentId") Long contentId,
+                              @Param("since") BigDecimal since,
+                              @Param("sinceId") Long sinceId,
+                              @Param("limit") int limit);
+
+    /**
      * Day32 幂等批量落库：一条 SQL 插 N 行，主键已存在时不报错也不改写。
      *
      * <p>为什么不用 {@code saveBatch}：MP 的批量插入靠 {@code INSERT} 循环 + JDBC batch，

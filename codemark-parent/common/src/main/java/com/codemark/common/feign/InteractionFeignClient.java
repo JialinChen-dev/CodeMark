@@ -51,9 +51,6 @@ public interface InteractionFeignClient {
      * {@code (receiver_id, type, related_id, actor_id)}：
      * 同一个管理员重复审核同一条内容只留一条通知（幂等），
      * 换一个管理员则各有一条（该让两个人都知道）。</p>
-     *
-     * <p>同样<b>不带 fallback</b>：审核结果不因为一条通知发不出去而失败
-     * （状态已经提交，回滚不了），这条决策写在调用方的 try-catch 里。</p>
      */
     @PostMapping("/internal/notifications")
     Result<Long> createNotification(@RequestParam("receiverId") Long receiverId,

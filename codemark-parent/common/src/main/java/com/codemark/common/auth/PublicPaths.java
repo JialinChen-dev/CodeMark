@@ -68,6 +68,9 @@ public final class PublicPaths {
             new PublicRule("GET", "/api/content/tags"),
             new PublicRule("GET", "/api/interaction/comments"),
             new PublicRule("GET", "/api/interaction/danmaku"),
+            // Day35-D 增量拉取，与区间查询同为只读公开：Ant 匹配是整串匹配，
+            // 上一条 "/api/interaction/danmaku" 不会覆盖 "/danmaku/since"。
+            new PublicRule("GET", "/api/interaction/danmaku/since"),
             // 契约 3.8 弹幕 WebSocket：浏览器原生 WS 无法带自定义头，token 只能走 query，
             // 由 interaction-service 的握手拦截器自行校验（ADR-018 决策 A），
             // 网关不解析也不注入身份；方法不限是因为 SockJS 降级传输会用 POST。

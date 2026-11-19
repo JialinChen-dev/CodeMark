@@ -19,6 +19,7 @@ import com.codemark.interaction.messaging.KafkaEventPublisher;
 import com.codemark.interaction.service.DanmakuService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -44,28 +45,70 @@ public class DanmakuServiceImpl extends ServiceImpl<DanmakuMapper, Danmaku> impl
     private final ContentFeignClient contentFeignClient;
     private final KafkaEventPublisher eventPublisher;
     private final KafkaPublishProperties kafkaProperties;
+    /** Day35-A：单次区间查询的窗口上限（秒），<=0 表示不设限 */
+    private final long maxWindowSeconds;
 
     public DanmakuServiceImpl(DanmakuRateLimiter rateLimiter,
             ContentFeignClient contentFeignClient,
             KafkaEventPublisher eventPublisher,
-            KafkaPublishProperties kafkaProperties) {
+            KafkaPublishProperties kafkaProperties,
+            @Value("${codemark.danmaku.history.max-window-seconds:60}") long maxWindowSeconds) {
         this.rateLimiter = rateLimiter;
         this.contentFeignClient = contentFeignClient;
         this.eventPublisher = eventPublisher;
         this.kafkaProperties = kafkaProperties;
+        this.maxWindowSeconds = maxWindowSeconds;
     }
 
     /** 契约 3.7 的文本长度与默认颜色已收敛到 {@link DanmakuContract}（漂移点 P11） */
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     /** end 未传时的上界：视频总时长服务端不知道，用一个足够大的值代替「不限」 */
     private static final BigDecimal MAX_TIME_POINT = new BigDecimal("999999.99");
+    /** 增量拉取的默认批大小 / 硬上限 */
+    private static final int DEFAULT_SINCE_LIMIT = 200;
+    private static final int MAX_SINCE_LIMIT = 500;
 
     @Override
     public List<DanmakuVO> listByRange(Long contentId, BigDecimal start, BigDecimal end) {
         requireContentExists(contentId);
-        List<Danmaku> rows = baseMapper.selectByContentIdAndRange(contentId,
-                start == null ? ZERO : start,
-                end == null ? MAX_TIME_POINT : end);
+        BigDecimal from = start == null ? ZERO : start;
+        List<Danmaku> rows = baseMapper.selectByContentIdAndRange(contentId, from,
+                capWindow(from, end));
+        return rows.stream().map(this::toVO).toList();
+    }
+
+    /**
+     * Day35-A：把单次查询的时间窗收窄到上限。
+     *
+     * <p>为什么这件事必须服务端也做一遍：窗口宽度决定「一次返回多少行」，
+     * 而 135 KB / 804 行的响应在压测里就是连接驻留时间的全部来源
+     * （C6 实测 81/100 线程卡在 HikariPool.getConnection）。前端已经按
+     * 60 秒分段（{@code danmaku-segments.ts}），但接口是公开的 ——
+     * 爬虫、老客户端、直接调 API 的脚本仍可以 {@code end=99999} 一次拉全量。
+     * 服务端不设上限，等于把「调用方自觉」当成容量保证。</p>
+     *
+     * <p>⚠️ 这是契约语义的收紧：超出上限的 {@code end} 会被截断而不是报错
+     * （与契约 3.6.1「end 超长按实际数据返回，不报错」同一口径）。
+     * 需要恢复「不限」把 {@code codemark.danmaku.history.max-window-seconds} 配成 0。</p>
+     */
+    private BigDecimal capWindow(BigDecimal from, BigDecimal end) {
+        if (maxWindowSeconds <= 0) {
+            return end == null ? MAX_TIME_POINT : end;
+        }
+        BigDecimal upper = from.add(BigDecimal.valueOf(maxWindowSeconds));
+        return end == null || end.compareTo(upper) > 0 ? upper : end;
+    }
+
+    @Override
+    public List<DanmakuVO> listSince(Long contentId, BigDecimal since, Long sinceId, Integer limit) {
+        // 刻意不做 requireContentExists：这条通道是每秒级轮询，
+        // 每次都同步打一次 content-service 的 Feign，等于把对方也乘上 QPS。
+        // 内容不存在时下面的查询自然返回空列表，调用方拿到的语义相同。
+        int safeLimit = limit == null ? DEFAULT_SINCE_LIMIT : Math.min(Math.max(limit, 1), MAX_SINCE_LIMIT);
+        List<Danmaku> rows = baseMapper.selectSince(contentId,
+                since == null ? ZERO : since,
+                sinceId == null ? 0L : sinceId,
+                safeLimit);
         return rows.stream().map(this::toVO).toList();
     }
 

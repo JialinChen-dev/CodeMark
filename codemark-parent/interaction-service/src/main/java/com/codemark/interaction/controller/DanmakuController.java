@@ -43,8 +43,9 @@ public class DanmakuController {
     /**
      * 3.6 历史弹幕（公开）。
      *
-     * <p>start / end 缺省时交给 Service 兜底（0 / 不限），
-     * Controller 不做 clamp：契约 3.6.1 说 {@code end} 超长按实际数据返回，不报错。</p>
+     * <p>start / end 缺省时交给 Service 兜底（0 / 不限）。
+     * ⚠️ Day35-A 起 Service 会把窗口夹到 {@code codemark.danmaku.history.max-window-seconds}
+     * 以内（默认 60 秒）—— 截断不报错，与契约 3.6.1「end 超长按实际数据返回」同一口径。</p>
      */
     @Operation(summary = "历史弹幕", description = "闭区间 [start, end]；start 默认 0，end 默认不限")
     @GetMapping("/api/interaction/danmaku")
@@ -52,6 +53,25 @@ public class DanmakuController {
                                        @RequestParam(value = "start", required = false) BigDecimal start,
                                        @RequestParam(value = "end", required = false) BigDecimal end) {
         return Result.success(danmakuService.listByRange(contentId, start, end));
+    }
+
+    /**
+     * Day35-D 增量拉取：只取游标之后的新弹幕。
+     *
+     * <p>与 {@link #list} 并存而不是替换：区间查询是「拖到第 N 秒要看到第 N 秒的弹幕」，
+     * 必须能随机定位；增量是「已经在看了，只想知道新来了什么」，只能向前。
+     * 两种访问模式掺在一个接口里会让缓存、索引、分页语义都变得说不清。</p>
+     *
+     * <p>单页不返回总数、也不接受页码 —— 游标分页的代价就写在这里，
+     * 调用方用最后一条的 playTime/id 续拉。</p>
+     */
+    @Operation(summary = "增量弹幕", description = "游标 (since, sinceId) 之后、按 play_time 升序，最多 limit 条")
+    @GetMapping("/api/interaction/danmaku/since")
+    public Result<List<DanmakuVO>> listSince(@RequestParam("contentId") Long contentId,
+                                            @RequestParam(value = "since", required = false) BigDecimal since,
+                                            @RequestParam(value = "sinceId", required = false) Long sinceId,
+                                            @RequestParam(value = "limit", required = false) Integer limit) {
+        return Result.success(danmakuService.listSince(contentId, since, sinceId, limit));
     }
 
     /**

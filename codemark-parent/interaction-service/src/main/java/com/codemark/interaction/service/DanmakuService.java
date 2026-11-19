@@ -30,6 +30,19 @@ public interface DanmakuService extends IService<Danmaku> {
     List<DanmakuVO> listByRange(Long contentId, BigDecimal start, BigDecimal end);
 
     /**
+     * Day35-D 增量拉取：取游标 {@code (since, sinceId)} 之后的新弹幕，最多 {@code limit} 条。
+     *
+     * <p>给「已连上播放页、只想补新出现的弹幕」的客户端用（断线重连补洞、
+     * 不支持 WebSocket 的端）。返回条数等于 {@code limit} 表示可能还有剩余，
+     * 客户端用最后一行的 {@code playTime}/{@code id} 继续拉。</p>
+     *
+     * @param since   游标时间点（秒），null 视为 0
+     * @param sinceId 同一 time_point 内的游标 id，用于打破平局，null 视为 0
+     * @param limit   本批上限，null 取默认值，超出范围会被夹到区间内
+     */
+    List<DanmakuVO> listSince(Long contentId, BigDecimal since, Long sinceId, Integer limit);
+
+    /**
      * 发送弹幕（契约 3.7，同步落库版；Day32 会改成异步管道）。
      *
      * @param userId 发送者，取自会话上下文，<b>不接受</b>请求体传入
