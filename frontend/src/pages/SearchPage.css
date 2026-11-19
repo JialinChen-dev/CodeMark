@@ -91,10 +91,12 @@
   color: var(--accent-ink);
 }
 
-/* ---------- 结果网格 ---------- */
+/* ---------- 结果网格 ----------
+   与首页内容流保持同一套网格：宽屏 3 列、中屏 2 列、窄屏 1 列。
+   搜索结果本质上是同一个内容卡片组件，列数不一致会让「搜索」看起来像另一个站点。 */
 .search-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
 
@@ -150,11 +152,13 @@
 }
 
 /* ---------- 响应式 ---------- */
-@media (max-width: 900px) {
+@media (max-width: 1120px) {
   .search-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
 
+@media (max-width: 900px) {
   .search-hero__row {
     flex-direction: column;
   }
@@ -165,6 +169,10 @@
 }
 
 @media (max-width: 760px) {
+  .search-grid {
+    grid-template-columns: 1fr;
+  }
+
   .page-head__title {
     font-size: 24px;
   }

@@ -419,24 +419,6 @@ export function PublishPage() {
               <li>代码用三个反引号包裹，会自动按编辑器排版</li>
             </ul>
           </section>
-
-          <div className="side-note" aria-hidden="true">
-            <div className="c2">// 提交时携带</div>
-            <div>{'{'}</div>
-            <div>
-              {'  '}type: <span className="s">1</span>, <span className="c2">// 图文</span>
-            </div>
-            <div>
-              {'  '}status: <span className="s">0</span>, <span className="c2">// 待审核</span>
-            </div>
-            <div>
-              {'  '}tagIds: [<span className="s">3</span>],
-            </div>
-            <div>
-              {'  '}coverUrl: <span className="s">'...'</span>
-            </div>
-            <div>{'}'}</div>
-          </div>
         </aside>
       </div>
     </div>

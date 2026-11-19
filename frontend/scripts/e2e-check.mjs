@@ -378,6 +378,11 @@ const homeSnapshot = async () =>
       totalText: ${textOf('.feed__count')},
       moreText: ${textOf('.feed__more')},
       skeletons: document.querySelectorAll('.feed__skeleton').length,
+      gridColumns: (() => {
+        const el = document.querySelector('.feed-grid')
+        if (!el) return 0
+        return getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length
+      })(),
     })`),
   )
 
@@ -403,6 +408,7 @@ check(
 )
 check('工具栏有 5 个筛选片（排序 2 + 类型 3）', first.chips === 5, `实际 ${first.chips}`)
 check('没有残留骨架屏/空态面板', first.pendingPanels === 0 && first.skeletons === 0)
+check('首页内容流为 3 列（宽屏）', first.gridColumns === 3, `实际 ${first.gridColumns} 列`)
 check(
   '总数与接口的 total 一致',
   first.totalText.includes(String(BASELINE.total)),
@@ -1059,6 +1065,7 @@ const publishSnapshot = async () =>
       doneTitle: ${textOf('.done__title')},
       doneDetail: ${textOf('.done__detail')},
       doneId: ${textOf('.done__id')},
+      hasSideNote: !!document.querySelector('.publish-side .side-note'),
     })`),
   )
 
@@ -1071,6 +1078,7 @@ check('发布页可访问（已登录）', pub.url === '/publish', pub.url)
 check('有两个内容类型分段', pub.segments.length === 2, pub.segments.join('/'))
 check('默认选中图文', pub.activeSegment.includes('图文笔记'), pub.activeSegment)
 check('标签可多选渲染', pub.tagButtons === tagCount, `实际 ${pub.tagButtons} / 接口 ${tagCount}`)
+check('右侧栏不再出现「提交时携带」代码块', pub.hasSideNote === false)
 check('默认只有封面一个上传区（图文不需要视频）', pub.pickers === 1, `实际 ${pub.pickers}`)
 check('标题为空时提交按钮禁用', pub.submitDisabled === true, `disabled=${pub.submitDisabled}`)
 
@@ -1844,6 +1852,11 @@ const searchSnapshot = async () =>
       articles: document.querySelectorAll('article').length,
       ids: [...document.querySelectorAll('.cc__link')].map(a => a.getAttribute('href')),
       moreText: ${textOf('.search__more')},
+      gridColumns: (() => {
+        const el = document.querySelector('.search-grid')
+        if (!el) return 0
+        return getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length
+      })(),
     })`),
   )
 
@@ -1873,6 +1886,7 @@ check('从首页搜索框跳到 /search 并带上关键词', s1.url.includes('ke
 check('结果页回显关键词', s1.keywordShown === 'Redis', s1.keywordShown)
 check('有结果条数统计', /条结果/.test(s1.countText), s1.countText)
 check('渲染出结果卡片', s1.articles > 0, `实际 ${s1.articles} 条`)
+check('搜索结果与首页同样是 3 列（宽屏）', s1.gridColumns === 3, `实际 ${s1.gridColumns} 列`)
 
 /* ---------- 直接改地址栏搜索（可分享） ---------- */
 await send('Page.navigate', { url: `${BASE}/search?keyword=Docker` })

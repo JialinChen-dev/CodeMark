@@ -6,8 +6,11 @@
    ============================================================ */
 
 .detail {
-  max-width: calc(1120px + 2 * var(--space-5));
-  margin: 0 auto;
+  /* 与首页内容流一样铺满主区，不再额外收窄 —— 之前 max-width:1168 会在
+     1440 屏上留下约 67px 的两侧空档，视频与评论区也跟着变窄。
+     正文与互动条仍各自限宽（--prose-max），只有播放器/评论这类「结构块」需要满宽。 */
+  max-width: none;
+  margin: 0;
 }
 
 .detail__back {
@@ -541,7 +544,7 @@ button.act:hover {
 }
 
 /* ---------- 响应式 ---------- */
-@media (max-width: 1040px) {
+@media (max-width: 1120px) {
   .detail-layout {
     grid-template-columns: 1fr;
   }
@@ -549,6 +552,20 @@ button.act:hover {
   .detail-side {
     position: static;
     order: 2;
+  }
+
+  /* 单列时作者卡横过来：头像/昵称占左侧，主页按钮贴右，
+     避免一张 300px 的卡被拉成整行后在右侧留一大块空白 */
+  .author-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .author-card .btn {
+    width: auto;
+    flex: none;
   }
 }
 
@@ -563,5 +580,10 @@ button.act:hover {
 
   .title-block__title {
     font-size: 22px;
+  }
+
+  .author-card {
+    flex-direction: column;
+    align-items: stretch;
   }
 }

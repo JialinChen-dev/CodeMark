@@ -209,27 +209,6 @@
   color: var(--mark-ink);
 }
 
-.side-note {
-  padding: 12px 14px;
-  background: var(--stage);
-  border: var(--px) solid var(--ink);
-  border-radius: var(--r-sm);
-  box-shadow: var(--sh-sm);
-  color: #c8cfea;
-  font-family: var(--font-code);
-  font-size: 12px;
-  line-height: 1.9;
-  white-space: pre;
-}
-
-.side-note .c2 {
-  color: #6e79a8;
-}
-
-.side-note .s {
-  color: var(--mark);
-}
-
 /* ---------- 成功页 ---------- */
 .done {
   max-width: 560px;
@@ -303,7 +282,7 @@
     position: static;
     order: 2;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
