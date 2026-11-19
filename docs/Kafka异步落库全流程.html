@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>码刻 CodeMark · Kafka 全流程：一条弹幕的一生</title>
+<style>
+  :root {
+    --ink: #1e293b;
+    --ink-2: #334155;
+    --ink-3: #64748b;
+    --ink-4: #94a3b8;
+    --line: #e2e8f0;
+    --line-strong: #cbd5e1;
+    --paper: #ffffff;
+    --page: #f4f6f9;
+    --kafka: #0b7285;   --kafka-bg: #e6f6f8;  --kafka-bd: #9fd5de;
+    --blue: #3b5bdb;    --blue-bg: #eef3fe;   --blue-bd: #b3c4f2;
+    --green: #2f9e57;   --green-bg: #eff8f1;  --green-bd: #a8d8b4;
+    --amber: #b7791f;   --amber-bg: #fdf6e6;  --amber-bd: #e8cf9a;
+    --purple: #7048c8;  --purple-bg: #f4f0fe; --purple-bd: #c9b2f4;
+    --red: #c0392b;     --red-bg: #fdf1f0;    --red-bd: #f0b3b0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page);
+    color: var(--ink-2);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.85;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sheet {
+    max-width: 1160px;
+    margin: 28px auto 64px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 44px 54px 48px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  }
+
+  /* ---------- 头部 ---------- */
+  .masthead {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 24px; flex-wrap: wrap;
+    padding-bottom: 22px; border-bottom: 2px solid var(--ink);
+    margin-bottom: 30px;
+  }
+  .masthead h1 { font-size: 30px; letter-spacing: 1px; color: var(--ink); }
+  .masthead h1 span { font-weight: 400; color: var(--ink-3); font-size: 21px; margin-left: 8px; }
+  .masthead .sub { color: var(--ink-3); font-size: 14px; margin-top: 6px; }
+  .mast-meta { text-align: right; font-size: 13px; color: var(--ink-3); }
+  .mast-meta .slogan {
+    display: inline-block; background: var(--kafka); color: #fff;
+    padding: 4px 14px; border-radius: 999px; font-size: 13px; letter-spacing: 2px;
+    margin-bottom: 8px;
+  }
+
+  /* ---------- 目录 ---------- */
+  .toc {
+    display: flex; flex-wrap: wrap; gap: 8px 10px;
+    margin: 0 0 8px;
+    font-size: 13px;
+  }
+  .toc a {
+    color: var(--ink-2); text-decoration: none;
+    border: 1px solid var(--line-strong); border-radius: 999px;
+    padding: 3px 13px; background: #fbfcfe;
+  }
+  .toc a:hover { border-color: var(--kafka); color: var(--kafka); background: var(--kafka-bg); }
+
+  /* ---------- 章节 ---------- */
+  h2 {
+    font-size: 21px; color: var(--ink); letter-spacing: 1px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--line-strong);
+    margin: 48px 0 20px;
+  }
+  h3 { font-size: 16.5px; color: var(--ink); margin: 26px 0 10px; letter-spacing: .5px; }
+  .prose p { margin-bottom: 10px; }
+  .prose b, .prose strong { color: var(--ink); }
+
+  /* ---------- 卡片 / 提示 ---------- */
+  .lead {
+    background: linear-gradient(180deg, #f7fbfc, #ffffff);
+    border: 1px solid var(--kafka-bd);
+    border-left: 4px solid var(--kafka);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 18px 0 6px;
+  }
+  .lead b { color: var(--kafka); }
+  .lead code { color: var(--ink); }
+
+  .note {
+    border: 1px solid var(--line);
+    background: #fbfcfe;
+    border-radius: 8px;
+    padding: 12px 18px;
+    margin: 14px 0;
+    font-size: 14px;
+  }
+  .note.warn { background: var(--amber-bg); border-color: var(--amber-bd); }
+  .note.warn strong { color: var(--amber); }
+  .note.bad { background: var(--red-bg); border-color: var(--red-bd); }
+  .note.bad strong { color: var(--red); }
+  .note.good { background: var(--green-bg); border-color: var(--green-bd); }
+  .note.good strong { color: var(--green); }
+  .note .tag {
+    display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: 1px;
+    padding: 1px 8px; border-radius: 4px; margin-right: 8px;
+    background: var(--ink); color: #fff; vertical-align: 1px;
+  }
+
+  code, .mono {
+    font-family: "Cascadia Code", "Consolas", "JetBrains Mono", monospace;
+    font-size: 13px;
+  }
+  .path {
+    background: #f1f5f9; border: 1px solid var(--line);
+    border-radius: 4px; padding: 1px 6px;
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 12.5px; color: var(--ink-2);
+    word-break: break-all;
+  }
+  .method {
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 13px; color: var(--ink); background: #f1f5f9;
+    border-radius: 4px; padding: 1px 6px;
+  }
+
+  /* ---------- 两个视角对照 ---------- */
+  .compare { display: flex; gap: 16px; margin: 18px 0 4px; flex-wrap: wrap; }
+  .compare .card {
+    flex: 1 1 320px; border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px;
+    background: #fff;
+  }
+  .compare .card h4 { font-size: 14.5px; color: var(--ink); margin-bottom: 6px; }
+  .compare .card.sync { border-top: 4px solid var(--ink-4); }
+  .compare .card.async { border-top: 4px solid var(--kafka); background: #fafdfe; }
+  .compare .card p { font-size: 13.5px; color: var(--ink-3); }
+
+  /* ---------- 全景图 ---------- */
+  .panorama {
+    border: 1px solid var(--line); border-radius: 12px;
+    background:
+      linear-gradient(#f8fafc 1px, transparent 1px),
+      linear-gradient(90deg, #f8fafc 1px, transparent 1px);
+    background-size: 28px 28px;
+    padding: 26px 20px 22px;
+    margin: 18px 0 6px;
+    overflow-x: auto;
+  }
+  .pan-row { display: flex; align-items: stretch; justify-content: center; gap: 0; min-width: 960px; }
+  .svc {
+    border: 2px solid var(--ink); border-radius: 10px; background: #fff;
+    padding: 12px 16px; min-width: 180px; text-align: center;
+  }
+  .svc h4 { font-size: 14px; color: var(--ink); letter-spacing: .5px; }
+  .svc .sm { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+  .svc .inside {
+    margin-top: 10px; border-top: 1px dashed var(--line-strong); padding-top: 9px;
+    font-size: 12px; color: var(--ink-2); line-height: 1.7; text-align: left;
+  }
+  .svc.web { border-color: var(--blue); background: var(--blue-bg); }
+  .svc.kafka { border-color: var(--kafka); background: var(--kafka-bg); }
+  .svc.db { border-color: var(--amber); background: var(--amber-bg); }
+  .svc.consume { border-color: var(--purple); background: var(--purple-bg); }
+  .pan-arrow {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-width: 84px; padding: 0 6px;
+  }
+  .pan-arrow .lab { font-size: 11.5px; color: var(--ink-3); text-align: center; margin-bottom: 2px; line-height: 1.5; }
+  .pan-arrow .arw { font-size: 24px; color: var(--ink-4); line-height: 1; letter-spacing: -4px; }
+  .pan-feedback {
+    text-align: center; margin-top: 18px; font-size: 12.5px; color: var(--ink-3);
+  }
+  .pan-feedback .badge {
+    display: inline-block; border: 1px dashed var(--line-strong); border-radius: 999px;
+    padding: 3px 14px; background: #fff;
+  }
+
+  /* ---------- 调用链 ---------- */
+  .chain { margin: 16px 0 8px; }
+  .chain-item {
+    display: grid; grid-template-columns: 34px 1fr; gap: 14px;
+    padding: 12px 0; border-bottom: 1px dashed var(--line);
+  }
+  .chain-item:last-child { border-bottom: none; }
+  .chain-item .no {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--ink); color: #fff; font-size: 13px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    margin-top: 2px;
+  }
+  .chain-item .no.web { background: var(--blue); }
+  .chain-item .no.cons { background: var(--purple); }
+  .chain-item .no.db { background: var(--amber); }
+  .chain-item .body h4 { font-size: 14.5px; color: var(--ink); margin-bottom: 3px; }
+  .chain-item .body h4 code { font-size: 13px; color: var(--blue); }
+  .chain-item .body p { font-size: 13.5px; color: var(--ink-3); margin: 2px 0; }
+  .chain-item .body .file { font-size: 11.5px; color: var(--ink-4); }
+
+  /* ---------- 代码块 ---------- */
+  .code {
+    background: #0f172a; color: #e2e8f0;
+    border-radius: 8px; padding: 15px 18px; margin: 12px 0;
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 12.6px; line-height: 1.72; overflow-x: auto;
+    white-space: pre-wrap;
+  }
+  .code .cap {
+    display: block; color: #94a3b8; font-size: 11.5px; letter-spacing: .5px;
+    margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #1e293b;
+  }
+  .code .c { color: #7dd3fc; }
+  .code .k { color: #c4b5fd; }
+  .code .s { color: #86efac; }
+  .code .hl { background: #1e293b; }
+
+  /* ---------- 表格 ---------- */
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th, td { border: 1px solid var(--line); padding: 9px 12px; vertical-align: top; text-align: left; }
+  th { background: #f8fafc; color: var(--ink); font-weight: 700; font-size: 13px; letter-spacing: .5px; }
+  td code { font-size: 12.3px; }
+  tbody tr:nth-child(even) td { background: #fcfdff; }
+
+  /* ---------- 时序图 ---------- */
+  .seq-wrap {
+    border: 1px solid var(--line); border-radius: 12px;
+    background: #fff; padding: 10px 6px 4px; margin: 18px 0 6px;
+    overflow-x: auto;
+  }
+  .seq-wrap svg { display: block; width: 100%; height: auto; }
+  .seq-legend { display: flex; gap: 22px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-3); padding: 6px 14px 10px; }
+  .seq-legend i { display: inline-block; width: 22px; height: 2px; background: var(--blue); vertical-align: 3px; margin-right: 6px; }
+  .seq-legend i.dash { background: repeating-linear-gradient(90deg, var(--ink-4) 0 4px, transparent 4px 7px); }
+
+  /* ---------- 时间线 ---------- */
+  .timeline { position: relative; margin: 18px 0 8px; padding-left: 30px; }
+  .timeline::before {
+    content: ""; position: absolute; left: 9px; top: 6px; bottom: 12px;
+    width: 2px; background: var(--line-strong);
+  }
+  .tl-item { position: relative; padding: 0 0 18px 8px; }
+  .tl-item::before {
+    content: ""; position: absolute; left: -25px; top: 9px;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #fff; border: 2px solid var(--kafka);
+  }
+  .tl-item .t { font-size: 12px; font-weight: 700; color: var(--kafka); letter-spacing: .5px; }
+  .tl-item p { font-size: 13.5px; color: var(--ink-2); }
+
+  /* ---------- Q&A ---------- */
+  .qa { margin: 14px 0; }
+  .qa .q {
+    font-size: 14.5px; color: var(--ink); font-weight: 700;
+    padding: 10px 0 2px;
+  }
+  .qa .a { font-size: 13.8px; color: var(--ink-3); padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+
+  /* ---------- 文件索引 ---------- */
+  .files { font-size: 12.8px; }
+  .files .row { display: flex; gap: 14px; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+  .files .row:last-child { border-bottom: none; }
+  .files .name { flex: 0 0 248px; font-family: "Cascadia Code", "Consolas", monospace; color: var(--ink); }
+  .files .desc { color: var(--ink-3); }
+  .files .mod {
+    display: inline-block; font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 11px; color: var(--ink-3); background: #f1f5f9;
+    border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; margin-right: 8px;
+  }
+
+  footer {
+    margin-top: 46px; padding-top: 16px; border-top: 1px solid var(--line);
+    font-size: 12.5px; color: var(--ink-4); display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <div class="masthead">
+    <div>
+      <h1>Kafka 全流程<span>一条弹幕的一生</span></h1>
+      <div class="sub">从 HTTP / STOMP 入口，到 broker 的分区日志，再到消费线程与 MySQL —— 逐方法拆解</div>
+    </div>
+    <div class="mast-meta">
+      <div class="slogan">Day 31 · 32 · 33</div>
+      <div>interaction-service ↔ content-service</div>
+      <div>3 个 topic · batch + manual ack · 至少一次</div>
+    </div>
+  </div>
+
+  <div class="toc">
+    <a href="#s0">0 · 先建立直觉</a>
+    <a href="#s1">1 · 全景图</a>
+    <a href="#s2">2 · 发送端调用链</a>
+    <a href="#s3">3 · 时序图</a>
+    <a href="#s4">4 · broker 里发生什么</a>
+    <a href="#s5">5 · 消费端调用链</a>
+    <a href="#s6">6 · 四道防线</a>
+    <a href="#s7">7 · 失败分支</a>
+    <a href="#s8">8 · 三个 topic 对照</a>
+    <a href="#s9">9 · 本地验证</a>
+    <a href="#s10">10 · 文件索引</a>
+  </div>
+
+  <div class="lead prose">
+    <p><b>30 秒版本。</b>发弹幕请求进入 <span class="method">DanmakuServiceImpl#send</span>，先查内容存在、再过 Redis 频控；开关打开时走 <span class="method">sendAsync</span>，它<b>不写数据库</b>，只生成一个 19 位 <code>msgId</code> 和一条 <code>DanmakuEvent</code>，交给 <span class="method">KafkaEventPublisher#publish</span> 编码成 JSON，用 <code>key = contentId</code> 发到 topic <code>codemark.danmaku</code>。</p>
+    <p>broker 把它追加进某个分区的日志后，<span class="method">DanmakuEventConsumer#onDanmakuBatch</span> 以 <code>batch + manual ack</code> 模型 poll 出一批消息，逐条解码、校验、转成实体，再用<b>一条</b> <code>INSERT ... ON DUPLICATE KEY UPDATE id = id</code> 批量写进 <code>danmaku</code> 表，最后才 <code>ack.acknowledge()</code> 提交 offset。</p>
+    <p>整个过程是<b>至少一次</b>语义：先落库、后提交；失败就不提交，让 Kafka 重投，重复则由 <code>msgId</code> 主键吸收。</p>
+  </div>
+
+  <!-- ================= 0 ================= -->
+  <h2 id="s0">0 · 先建立直觉：为什么要多这一层</h2>
+  <div class="prose">
+    <p>Day19 的弹幕是「请求线程直接 insert，然后返回」。它简单，但把两件不同节奏的事绑在了一起：</p>
+  </div>
+  <div class="compare">
+    <div class="card sync">
+      <h4>同步落库（开关关闭，默认）</h4>
+      <p>HTTP 线程：校验 → <code>INSERT</code> → 返回。<br>
+      数据库抖一下，用户的发送请求就跟着变慢或失败；写入峰值直接压到 MySQL。</p>
+      <p><b>优点：</b>链路最短，出问题一眼看到。<br><b>缺点：</b>写入成本算进请求延迟。</p>
+    </div>
+    <div class="card async">
+      <h4>异步落库（开关打开）</h4>
+      <p>HTTP 线程：校验 → 发一条消息 → 立刻返回。<br>
+      真正的 <code>INSERT</code> 交给独立消费线程，按批、按自己的节奏写。</p>
+      <p><b>优点：</b>削峰、解耦、请求快。<br><b>代价：</b>返回值里的数据还没进库，且必须自己处理「重复投递」。</p>
+    </div>
+  </div>
+  <div class="note warn">
+    <span class="tag">开关</span>
+    总开关是 <span class="path">codemark.kafka.enabled</span>，真源在 <span class="path">.env</span> 的 <code>CODEMARK_KAFKA_ENABLED</code>，默认 <code>false</code>。关闭时：生产端走同步、消费端 bean 不装配、也不连 broker —— 老路径零影响。
+  </div>
+
+  <!-- ================= 1 ================= -->
+  <h2 id="s1">1 · 全景图：谁发、发给谁、谁消费</h2>
+  <div class="panorama">
+    <div class="pan-row">
+      <div class="svc web">
+        <h4>Web 线程</h4>
+        <div class="sm">interaction-service</div>
+        <div class="inside">
+          ① 校验内容与频控<br>
+          ② sendAsync 组事件<br>
+          ③ publish 发 JSON
+        </div>
+      </div>
+      <div class="pan-arrow">
+        <div class="lab">send 到 broker<br>key = contentId</div>
+        <div class="arw">⟶</div>
+      </div>
+      <div class="svc kafka">
+        <h4>Kafka Broker</h4>
+        <div class="sm">codemark.danmaku</div>
+        <div class="inside">
+          3 分区 / 1 副本<br>
+          key 定分区<br>
+          顺序追加日志
+        </div>
+      </div>
+      <div class="pan-arrow">
+        <div class="lab">poll 一批<br>≤ 500 条</div>
+        <div class="arw">⟶</div>
+      </div>
+      <div class="svc consume">
+        <h4>消费线程</h4>
+        <div class="sm">@KafkaListener batch</div>
+        <div class="inside">
+          poll ≤500 条<br>
+          校验 → 批量落库<br>
+          最后才 ack
+        </div>
+      </div>
+      <div class="pan-arrow">
+        <div class="lab">一条 SQL<br>ODKU 幂等</div>
+        <div class="arw">⟶</div>
+      </div>
+      <div class="svc db">
+        <h4>MySQL</h4>
+        <div class="sm">interaction_db · danmaku</div>
+        <div class="inside">
+          主键 = msgId<br>
+          created_at = sentAt<br>
+          重复 → no-op
+        </div>
+      </div>
+    </div>
+    <div class="pan-feedback">
+      <span class="badge">旁路：Controller 拿到 VO 后立即 <code>broadcast()</code> 到 STOMP <code>/topic/danmaku/{contentId}</code>，<b>不等</b> Kafka 消费完成</span>
+    </div>
+  </div>
+
+  <div class="note">
+    <span class="tag">注意</span>
+    发送端与消费端在<b>同一个服务</b>（interaction-service），但是两套线程：HTTP 线程池 与 Kafka 监听容器线程池。它们不共享事务、不共享 <code>UserContextHolder</code>（ThreadLocal），只通过 broker 里的消息传递。
+  </div>
+
+  <!-- ================= 2 ================= -->
+  <h2 id="s2">2 · 发送端：从哪个方法走到哪个方法</h2>
+  <div class="prose">
+    <p>有两个入口，最终都汇进同一个 Service 方法：</p>
+  </div>
+  <div class="chain">
+    <div class="chain-item">
+      <div class="no web">0</div>
+      <div class="body">
+        <h4>入口 A：<code>DanmakuController#send</code> · 入口 B：<code>DanmakuMessageHandler#send</code></h4>
+        <p>A 是 HTTP <code>POST /api/interaction/danmaku</code>（网关按 <code>/api/interaction/**</code> 转发，JWT 由网关解析）；B 是 STOMP 的 <code>/app/danmaku</code>，身份从握手期写入的 <code>sessionAttributes</code> 取，匿名直接 401。</p>
+        <p class="file">DanmakuController.java · DanmakuMessageHandler.java</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no web">1</div>
+      <div class="body">
+        <h4><code>DanmakuService#send(userId, dto)</code></h4>
+        <p>唯一的业务入口。它按固定顺序做三件事：<b>内容存在性 → 频控 → 开关分流</b>。顺序是刻意的：先挡掉不存在的视频，避免恶意刷屏把 content-service 也打穿；频控放在参数校验之前，避免一次连击把长度/颜色校验跑 N 遍。</p>
+        <p class="file">DanmakuServiceImpl.java#L73</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no web">2</div>
+      <div class="body">
+        <h4><code>requireContentExists(contentId)</code> → Feign <code>contentExists</code></h4>
+        <p>跨服务问 content-service「这个视频还在吗」，失败即抛 <code>2001</code>。<b>消费端不会再问一次</b>——发送时校验过，消费时再问等于把消费线程挂在对端超时上。</p>
+        <p class="file">DanmakuServiceImpl.java#L173</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no web">3</div>
+      <div class="body">
+        <h4><code>DanmakuRateLimiter#checkAndConsume(userId)</code></h4>
+        <p>Redis 原子计数 + Lua，10 秒窗口最多 3 条；超限抛 <code>3006</code>，Redis 不可用时降级到本进程的保守阈值（1 条），抛 <code>3010</code>。全程不等待锁。</p>
+        <p class="file">DanmakuRateLimiter.java#L45</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no web">4</div>
+      <div class="body">
+        <h4>分叉：<code>kafkaProperties.isEnabled() ? sendAsync(...) : sendSync(...)</code></h4>
+        <p><b>开关只在这里判一次</b>。生产者内部不再判 enabled —— 两处各判一次，必然出现「业务以为发了、生产者却静默 drop」。</p>
+        <p class="file">DanmakuServiceImpl.java#L81</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no web">5</div>
+      <div class="body">
+        <h4><code>sendAsync</code>：生 <code>msgId</code>、组 <code>DanmakuEvent</code>、不再 insert</h4>
+        <p>先 <code>IdWorker.getId()</code> 生成 19 位雪花 id，再把字段与 <code>sentAt</code>（截到秒）装进 <code>DanmakuEvent(msgId, contentId, userId, text, playTime, color, mode, sentAt, version=1)</code>。VO 的 <code>id</code> / <code>createdAt</code> 直接取事件，因此前端拿到的 id 就是最终入库主键。</p>
+        <p class="file">DanmakuServiceImpl.java#L96</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no web">6</div>
+      <div class="body">
+        <h4><code>KafkaEventPublisher#publish(topic, key, payload)</code></h4>
+        <p>先 <code>KafkaJsonCodec.encode</code> 转 JSON，再 <code>kafkaTemplate.send(topic, key, body)</code>。<b>key 是 contentId</b>（不是 msgId）：同一视频的所有弹幕必须进同一分区，才能保持播放顺序。返回 <code>void</code>，不给调用方 Future，防止有人 <code>.get()</code> 把异步又变回同步。</p>
+        <p class="file">KafkaEventPublisher.java#L32</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no web">7</div>
+      <div class="body">
+        <h4><code>KafkaJsonCodec#encode</code> → <code>KafkaTemplate#send</code> → 网络 → broker</h4>
+        <p>编码规则有四条：Long 一律写字符串（19 位雪花 id 走 JSON number 会丢精度）、时间写 ISO-8601、未知字段不报错、时间格式不写死。发送是异步的，<code>whenComplete</code> 只负责日志。</p>
+        <p class="file">KafkaJsonCodec.java#L28 · KafkaEventPublisher.java#L34</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="code">
+    <span class="cap">DanmakuServiceImpl#send —— 开关只判一次</span>
+<span class="k">public</span> DanmakuVO send(Long userId, DanmakuCreateDTO dto) {
+    requireContentExists(dto.getContentId());      <span class="c">// Feign → content-service，失败 2001</span>
+    rateLimiter.checkAndConsume(userId);           <span class="c">// Redis 原子计数，超限 3006 / 3010</span>
+    <span class="hl">    <span class="k">return</span> kafkaProperties.isEnabled() ? sendAsync(userId, dto) : sendSync(userId, dto);</span>
+}
+  </div>
+
+  <div class="code">
+    <span class="cap">DanmakuServiceImpl#sendAsync —— 只发消息，失败才回退落库</span>
+Danmaku row = toEntity(userId, dto);
+<span class="k">long</span> msgId = IdWorker.getId();                        <span class="c">// 就是最终主键</span>
+LocalDateTime sentAt = LocalDateTime.now().withNano(0);
+DanmakuEvent event = <span class="k">new</span> DanmakuEvent(msgId, row.getContentId(), userId, row.getText(),
+        row.getPlayTime(), row.getColor(), row.getMode(), sentAt, DanmakuEvent.CURRENT_VERSION);
+<span class="k">try</span> {
+    eventPublisher.publish(KafkaTopicConfig.TOPIC_DANMAKU,
+            String.valueOf(row.getContentId()), event);   <span class="c">// key = contentId</span>
+} <span class="k">catch</span> (RuntimeException publishFailure) {
+    log.error(<span class="s">"[kafka] publish failed, fallback to sync insert..."</span>);
+    row.setId(msgId);                                <span class="c">// 复用同一 msgId</span>
+    row.setCreatedAt(sentAt);
+    baseMapper.insert(row);                          <span class="c">// 回退同步落库</span>
+    <span class="k">return</span> toVO(row);
+}
+<span class="k">return</span> toVO(event);                                  <span class="c">// DB 还没写，但 id 已经是最终 id</span>
+  </div>
+
+  <div class="note good">
+    <span class="tag">关键</span>
+    <b>发送成功 ≠ 落库成功。</b>HTTP 200 在 broker 确认之前（甚至消费之前）就返回了。因此前端不能假设「刚发的弹幕立刻能查到」，但因为它会走 STOMP 广播，观众仍然能立刻看到。
+  </div>
+
+  <div class="note warn">
+    <span class="tag">回退</span>
+    「发布失败」指<b>同步段</b>的异常：JSON 编码失败、缓冲区满、<code>max.block.ms=5000</code> 内连不上 broker。此时回退 <code>INSERT</code> 并<b>复用同一个 msgId</b>：用户仍拿到 200、频控额度不白扣，而消费端按 msgId 幂等，就算消息后来又到了 broker 也不会重复落库。
+  </div>
+
+  <!-- ================= 3 ================= -->
+  <h2 id="s3">3 · 时序图：一条弹幕的完整旅程</h2>
+  <div class="prose">
+    <p>下面这张图把「两个线程池 + broker + DB」放在同一条时间轴上。注意第 3 步：<b>200 返回发生在落库之前</b>，这是异步化最直观的代价。</p>
+  </div>
+
+  <div class="seq-wrap">
+    <svg viewBox="0 0 1160 800" role="img" aria-label="弹幕 Kafka 时序图">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+        </marker>
+        <marker id="arK" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#0b7285"/>
+        </marker>
+        <marker id="arP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#7048c8"/>
+        </marker>
+        <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b7791f"/>
+        </marker>
+      </defs>
+
+      <style>
+        .lane-title { font: 700 12.5px "PingFang SC","Microsoft YaHei",sans-serif; fill: #1e293b; }
+        .lane-sub { font: 400 10.5px "Cascadia Code",Consolas,monospace; fill: #64748b; }
+        .lane-line { stroke: #cbd5e1; stroke-width: 1.5; stroke-dasharray: 5 5; }
+        .msg { stroke-width: 1.6; fill: none; }
+        .msg-lab { font: 400 12px "PingFang SC","Microsoft YaHei",sans-serif; fill: #334155; }
+        .note-box { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1; rx: 7; }
+        .note-t { font: 400 11.5px "PingFang SC","Microsoft YaHei",sans-serif; fill: #475569; }
+        .step { font: 700 11px "Cascadia Code",Consolas,monospace; fill: #94a3b8; }
+        .band { fill: #f8fafc; opacity: .55; }
+        .band2 { fill: #ffffff; }
+      </style>
+
+      <!-- 泳道背景 -->
+      <rect class="band" x="0" y="0" width="270" height="800"/>
+      <rect class="band2" x="270" y="0" width="330" height="800"/>
+      <rect class="band" x="600" y="0" width="180" height="800"/>
+      <rect class="band2" x="780" y="0" width="220" height="800"/>
+      <rect class="band" x="1000" y="0" width="160" height="800"/>
+
+      <!-- 泳道头 -->
+      <rect x="30" y="22" width="180" height="46" rx="8" fill="#eef3fe" stroke="#3b5bdb" stroke-width="1.6"/>
+      <text class="lane-title" x="120" y="42" text-anchor="middle">客户端 / 前端</text>
+      <text class="lane-sub" x="120" y="58" text-anchor="middle">HTTP 或 STOMP</text>
+
+      <rect x="290" y="22" width="200" height="46" rx="8" fill="#eef3fe" stroke="#3b5bdb" stroke-width="1.6"/>
+      <text class="lane-title" x="390" y="42" text-anchor="middle">interaction-service</text>
+      <text class="lane-sub" x="390" y="58" text-anchor="middle">Web 线程</text>
+
+      <rect x="530" y="22" width="200" height="46" rx="8" fill="#e6f6f8" stroke="#0b7285" stroke-width="1.6"/>
+      <text class="lane-title" x="630" y="42" text-anchor="middle">Kafka Broker</text>
+      <text class="lane-sub" x="630" y="58" text-anchor="middle">codemark.danmaku · 3 分区</text>
+
+      <rect x="770" y="22" width="200" height="46" rx="8" fill="#f4f0fe" stroke="#7048c8" stroke-width="1.6"/>
+      <text class="lane-title" x="870" y="42" text-anchor="middle">interaction-service</text>
+      <text class="lane-sub" x="870" y="58" text-anchor="middle">Kafka 消费线程</text>
+
+      <rect x="995" y="22" width="150" height="46" rx="8" fill="#fdf6e6" stroke="#b7791f" stroke-width="1.6"/>
+      <text class="lane-title" x="1070" y="42" text-anchor="middle">MySQL</text>
+      <text class="lane-sub" x="1070" y="58" text-anchor="middle">danmaku 表</text>
+
+      <!-- 生命线 -->
+      <line class="lane-line" x1="120" y1="68" x2="120" y2="772"/>
+      <line class="lane-line" x1="390" y1="68" x2="390" y2="772"/>
+      <line class="lane-line" x1="630" y1="68" x2="630" y2="772"/>
+      <line class="lane-line" x1="870" y1="68" x2="870" y2="772"/>
+      <line class="lane-line" x1="1070" y1="68" x2="1070" y2="772"/>
+
+      <!-- 1 -->
+      <line class="msg" x1="120" y1="110" x2="386" y2="110" stroke="#3b5bdb" marker-end="url(#ar)"/>
+      <text class="msg-lab" x="128" y="102">1  POST /api/interaction/danmaku</text>
+
+      <!-- Note A -->
+      <rect class="note-box" x="283" y="132" width="236" height="66"/>
+      <text class="note-t" x="293" y="151">Controller.send（HTTP/STOMP）</text>
+      <text class="note-t" x="293" y="168">① Feign contentExists（不存在 → 2001）</text>
+      <text class="note-t" x="293" y="185">② Redis 频控（10s/3 条，超限 3006）</text>
+
+      <!-- 2 -->
+      <line class="msg" x1="392" y1="225" x2="626" y2="225" stroke="#0b7285" marker-end="url(#arK)"/>
+      <text class="msg-lab" x="404" y="218">2  publish(topic, key=contentId, JSON)</text>
+
+      <!-- Note B -->
+      <rect class="note-box" x="515" y="240" width="238" height="52"/>
+      <text class="note-t" x="525" y="259">3 分区 / 1 副本，key 决定分区</text>
+      <text class="note-t" x="525" y="276">→ 同一视频的弹幕按发送顺序排队</text>
+
+      <!-- 3 -->
+      <line class="msg" x1="388" y1="320" x2="124" y2="320" stroke="#3b5bdb" marker-end="url(#ar)"/>
+      <text class="msg-lab" x="140" y="310">3  200 OK（id 已定，未落库）</text>
+
+      <!-- Note C -->
+      <rect class="note-box" x="283" y="334" width="236" height="44"/>
+      <text class="note-t" x="293" y="353">开关关闭：sendSync 直接 INSERT，不进 Kafka</text>
+      <text class="note-t" x="293" y="370">开关打开：sendAsync 只发消息</text>
+
+      <!-- 4 -->
+      <line class="msg" x1="632" y1="430" x2="866" y2="430" stroke="#7048c8" marker-end="url(#arP)"/>
+      <text class="msg-lab" x="648" y="402">4  poll 一批（≤500 条，3 线程）</text>
+      <text class="note-t" x="648" y="416">group: codemark-danmaku-consumer</text>
+
+      <!-- Note D -->
+      <rect class="note-box" x="758" y="446" width="224" height="66"/>
+      <text class="note-t" x="768" y="465">逐条 decode → 版本 / 必填 / 长度 / 取值校验</text>
+      <text class="note-t" x="768" y="482">→ Danmaku 实体</text>
+      <text class="note-t" x="768" y="499">createdAt = updatedAt = sentAt</text>
+
+      <!-- 5 -->
+      <line class="msg" x1="872" y1="545" x2="1066" y2="545" stroke="#b7791f" marker-end="url(#arA)"/>
+      <text class="msg-lab" x="884" y="537">5  insertIgnoreDuplicate(rows) · 批量</text>
+
+      <!-- 6 -->
+      <line class="msg" x1="1068" y1="585" x2="876" y2="585" stroke="#b7791f" marker-end="url(#arA)"/>
+      <text class="msg-lab" x="880" y="573">6  影响行数（0 = 全重复）</text>
+
+      <!-- Note E -->
+      <rect class="note-box" x="748" y="602" width="314" height="44"/>
+      <text class="note-t" x="758" y="621">ack.acknowledge()：落库成功后才提交 offset</text>
+      <text class="note-t" x="758" y="638">先落库、后提交：这是「至少一次」的来源</text>
+
+      <!-- Note F -->
+      <rect class="note-box" x="600" y="664" width="520" height="54" fill="#fdf1f0" stroke="#f0b3b0"/>
+      <text class="note-t" x="612" y="683">失败路径：任何人抛异常 → 不 ack → 消息留在 broker，下次 poll 重投</text>
+      <text class="note-t" x="612" y="700">重复由主键 msgId + ON DUPLICATE KEY 吸收，不会写出两条</text>
+
+      <!-- 时间轴分隔 -->
+      <line x1="600" y1="400" x2="600" y2="772" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3"/>
+
+    </svg>
+    <div class="seq-legend">
+      <span><i></i>Web 线程 → 客户端 / broker</span>
+      <span><i style="background:#0b7285"></i>Producer 写入 broker</span>
+      <span><i style="background:#7048c8"></i>Consumer 拉取</span>
+      <span><i style="background:#b7791f"></i>Consume → MySQL</span>
+      <span><i class="dash"></i>泳道生命线</span>
+    </div>
+  </div>
+
+  <!-- ================= 4 ================= -->
+  <h2 id="s4">4 · broker 里发生了什么（为什么 key 是 contentId）</h2>
+  <div class="prose">
+    <p>生产者把消息发到 topic，broker 按 <code>key</code> 计算分区，然后<b>只追加</b>到该分区的日志尾部，返回 offset。这里没有「更新」也没有「删除」，只有顺序写。</p>
+  </div>
+  <table>
+    <thead>
+      <tr><th style="width:190px">项目</th><th style="width:230px">值</th><th>为什么是它</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>topic</td>
+        <td><code>codemark.danmaku</code></td>
+        <td>topic 名的唯一来源是 common 的 <code>KafkaTopics</code>，生产者和消费者引用同一个常量，避免「发得出去、没人消费」还没有任何报错。</td>
+      </tr>
+      <tr>
+        <td>分区数 / 副本</td>
+        <td><code>3 / 1</code></td>
+        <td>由 <code>KafkaTopicConfig</code> 的 <code>NewTopic</code> 声明，数值来自配置（缺失直接启动失败）。3 是 MVP 冻结值：消费者上线后再加分区，同一 contentId 会迁走，保序永久失效。</td>
+      </tr>
+      <tr>
+        <td>key</td>
+        <td><code>contentId</code></td>
+        <td>同一视频的弹幕必须落在同一分区。分区内严格 FIFO → 前端按 <code>play_time</code> 渲染时不会出现「后发的先到」。若用 msgId 作 key，会散到 3 个分区，顺序就没了。</td>
+      </tr>
+      <tr>
+        <td>acks</td>
+        <td><code>all</code></td>
+        <td>同时保留幂等与「重试不乱序」。只写 <code>1</code> 不报错，但会静默关闭 <code>enable.idempotence</code>。</td>
+      </tr>
+      <tr>
+        <td>压缩 / 攒批</td>
+        <td><code>lz4</code> / <code>linger.ms=5</code> / <code>batch.size=32768</code></td>
+        <td>弹幕是高频小消息，攒 5ms 再发能显著减少网络往返。</td>
+      </tr>
+      <tr>
+        <td>阻塞上限</td>
+        <td><code>max.block.ms=5000</code></td>
+        <td>broker 不可达时最多卡 5 秒就抛异常，由 Service 回退同步落库，不挂住 Tomcat 线程。</td>
+      </tr>
+      <tr>
+        <td>投递上限</td>
+        <td><code>delivery.timeout.ms=30000</code> / <code>request.timeout.ms=5000</code></td>
+        <td>Kafka 硬约束：<code>delivery.timeout.ms ≥ linger.ms + request.timeout.ms</code>，不满足时首次发送直接抛 <code>ConfigException</code>，通道等于永久失效。</td>
+      </tr>
+      <tr>
+        <td>value 序列化</td>
+        <td><code>StringSerializer</code></td>
+        <td>JSON 由 <code>KafkaEventPublisher</code> 自己转，消息里<b>不带</b> <code>__TypeId__</code>：类改名后历史消息仍可读。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <span class="tag">旁注</span>
+    broker 侧<b>不保证</b>你发的消息已经被消费，只保证它已落盘（<code>acks=all</code> 之后）。因此「发布成功」只代表消息交给了 Kafka，不代表 MySQL 已经有这条弹幕。
+  </div>
+
+  <!-- ================= 5 ================= -->
+  <h2 id="s5">5 · 消费端：什么时候、用什么方法消费，最后怎么落库</h2>
+  <div class="prose">
+    <p>消费不是「broker 推给服务」，而是 <b>Spring 的监听容器主动 poll</b>。容器按全局配置 <code>listener.type=batch</code>、<code>ack-mode=manual</code>、<code>concurrency=3</code> 启动；一旦 broker 里有可拉的消息，就凑成一批交给监听方法。</p>
+  </div>
+
+  <div class="chain">
+    <div class="chain-item">
+      <div class="no cons">1</div>
+      <div class="body">
+        <h4>Spring Kafka 监听容器：<code>poll</code> → 凑批</h4>
+        <p>配置在 yml：<code>group-id=${KAFKA_GROUP:codemark-danmaku-consumer}</code>、<code>enable-auto-commit=false</code>、<code>auto-offset-reset=earliest</code>、<code>max-poll-records=500</code>。3 个消费线程与 3 个分区对齐，每个分区由一个线程顺序处理。</p>
+        <p class="file">interaction-service/src/main/resources/application.yml#L66-L87</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no cons">2</div>
+      <div class="body">
+        <h4><code>DanmakuEventConsumer#onDanmakuBatch(records, ack)</code></h4>
+        <p>注解 <code>@KafkaListener(topics = TOPIC_DANMAKU, groupId = "${spring.kafka.consumer.group-id}")</code>；类上还有 <code>@ConditionalOnProperty(codemark.kafka.enabled=true)</code>，开关关闭时这个 bean 根本不存在。</p>
+        <p class="file">DanmakuEventConsumer.java#L58</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no cons">3</div>
+      <div class="body">
+        <h4>空批直接 return</h4>
+        <p>没有消息就没有 offset 可确认；多 ack 一次只是多一次无意义的 commit 往返。</p>
+        <p class="file">DanmakuEventConsumer.java#L62</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no cons">4</div>
+      <div class="body">
+        <h4>逐条 <code>KafkaJsonCodec.decode(value, DanmakuEvent.class)</code> → <code>toEntity(event)</code></h4>
+        <p>转实体时依次做五道校验：版本必须等于 <code>CURRENT_VERSION</code>、必填字段齐全、<code>text</code> 先 trim 再判长度、<code>playTime</code> 非负、<code>mode</code> 合法（null 取默认滚动）。<b>消费端必须自己再校验</b>：<code>@Valid</code> 只在 HTTP 入口生效，这条路径不经 Web。</p>
+        <p class="file">DanmakuEventConsumer.java#L93</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no cons">5</div>
+      <div class="body">
+        <h4><code>danmakuMapper.insertIgnoreDuplicate(rows)</code> —— 一条 SQL 插整批</h4>
+        <p>遍历完一批后<b>一次</b>执行，不是逐条 insert。主键 <code>id = msgId</code>；冲突时走 <code>ON DUPLICATE KEY UPDATE id = id</code>（no-op），重复消息既不报错也不改写旧数据。</p>
+        <p class="file">DanmakuMapper.java#L65-L73</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no cons">6</div>
+      <div class="body">
+        <h4>影响行数为 0 → 打一条 warn，然后 <code>ack.acknowledge()</code></h4>
+        <p>整批全重复不一定是好事：可能是正常的重复投递，也可能是上游在反复重试同一条坏消息。warn 里带批的首末分区与 offset，避免跨分区批处理时日志指错位置。</p>
+        <p class="file">DanmakuEventConsumer.java#L69-L83</p>
+      </div>
+    </div>
+    <div class="chain-item">
+      <div class="no cons">7</div>
+      <div class="body">
+        <h4>提交 offset → 这批消息才算「已消费」</h4>
+        <p>只有 ack 之后，新 offset 才写入 <code>__consumer_offsets</code>。方法里<b>不写 try-catch</b>：解析失败和落库失败都要抛给容器，把 <code>ack</code> 放进 catch/finally 等于「失败也确认」，是这条链路唯一能造成数据丢失的写法。</p>
+        <p class="file">DanmakuEventConsumer.java#L82-L83</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="code">
+    <span class="cap">DanmakuEventConsumer#onDanmakuBatch —— 四步固定顺序：解析 → 校验 → 批量落库 → 提交</span>
+@KafkaListener(topics = KafkaTopicConfig.TOPIC_DANMAKU,
+        groupId = <span class="s">"${spring.kafka.consumer.group-id}"</span>)
+<span class="k">public void</span> onDanmakuBatch(List&lt;ConsumerRecord&lt;String, String&gt;&gt; records, Acknowledgment ack) {
+    <span class="k">if</span> (records.isEmpty()) <span class="k">return</span>;
+    List&lt;Danmaku&gt; rows = <span class="k">new</span> ArrayList&lt;&gt;(records.size());
+    <span class="k">for</span> (ConsumerRecord&lt;String, String&gt; record : records) {
+        rows.add(toEntity(KafkaJsonCodec.decode(record.value(), DanmakuEvent.class)));
+    }
+    <span class="k">int</span> inserted = danmakuMapper.insertIgnoreDuplicate(rows);
+    <span class="k">if</span> (inserted == 0) { log.warn(<span class="s">"...整批全部命中幂等..."</span>); }
+    ack.acknowledge();      <span class="c">// ★ 只在落库成功之后提交</span>
+}
+  </div>
+
+  <div class="code">
+    <span class="cap">DanmakuMapper#insertIgnoreDuplicate —— 幂等的关键 SQL</span>
+INSERT INTO danmaku (id, content_id, user_id, text, play_time, color, mode, created_at, updated_at)
+VALUES (...), (...), (...)              <span class="c">// 整批一次</span>
+ON DUPLICATE KEY UPDATE id = id;        <span class="c">// 冲突时 no-op：不改写、不报错</span>
+  </div>
+
+  <div class="prose">
+    <p><b>为什么冲突分支写 <code>id = id</code> 而不是 <code>text = VALUES(text)</code>？</b>后者是一次真实行更新（影响行数 2、binlog 有记录），语义就变成「新消息覆盖旧数据」，重复投递被伪装成正常更新，排查时看不出来。前者的影响行数是 0，消费端据此识别「整批重复」。</p>
+    <p><b>为什么不用 MP 的 <code>saveBatch</code>？</b>它走 <code>INSERT</code> + JDBC batch，遇到重复主键抛 <code>DuplicateKeyException</code> 整批回滚；而「至少一次」下重复是常态，不是异常，消费端要的是「重复即跳过」。</p>
+  </div>
+
+  <!-- ================= 6 ================= -->
+  <h2 id="s6">6 · 四道防线：这条链路靠什么不丢、不重、不乱</h2>
+  <table>
+    <thead>
+      <tr><th style="width:150px">防线</th><th style="width:210px">落点</th><th>挡住的问题</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>不丢</b>：先落库后 ack</td>
+        <td><code>ack.acknowledge()</code> 在 insert 之后；异常不吞</td>
+        <td>落库失败不提交 offset → 消息留在 broker 重投。反之先 ack 再 insert，一次数据库故障就是消息永久消失。</td>
+      </tr>
+      <tr>
+        <td><b>不重</b>：msgId 做主键</td>
+        <td>生产端 <code>IdWorker.getId()</code>；消费端 <code>ON DUPLICATE KEY UPDATE id = id</code></td>
+        <td>至少一次语义下重投是常态。主键冲突即 no-op，库里永远只有一条；连回退同步落库都复用同一个 msgId。</td>
+      </tr>
+      <tr>
+        <td><b>不乱</b>：key = contentId</td>
+        <td>生产端 <code>publish(TOPIC_DANMAKU, String.valueOf(contentId), event)</code></td>
+        <td>同一视频的消息进同一分区，分区内 FIFO。用 msgId 作 key 会散列到多个分区，顺序失效。</td>
+      </tr>
+      <tr>
+        <td><b>可演进</b>：version + 忽略未知字段</td>
+        <td><code>DanmakuEvent.CURRENT_VERSION</code>；<code>FAIL_ON_UNKNOWN_PROPERTIES=false</code></td>
+        <td>加字段时老消费端不会炸；消费端遇到不认识的版本直接拒绝，不做「尽力解析」——猜错会写出坏数据，比失败难查。</td>
+      </tr>
+      <tr>
+        <td><b>精度</b>：Long 转字符串</td>
+        <td><code>KafkaJsonCodec</code> 的 <code>ToStringSerializer</code></td>
+        <td>19 位雪花 id 走 JSON number 会在通道两端丢精度，主键直接错位。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note warn">
+    <span class="tag">已知边界</span>
+    「整批影响行数为 0」这条 warn 依赖 MySQL 对 <code>ODKU</code> 的 no-op 行返回 0。Connector/J 的 <code>useAffectedRows</code>（CLIENT_FOUND_ROWS）会让它返回 1，真库上这个分支可能永不触发 —— 这是已登记的验收项，验证前不能假定它一定生效。
+  </div>
+
+  <!-- ================= 7 ================= -->
+  <h2 id="s7">7 · 失败分支：每种错误最后落到哪</h2>
+  <table>
+    <thead>
+      <tr><th style="width:210px">出问题的位置</th><th style="width:210px">系统行为</th><th>结果</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>内容不存在 / 频控超限</td>
+        <td><code>send</code> 直接抛 <code>2001 / 3006 / 3010</code></td>
+        <td>根本没进 Kafka，用户拿到明确错误码。</td>
+      </tr>
+      <tr>
+        <td>JSON 编码失败、缓冲满、broker 连不上（同步段异常）</td>
+        <td><code>sendAsync</code> catch → 复用同 msgId 执行 <code>INSERT</code></td>
+        <td>用户仍成功，弹幕已落库；频控额度不白扣。若消息后来仍到达 broker，消费端会因主键冲突跳过。</td>
+      </tr>
+      <tr>
+        <td>broker 侧异步发送失败（200 已返回）</td>
+        <td><code>KafkaEventPublisher</code> 的 <code>whenComplete</code> 只记 error 日志</td>
+        <td>这条弹幕只存在于广播里、不会落库。<b>这是异步化接受的代价</b>：HTTP 已返回，无法再改结果。</td>
+      </tr>
+      <tr>
+        <td>消费端解码失败 / 字段非法 / 版本不认识</td>
+        <td>抛异常，不 ack</td>
+        <td>消息留在 broker，按容器策略重试；日志能看到坏消息内容。没有 DLT，重试耗尽后只留日志、无重放入口（当前刻意不做过度兜底）。</td>
+      </tr>
+      <tr>
+        <td>消费端写库失败（DB 抖动、连接断）</td>
+        <td>抛异常，不 ack</td>
+        <td>整批重投。因为 SQL 是幂等的，已经写成功的行不会重复，只有未写成功的会被补上。</td>
+      </tr>
+      <tr>
+        <td>整批都是重复消息</td>
+        <td>影响行数 0 → warn → 仍然 ack</td>
+        <td>正常推进 offset（不卡分区），同时留下「疑似上游反复重试」的线索。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note good">
+    <span class="tag">类比</span>
+    这套模型和「点赞计数」正好相反：弹幕落库是<b>幂等</b>的（主键去重），所以发布失败可以回退同步；点赞计数是<b>增量</b>的（+1 / -1），同步回退会永久多加，所以只在失败时交给对账修复，绝不回退。判断「能不能回退」的唯一标准是：这个操作重复一次有没有副作用。
+  </div>
+
+  <!-- ================= 8 ================= -->
+  <h2 id="s8">8 · 三个 topic 对照：同一套骨架，不同的落点</h2>
+  <table>
+    <thead>
+      <tr><th style="width:150px">topic</th><th style="width:170px">生产者 → 消费者</th><th style="width:120px">key</th><th>消费后做什么</th><th style="width:170px">失败策略</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>codemark.danmaku</code></td>
+        <td>interaction → interaction<br><span style="font-size:12px;color:#64748b">group: codemark-danmaku-consumer</span></td>
+        <td><code>contentId</code></td>
+        <td><code>DanmakuMapper#insertIgnoreDuplicate</code> 批量写 <code>danmaku</code> 表，主键 = msgId</td>
+        <td>发布失败回退同步落库；消费失败不 ack 重投</td>
+      </tr>
+      <tr>
+        <td><code>codemark.like</code></td>
+        <td>interaction → content<br><span style="font-size:12px;color:#64748b">group: codemark-content-like-count</span></td>
+        <td><code>contentId</code></td>
+        <td><code>ContentCounterService#apply</code>：Lua 里 <code>ZADD NX</code> 判重 + <code>HSET</code> 计数（Redis），再由定时任务每 5 分钟刷回 <code>content.like_count</code></td>
+        <td><b>不回退</b>：计数不幂等，同步补一次 + 一条已进 broker 的事件 = 永久多加；交给对账</td>
+      </tr>
+      <tr>
+        <td><code>codemark.notification</code></td>
+        <td>interaction → interaction<br><span style="font-size:12px;color:#64748b">group: codemark-notification-consumer</span></td>
+        <td><code>receiverId</code></td>
+        <td><code>NotificationService#writeNotification</code> 写通知表，文案与接收人在发布时已定稿</td>
+        <td>发布失败<b>回退同步写</b>（通知表有 5 列唯一索引，重复无害）</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="prose">
+    <p>点赞链路还有两层兜底，值得单独记住：</p>
+  </div>
+  <div class="compare">
+    <div class="card async">
+      <h4>刷回：<code>LikeCounterFlushJob#persistOnce</code></h4>
+      <p>每 5 分钟把 Redis Hash 的计数写回 <code>content.like_count</code>。三条保护：Redis 读失败不写、空 Hash 不写、cold 标记的 field 跳过（Redis 重启后从 0 起算的低值不能覆盖 DB 存量）。改库后发缓存失效事件。</p>
+    </div>
+    <div class="card sync">
+      <h4>对账：<code>LikeCounterReconcileJob#reconcileOnce</code></h4>
+      <p>每 5 分钟抽 cold + 活跃内容，向 interaction-service 要真相（<code>countLikes</code>），差异 &gt; 0 就修，不设阈值。Feign 失败整轮放弃，绝不按 0 修正。</p>
+    </div>
+  </div>
+
+  <!-- ================= 9 ================= -->
+  <h2 id="s9">9 · 本地怎么亲眼看到这条链路</h2>
+  <div class="prose">
+    <p>先把 <span class="path">.env</span> 里的 <code>CODEMARK_KAFKA_ENABLED</code> 改成 <code>true</code>，重启 interaction-service，然后在 PowerShell 里观察（Kafka 路径按你本机安装位置调整）：</p>
+  </div>
+  <div class="code">
+    <span class="cap">PowerShell · 看 topic 形状与分区</span>
+D:\kafka-3.9.0\bin\windows\kafka-topics.bat --bootstrap-server 127.0.0.1:9092 `
+  --describe --topic codemark.danmaku
+
+<span class="cap" style="margin-top:10px">实时读消息：key 就是 contentId，value 是事件 JSON</span>
+D:\kafka-3.9.0\bin\windows\kafka-console-consumer.bat --bootstrap-server 127.0.0.1:9092 `
+  --topic codemark.danmaku --from-beginning `
+  --property print.key=true --property key.separator=<span class="s">" | "</span>
+
+<span class="cap" style="margin-top:10px">看消费组有没有积压（LAG 就是「还没消费的条数」）</span>
+D:\kafka-3.9.0\bin\windows\kafka-consumer-groups.bat --bootstrap-server 127.0.0.1:9092 `
+  --describe --group codemark-danmaku-consumer
+  </div>
+
+  <div class="timeline">
+    <div class="tl-item">
+      <div class="t">T+0ms · 发送请求</div>
+      <p>POST 到达 Controller，Feign 查内容（约 1ms 本机）、Redis 频控（一次 Lua）。</p>
+    </div>
+    <div class="tl-item">
+      <div class="t">T+1ms · 进 broker</div>
+      <p><code>KafkaEventPublisher</code> 编码后 <code>send</code>，HTTP 立刻返回 200；同一时刻 Controller 已把 VO 广播给 STOMP 订阅者。</p>
+    </div>
+    <div class="tl-item">
+      <div class="t">T+几 ms ~ 几十 ms · 消费</div>
+      <p>监听容器 poll 到这条（或和邻近几条一起），解码、校验、批量 insert，然后 ack。</p>
+    </div>
+    <div class="tl-item">
+      <div class="t">T+之后 · 可查询</div>
+      <p>再走 <code>GET /api/interaction/danmaku?contentId=...</code>，这条才会出现在历史列表里 —— 它读的是 MySQL，不是 broker。</p>
+    </div>
+  </div>
+
+  <div class="note">
+    <span class="tag">排查技巧</span>
+    看不到落库时按顺序核对：① <code>CODEMARK_KAFKA_ENABLED</code> 是否为 true；② <code>kafka-consumer-groups --describe</code> 的 LAG 是否在涨（涨=消费没跟上或挂了）；③ 应用日志里有没有 <code>[kafka] send FAILED</code> 或反序列化异常；④ topic 是否真的是 3 分区、key 是否为空。
+  </div>
+
+  <!-- ================= 10 ================= -->
+  <h2 id="s10">10 · 文件索引：这条链路全部落在这些类里</h2>
+  <div class="files">
+    <div class="row"><div class="name">DanmakuController.java</div><div class="desc"><span class="mod">interaction</span>HTTP 入口；调 Service 后立即广播</div></div>
+    <div class="row"><div class="name">DanmakuMessageHandler.java</div><div class="desc"><span class="mod">interaction</span>STOMP 入口；身份只认 sessionAttributes</div></div>
+    <div class="row"><div class="name">DanmakuServiceImpl.java</div><div class="desc"><span class="mod">interaction</span>校验、频控、开关分流、sendSync / sendAsync 与发布失败回退</div></div>
+    <div class="row"><div class="name">KafkaEventPublisher.java</div><div class="desc"><span class="mod">interaction</span>唯一发送入口；编码 + send + whenComplete 日志</div></div>
+    <div class="row"><div class="name">DanmakuEvent.java</div><div class="desc"><span class="mod">interaction</span>跨天契约：msgId 即主键，version 控制兼容</div></div>
+    <div class="row"><div class="name">DanmakuEventConsumer.java</div><div class="desc"><span class="mod">interaction</span>批量监听、逐条校验、批量落库、手动 ack</div></div>
+    <div class="row"><div class="name">KafkaTopicConfig.java</div><div class="desc"><span class="mod">interaction</span>3 个 NewTopic 声明；开关关闭不装配</div></div>
+    <div class="row"><div class="name">KafkaPublishProperties.java</div><div class="desc"><span class="mod">interaction</span>开关与 topic 形状的唯一来源；缺配置启动失败</div></div>
+    <div class="row"><div class="name">DanmakuMapper.java</div><div class="desc"><span class="mod">interaction</span>ODKU 幂等批量插入 + 区间查询</div></div>
+    <div class="row"><div class="name">KafkaJsonCodec.java</div><div class="desc"><span class="mod">common</span>收发同源 JSON：Long→字符串、ISO 时间、忽略未知字段</div></div>
+    <div class="row"><div class="name">KafkaTopics.java</div><div class="desc"><span class="mod">common</span>三个 topic 名的唯一来源</div></div>
+    <div class="row"><div class="name">LikeEventConsumer.java</div><div class="desc"><span class="mod">content</span>点赞事件批量消费（Redis 计数）</div></div>
+    <div class="row"><div class="name">ContentCounterService.java</div><div class="desc"><span class="mod">content</span>Lua 判重 + 计数 + cold 标记</div></div>
+    <div class="row"><div class="name">LikeCounterFlushJob.java</div><div class="desc"><span class="mod">content</span>5 分钟刷回 MySQL，跳过 cold，发缓存失效事件</div></div>
+    <div class="row"><div class="name">LikeCounterReconcileJob.java</div><div class="desc"><span class="mod">content</span>5 分钟对账，差异 &gt; 0 就修</div></div>
+    <div class="row"><div class="name">NotificationEventConsumer.java</div><div class="desc"><span class="mod">interaction</span>通知事件消费；重复交给唯一索引</div></div>
+    <div class="row"><div class="name">NotificationServiceImpl.java</div><div class="desc"><span class="mod">interaction</span>同步/异步分叉；发布失败回退同步写</div></div>
+    <div class="row"><div class="name">application.yml</div><div class="desc"><span class="mod">interaction</span>producer / consumer / listener 全部参数</div></div>
+  </div>
+
+  <div class="lead prose" style="margin-top:26px">
+    <p><b>一句话记忆。</b>发送端只做「校验 + 组事件 + 带 contentId 作 key 发出去」，broker 负责「按 key 分区、顺序落盘」，消费端负责「批量拉、逐条验、一条 SQL 幂等写、最后才 ack」。</p>
+    <p>三个 topic 的骨架一模一样，变的只有「消费后写哪里」和「失败能不能回退」——而后者只取决于一件事：<b>这个操作重复一次有没有副作用</b>。</p>
+  </div>
+
+  <footer>
+    <span>码刻 CodeMark · Kafka 全流程讲解</span>
+    <span>基于当前仓库代码整理 · 时序图与参数均取自实际实现</span>
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>码刻 CodeMark · 管理后台 · 标签管理</title>
+<link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+<div class="shell">
+
+  <nav class="rail" aria-label="主导航">
+    <a class="rail__logo" href="index.html" title="码刻 CodeMark">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <g fill="#ffd84c">
+          <rect x="1" y="1" width="2" height="2"/><rect x="5" y="1" width="2" height="2"/>
+          <rect x="1" y="5" width="2" height="2"/><rect x="4" y="4" width="2" height="2"/>
+        </g>
+        <g fill="#ffffff">
+          <rect x="4" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/>
+        </g>
+      </svg>
+    </a>
+
+    <a class="rail__item" href="index.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="2" y="1" width="4" height="1"/>
+        <rect x="1" y="2" width="6" height="1"/><rect x="0" y="3" width="8" height="1"/>
+        <rect x="1" y="4" width="1" height="4"/><rect x="6" y="4" width="1" height="4"/>
+        <rect x="1" y="7" width="6" height="1"/><rect x="3" y="5" width="2" height="3"/>
+      </svg>
+      <span class="rail__label">首页</span>
+    </a>
+
+    <a class="rail__item" href="search.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+        <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+        <rect x="6" y="5" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+      </svg>
+      <span class="rail__label">搜索</span>
+    </a>
+
+    <a class="rail__item" href="publish.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+      </svg>
+      <span class="rail__label">创作</span>
+    </a>
+
+    <a class="rail__item" href="notifications.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="1" y="2" width="6" height="1"/>
+        <rect x="1" y="3" width="1" height="3"/><rect x="6" y="3" width="1" height="3"/>
+        <rect x="1" y="6" width="6" height="1"/><rect x="3" y="7" width="2" height="1"/>
+      </svg>
+      <span class="rail__label">通知</span>
+      <span class="rail__badge">7</span>
+    </a>
+
+    <a class="rail__item" href="profile.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="2"/><rect x="2" y="4" width="4" height="1"/>
+        <rect x="1" y="5" width="6" height="3"/>
+      </svg>
+      <span class="rail__label">我的</span>
+    </a>
+
+    <span class="rail__sep" aria-hidden="true"></span>
+    <a class="rail__avatar" href="profile.html" title="码刻小管家">码</a>
+  </nav>
+
+  <main class="main">
+
+    <header class="page-head">
+      <div>
+        <h1 class="page-head__title">管理后台</h1>
+        <p class="page-head__lede">
+          <span class="c2">//</span> 审核投稿、管理账号，所有操作都会记入审计日志
+        </p>
+      </div>
+      <div class="page-head__actions">
+        <span class="st st--role" style="border:2px solid #c3cdfb">管理员</span>
+        <a class="btn btn--sm btn--quiet" href="index.html">返回内容流</a>
+      </div>
+    </header>
+
+    <nav class="mode-tabs" aria-label="后台功能">
+      <a class="mode-tab" href="admin.html">内容审核 <span class="cnt">5</span></a>
+      <a class="mode-tab" href="admin-users.html">用户管理 <span class="cnt">12</span></a>
+      <a class="mode-tab is-on" href="admin-tags.html">标签管理 <span class="cnt">12</span></a>
+    </nav>
+
+    <section>
+      <!-- 新建标签 -->
+      <div class="filters" style="border-bottom:2px dashed var(--line);margin-bottom:2px">
+        <span class="chip-label">新建</span>
+        <div class="filters__search" style="margin-left:0;min-width:220px">
+          <svg width="13" height="13" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="#9ba1b8" aria-hidden="true">
+            <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+          </svg>
+          <input type="text" placeholder="新标签名（≤32 字符）" aria-label="新标签名" />
+        </div>
+        <div class="filters__search" style="margin-left:0;min-width:120px">
+          <input type="number" placeholder="排序权重" aria-label="排序权重" style="text-align:left" />
+        </div>
+        <button class="btn btn--primary btn--sm" type="button">创建标签</button>
+        <span class="filters__count">同名标签会被服务端拒绝（2003）</span>
+      </div>
+
+      <div class="table-wrap" style="margin-top:14px">
+        <table class="atable">
+          <thead>
+            <tr>
+              <th scope="col">标签名</th>
+              <th scope="col">排序</th>
+              <th scope="col">已发布内容数</th>
+              <th scope="col" style="text-align:right">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="chip-static" style="font-family:var(--font-code);padding:2px 6px">#</span>
+                  <span class="utable__name">Redis</span>
+                </div>
+              </td>
+              <td><input class="input" type="number" value="1" aria-label="标签名排序" style="width:78px;padding:5px 8px;font-size:12px" /></td>
+              <td class="t-mono">4</td>
+              <td class="t-actions">
+                <button class="btn btn--sm btn--primary" type="button">保存</button>
+                <button class="btn btn--sm" type="button">删除</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="chip-static" style="font-family:var(--font-code);padding:2px 6px">#</span>
+                  <span class="utable__name">Spring</span>
+                </div>
+              </td>
+              <td><input class="input" type="number" value="2" aria-label="标签名排序" style="width:78px;padding:5px 8px;font-size:12px" /></td>
+              <td class="t-mono">3</td>
+              <td class="t-actions">
+                <button class="btn btn--sm btn--primary" type="button">保存</button>
+                <button class="btn btn--sm" type="button">删除</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="chip-static" style="font-family:var(--font-code);padding:2px 6px">#</span>
+                  <span class="utable__name">MySQL</span>
+                </div>
+              </td>
+              <td><input class="input" type="number" value="3" aria-label="标签名排序" style="width:78px;padding:5px 8px;font-size:12px" /></td>
+              <td class="t-mono">2</td>
+              <td class="t-actions">
+                <button class="btn btn--sm btn--primary" type="button">保存</button>
+                <button class="btn btn--sm" type="button">删除</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="chip-static" style="font-family:var(--font-code);padding:2px 6px">#</span>
+                  <span class="utable__name">踩坑记录</span>
+                </div>
+              </td>
+              <td><input class="input" type="number" value="8" aria-label="标签名排序" style="width:78px;padding:5px 8px;font-size:12px" /></td>
+              <td class="t-mono">4</td>
+              <td class="t-actions">
+                <button class="btn btn--sm btn--primary" type="button">保存</button>
+                <button class="btn btn--sm" type="button">删除</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="chip-static" style="font-family:var(--font-code);padding:2px 6px">#</span>
+                  <span class="utable__name">前端</span>
+                </div>
+              </td>
+              <td><input class="input" type="number" value="5" aria-label="标签名排序" style="width:78px;padding:5px 8px;font-size:12px" /></td>
+              <td class="t-mono">2</td>
+              <td class="t-actions">
+                <button class="btn btn--sm btn--primary" type="button">保存</button>
+                <button class="btn btn--sm" type="button">删除</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="chip-static" style="font-family:var(--font-code);padding:2px 6px">#</span>
+                  <span class="utable__name">Docker</span>
+                </div>
+              </td>
+              <td><input class="input" type="number" value="6" aria-label="标签名排序" style="width:78px;padding:5px 8px;font-size:12px" /></td>
+              <td class="t-mono">1</td>
+              <td class="t-actions">
+                <button class="btn btn--sm btn--primary" type="button">保存</button>
+                <button class="btn btn--sm" type="button">删除</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="chip-static" style="font-family:var(--font-code);padding:2px 6px">#</span>
+                  <span class="utable__name">算法</span>
+                </div>
+              </td>
+              <td><input class="input" type="number" value="7" aria-label="标签名排序" style="width:78px;padding:5px 8px;font-size:12px" /></td>
+              <td class="t-mono">1</td>
+              <td class="t-actions">
+                <button class="btn btn--sm btn--primary" type="button">保存</button>
+                <button class="btn btn--sm" type="button">删除</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="chip-static" style="font-family:var(--font-code);padding:2px 6px">#</span>
+                  <span class="utable__name">Nginx</span>
+                </div>
+              </td>
+              <td><input class="input" type="number" value="10" aria-label="标签名排序" style="width:78px;padding:5px 8px;font-size:12px" /></td>
+              <td class="t-mono">1</td>
+              <td class="t-actions">
+                <button class="btn btn--sm btn--primary" type="button">保存</button>
+                <button class="btn btn--sm" type="button">删除</button>
+              </td>
+            </tr>
+
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-foot">
+        <span>共 12 条 · 每页 10 条 · 已显示 8 条</span>
+        <button class="btn btn--sm btn--quiet" type="button">加载更多</button>
+      </div>
+    </section>
+
+    <p class="page-note">
+      标签的已发布内容数是<strong>统计出来的</strong>，不是手填的 —— 手维护两份数据一定会漂移。
+      标签下仍有内容时删除会被后端拒绝（2004）。
+    </p>
+
+  </main>
+</div>
+</body>
+</html>

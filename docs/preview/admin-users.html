@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>码刻 CodeMark · 管理后台 · 用户管理</title>
+<link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+<div class="shell">
+
+  <nav class="rail" aria-label="主导航">
+    <a class="rail__logo" href="index.html" title="码刻 CodeMark">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <g fill="#ffd84c">
+          <rect x="1" y="1" width="2" height="2"/><rect x="5" y="1" width="2" height="2"/>
+          <rect x="1" y="5" width="2" height="2"/><rect x="4" y="4" width="2" height="2"/>
+        </g>
+        <g fill="#ffffff">
+          <rect x="4" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/>
+        </g>
+      </svg>
+    </a>
+
+    <a class="rail__item" href="index.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="2" y="1" width="4" height="1"/>
+        <rect x="1" y="2" width="6" height="1"/><rect x="0" y="3" width="8" height="1"/>
+        <rect x="1" y="4" width="1" height="4"/><rect x="6" y="4" width="1" height="4"/>
+        <rect x="1" y="7" width="6" height="1"/><rect x="3" y="5" width="2" height="3"/>
+      </svg>
+      <span class="rail__label">首页</span>
+    </a>
+
+    <a class="rail__item" href="search.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+        <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+        <rect x="6" y="5" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+      </svg>
+      <span class="rail__label">搜索</span>
+    </a>
+
+    <a class="rail__item" href="publish.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+      </svg>
+      <span class="rail__label">创作</span>
+    </a>
+
+    <a class="rail__item" href="notifications.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="1" y="2" width="6" height="1"/>
+        <rect x="1" y="3" width="1" height="3"/><rect x="6" y="3" width="1" height="3"/>
+        <rect x="1" y="6" width="6" height="1"/><rect x="3" y="7" width="2" height="1"/>
+      </svg>
+      <span class="rail__label">通知</span>
+      <span class="rail__badge">7</span>
+    </a>
+
+    <a class="rail__item" href="profile.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="2"/><rect x="2" y="4" width="4" height="1"/>
+        <rect x="1" y="5" width="6" height="3"/>
+      </svg>
+      <span class="rail__label">我的</span>
+    </a>
+
+    <span class="rail__sep" aria-hidden="true"></span>
+    <a class="rail__avatar" href="profile.html" title="码刻小管家">码</a>
+  </nav>
+
+  <main class="main">
+
+    <header class="page-head">
+      <div>
+        <h1 class="page-head__title">管理后台</h1>
+        <p class="page-head__lede">
+          <span class="c2">//</span> 审核投稿、管理账号，所有操作都会记入审计日志
+        </p>
+      </div>
+      <div class="page-head__actions">
+        <span class="st st--role" style="border:2px solid #c3cdfb">管理员</span>
+        <a class="btn btn--sm btn--quiet" href="index.html">返回内容流</a>
+      </div>
+    </header>
+
+    <nav class="mode-tabs" aria-label="后台功能">
+      <a class="mode-tab" href="admin.html">内容审核 <span class="cnt">5</span></a>
+      <a class="mode-tab is-on" href="admin-users.html">用户管理 <span class="cnt">12</span></a>
+      <a class="mode-tab" href="admin-tags.html">标签管理 <span class="cnt">12</span></a>
+    </nav>
+
+    <section>
+      <div class="filters">
+        <span class="chip-label">状态</span>
+        <button class="chip is-on" type="button">全部</button>
+        <button class="chip" type="button">正常</button>
+        <button class="chip" type="button">已禁用</button>
+
+        <div class="filters__search">
+          <svg width="13" height="13" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="#9ba1b8" aria-hidden="true">
+            <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+            <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+            <rect x="6" y="5" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+          </svg>
+          <input type="search" placeholder="按用户名或昵称搜索" aria-label="按用户名或昵称搜索" />
+        </div>
+        <span class="filters__count">共 12 条</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="atable">
+          <thead>
+            <tr>
+              <th scope="col">用户</th>
+              <th scope="col">用户名</th>
+              <th scope="col">角色</th>
+              <th scope="col">内容数</th>
+              <th scope="col">注册时间</th>
+              <th scope="col">状态</th>
+              <th scope="col" style="text-align:right">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="utable__av">阿</span>
+                  <span class="utable__name">阿林</span>
+                </div>
+              </td>
+              <td class="t-mono">lin_codemark</td>
+              <td><span class="chip-static">普通用户</span></td>
+              <td class="t-mono">4</td>
+              <td class="t-mono">09-12</td>
+              <td><span class="st st--ok">正常</span></td>
+              <td class="t-actions">
+                <button class="btn btn--sm" type="button">禁用</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="utable__av">小</span>
+                  <span class="utable__name">小陈学Java</span>
+                </div>
+              </td>
+              <td class="t-mono">chen_java</td>
+              <td><span class="chip-static">普通用户</span></td>
+              <td class="t-mono">6</td>
+              <td class="t-mono">09-18</td>
+              <td><span class="st st--ok">正常</span></td>
+              <td class="t-actions">
+                <button class="btn btn--sm" type="button">禁用</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="utable__av">周</span>
+                  <span class="utable__name">周周</span>
+                </div>
+              </td>
+              <td class="t-mono">zhou_dev</td>
+              <td><span class="chip-static">普通用户</span></td>
+              <td class="t-mono">3</td>
+              <td class="t-mono">09-21</td>
+              <td><span class="st st--ok">正常</span></td>
+              <td class="t-actions">
+                <button class="btn btn--sm" type="button">禁用</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="utable__av utable__av--muted">码</span>
+                  <span class="utable__name">码刻小管家</span>
+                </div>
+              </td>
+              <td class="t-mono">admin</td>
+              <td><span class="st st--role">管理员</span></td>
+              <td class="t-mono">0</td>
+              <td class="t-mono">09-01</td>
+              <td><span class="st st--ok">正常</span></td>
+              <td class="t-actions">
+                <button class="btn btn--sm" type="button" disabled>禁用</button>
+                <span class="blacklist-note">不能禁用自己</span>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="utable__av utable__av--muted">审</span>
+                  <span class="utable__name">审核员小柯</span>
+                </div>
+              </td>
+              <td class="t-mono">admin_ke</td>
+              <td><span class="st st--role">管理员</span></td>
+              <td class="t-mono">0</td>
+              <td class="t-mono">09-02</td>
+              <td><span class="st st--ok">正常</span></td>
+              <td class="t-actions">
+                <button class="btn btn--sm" type="button" disabled>禁用</button>
+                <span class="blacklist-note">不能禁用其他管理员</span>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="utable__av">吴</span>
+                  <span class="utable__name">吴同学</span>
+                </div>
+              </td>
+              <td class="t-mono">wu_student</td>
+              <td><span class="chip-static">普通用户</span></td>
+              <td class="t-mono">2</td>
+              <td class="t-mono">10-03</td>
+              <td><span class="st st--ok">正常</span></td>
+              <td class="t-actions">
+                <button class="btn btn--sm" type="button">禁用</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="utable__av">李</span>
+                  <span class="utable__name">李工</span>
+                </div>
+              </td>
+              <td class="t-mono">li_eng</td>
+              <td><span class="chip-static">普通用户</span></td>
+              <td class="t-mono">5</td>
+              <td class="t-mono">10-08</td>
+              <td><span class="st st--ok">正常</span></td>
+              <td class="t-actions">
+                <button class="btn btn--sm" type="button">禁用</button>
+              </td>
+            </tr>
+
+            <tr>
+              <td>
+                <div class="utable__user">
+                  <span class="utable__av utable__av--muted">孙</span>
+                  <span class="utable__name">孙跑跑</span>
+                </div>
+              </td>
+              <td class="t-mono">sun_run</td>
+              <td><span class="chip-static">普通用户</span></td>
+              <td class="t-mono">1</td>
+              <td class="t-mono">10-11</td>
+              <td><span class="st st--off">已禁用</span></td>
+              <td class="t-actions">
+                <button class="btn btn--sm btn--primary" type="button">启用</button>
+              </td>
+            </tr>
+
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-foot">
+        <span>共 12 条 · 每页 10 条 · 已显示 8 条</span>
+        <button class="btn btn--sm btn--quiet" type="button">加载更多</button>
+      </div>
+    </section>
+
+    <p class="page-note">
+      禁用后该账号无法登录，现有登录状态会在下一次请求时失效。前端把按钮置灰只是「别让人白点一次」，
+      <strong>真正的拦截在服务端</strong>。
+    </p>
+
+  </main>
+</div>
+</body>
+</html>

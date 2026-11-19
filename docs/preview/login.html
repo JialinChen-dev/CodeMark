@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>码刻 CodeMark · 登录</title>
+<link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+
+<div class="auth">
+
+  <!-- 左栏：品牌与主张 -->
+  <section class="auth__aside">
+    <div class="auth__wordmark">Code<span class="m">Mark</span></div>
+
+    <div>
+      <h1 class="auth__slogan">
+        记录技术成长<br /><span class="hl">刻下代码瞬间</span>
+      </h1>
+      <p class="auth__desc">
+        面向在校学生与入门开发者的轻量技术社区。<br />
+        不用等流量眷顾，你写的每一条都会被同路人看到。
+      </p>
+    </div>
+
+    <ul class="auth__points">
+      <li><b>图文笔记</b><span>一个知识点、一次踩坑，随手记下来</span></li>
+      <li><b>短视频</b><span>十分钟讲清一个 bug 是怎么解决的</span></li>
+      <li><b>实时弹幕</b><span>看着教程就能问出口，不用等回复</span></li>
+    </ul>
+
+    <div class="auth__demo" aria-hidden="true">
+      <div class="auth__demo-bar"><i></i><i></i><i></i></div>
+      <div class="auth__demo-body">
+<div><span class="k">const</span> cache = <span class="k">await</span> redis.<span class="f">get</span>(key)</div>
+<div><span class="k">if</span> (!cache) {</div>
+<div>&nbsp;&nbsp;<span class="c2">// 缓存穿透：查一个永远</span></div>
+<div>&nbsp;&nbsp;<span class="c2">// 不存在的 key 怎么办？</span></div>
+<div>&nbsp;&nbsp;<span class="k">return</span> <span class="f">queryDB</span>(key)</div>
+<div>}</div>
+        <span class="auth__dm auth__dm--1">布隆过滤器了解一下</span>
+        <span class="auth__dm auth__dm--2">空值缓存 30 秒就够了</span>
+        <span class="auth__dm auth__dm--3">昨天刚被这个坑过…</span>
+      </div>
+      <p class="auth__demo-hint">// 在码刻，教程是这个样子的</p>
+    </div>
+  </section>
+
+  <!-- 右栏：表单 -->
+  <section class="auth__card">
+    <div>
+      <h1>登录</h1>
+      <p class="auth__card-sub">用你的账号继续记录</p>
+    </div>
+
+    <div class="auth-field">
+      <label for="username">用户名</label>
+      <input class="input" id="username" type="text" value="lin_codemark" autocomplete="username" />
+    </div>
+
+    <div class="auth-field">
+      <label for="password">密码</label>
+      <input class="input" id="password" type="password" value="••••••••" autocomplete="current-password" />
+    </div>
+
+    <button class="btn btn--primary auth__submit" type="button">
+      登录
+      <svg width="13" height="13" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="1" y="3" width="5" height="2"/><rect x="4" y="2" width="1" height="1"/>
+        <rect x="5" y="1" width="1" height="1"/><rect x="5" y="5" width="1" height="1"/>
+        <rect x="4" y="6" width="1" height="1"/>
+      </svg>
+    </button>
+
+    <p class="auth__switch">
+      还没有账号？<a href="register.html">立即注册</a>
+    </p>
+
+    <p class="auth__legal">
+      登录即表示你同意本站的使用条款。<br />
+      凭证只保存在当前标签页的 sessionStorage 中，关闭页面即失效。
+    </p>
+  </section>
+
+</div>
+
+</body>
+</html>

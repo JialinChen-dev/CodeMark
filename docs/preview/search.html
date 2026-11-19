@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>码刻 CodeMark · 搜索</title>
+<link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+<div class="shell">
+
+  <nav class="rail" aria-label="主导航">
+    <a class="rail__logo" href="index.html" title="码刻 CodeMark">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <g fill="#ffd84c">
+          <rect x="1" y="1" width="2" height="2"/><rect x="5" y="1" width="2" height="2"/>
+          <rect x="1" y="5" width="2" height="2"/><rect x="4" y="4" width="2" height="2"/>
+        </g>
+        <g fill="#ffffff">
+          <rect x="4" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/>
+        </g>
+      </svg>
+    </a>
+
+    <a class="rail__item" href="index.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="2" y="1" width="4" height="1"/>
+        <rect x="1" y="2" width="6" height="1"/><rect x="0" y="3" width="8" height="1"/>
+        <rect x="1" y="4" width="1" height="4"/><rect x="6" y="4" width="1" height="4"/>
+        <rect x="1" y="7" width="6" height="1"/><rect x="3" y="5" width="2" height="3"/>
+      </svg>
+      <span class="rail__label">首页</span>
+    </a>
+
+    <a class="rail__item is-active" href="search.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+        <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+        <rect x="6" y="5" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+      </svg>
+      <span class="rail__label">搜索</span>
+    </a>
+
+    <a class="rail__item" href="publish.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+      </svg>
+      <span class="rail__label">创作</span>
+    </a>
+
+    <a class="rail__item" href="notifications.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="1" y="2" width="6" height="1"/>
+        <rect x="1" y="3" width="1" height="3"/><rect x="6" y="3" width="1" height="3"/>
+        <rect x="1" y="6" width="6" height="1"/><rect x="3" y="7" width="2" height="1"/>
+      </svg>
+      <span class="rail__label">通知</span>
+      <span class="rail__badge">7</span>
+    </a>
+
+    <a class="rail__item" href="profile.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="2"/><rect x="2" y="4" width="4" height="1"/>
+        <rect x="1" y="5" width="6" height="3"/>
+      </svg>
+      <span class="rail__label">我的</span>
+    </a>
+
+    <span class="rail__sep" aria-hidden="true"></span>
+    <a class="rail__avatar" href="profile.html" title="阿林">阿</a>
+  </nav>
+
+  <main class="main">
+
+    <header class="page-head">
+      <div>
+        <h1 class="page-head__title">搜索</h1>
+        <p class="page-head__lede">
+          <span class="c2">//</span> 标题和正文都会匹配，关键词写在地址栏里，可以分享
+        </p>
+      </div>
+    </header>
+
+    <!-- 搜索区 -->
+    <section class="search-hero">
+      <div class="search-hero__row">
+        <div class="searchbar">
+          <svg width="18" height="18" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="#1c2340" aria-hidden="true">
+            <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+            <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+            <rect x="6" y="5" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+          </svg>
+          <input type="search" value="Redis" maxlength="32" aria-label="搜索关键词" />
+          <span class="kbd">Enter</span>
+        </div>
+        <button class="btn btn--primary" type="button">
+          <svg width="13" height="13" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+            <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+            <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+            <rect x="6" y="5" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+          </svg>
+          搜索
+        </button>
+      </div>
+
+      <div class="hot">
+        <span>HOT</span>
+        <button class="chip" type="button">Redis</button>
+        <button class="chip" type="button">事务</button>
+        <button class="chip" type="button">索引</button>
+        <button class="chip" type="button">缓存穿透</button>
+        <button class="chip" type="button">Docker</button>
+        <button class="chip" type="button">Nginx</button>
+      </div>
+    </section>
+
+    <!-- 结果计数条 -->
+    <div class="result-bar">
+      <span><b>3</b> 条结果</span>
+      <span class="sep">·</span>
+      <span>关键词 <span class="kw">Redis</span></span>
+      <span style="margin-left:auto">SORT: TITLE FIRST</span>
+    </div>
+
+    <!-- 结果 -->
+    <div class="grid grid--2">
+
+      <a class="card" href="detail.html">
+        <div class="card__top">
+          <span class="chip-static chip-static--type">图文</span>
+          <span class="chip-static"><mark>Redis</mark></span>
+        </div>
+        <h3 class="card__title"><mark>Redis</mark> 缓存穿透、击穿、雪崩到底怎么区分？我用一张表讲清</h3>
+        <div class="card__meta">
+          <span class="card__av">阿</span>
+          <span>阿林</span><span class="sep">·</span><span>38 分钟前</span>
+          <span style="margin-left:auto" class="stat"><b>27</b> 赞</span>
+        </div>
+      </a>
+
+      <a class="card" href="detail.html">
+        <div class="cover" aria-hidden="true">
+          <span class="cover__play"><i></i></span>
+          <span class="cover__dur">11:24</span>
+        </div>
+        <div class="card__top">
+          <span class="chip-static chip-static--video">视频</span>
+          <span class="chip-static"><mark>Redis</mark></span>
+        </div>
+        <h3 class="card__title"><mark>Redis</mark> 分布式锁为什么必须设置过期时间？我用 Redisson 跑了一遍</h3>
+        <div class="card__meta">
+          <span class="card__av">阿</span>
+          <span>阿林</span><span class="sep">·</span><span>2 天前</span>
+          <span style="margin-left:auto" class="stat"><b>96</b> 赞</span>
+        </div>
+      </a>
+
+      <a class="card" href="detail.html">
+        <div class="card__top">
+          <span class="chip-static chip-static--type">图文</span>
+          <span class="chip-static">踩坑记录</span>
+        </div>
+        <h3 class="card__title">记一次线上 <mark>Redis</mark> 大 key 排查：一个 8MB 的 Hash 拖垮了整个接口</h3>
+        <div class="card__meta">
+          <span class="card__av">小</span>
+          <span>小陈学Java</span><span class="sep">·</span><span>5 小时前</span>
+          <span style="margin-left:auto" class="stat"><b>22</b> 赞</span>
+        </div>
+      </a>
+
+      <a class="card" href="detail.html">
+        <div class="card__top">
+          <span class="chip-static chip-static--type">图文</span>
+          <span class="chip-static">MySQL</span>
+        </div>
+        <h3 class="card__title">为什么加了索引还是慢？一次 <mark>Redis</mark> + MySQL 双写不一致的排查</h3>
+        <div class="card__meta">
+          <span class="card__av">李</span>
+          <span>李工</span><span class="sep">·</span><span>3 天前</span>
+          <span style="margin-left:auto" class="stat"><b>53</b> 赞</span>
+        </div>
+      </a>
+
+    </div>
+
+    <p style="text-align:center;font-family:var(--font-code);font-size:12px;color:var(--ink-4);margin-top:24px">
+      已经到底了 · 共 4 条
+    </p>
+
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>码刻 CodeMark · 通知</title>
+<link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+<div class="shell">
+
+  <nav class="rail" aria-label="主导航">
+    <a class="rail__logo" href="index.html" title="码刻 CodeMark">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <g fill="#ffd84c">
+          <rect x="1" y="1" width="2" height="2"/><rect x="5" y="1" width="2" height="2"/>
+          <rect x="1" y="5" width="2" height="2"/><rect x="4" y="4" width="2" height="2"/>
+        </g>
+        <g fill="#ffffff">
+          <rect x="4" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/>
+        </g>
+      </svg>
+    </a>
+
+    <a class="rail__item" href="index.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="2" y="1" width="4" height="1"/>
+        <rect x="1" y="2" width="6" height="1"/><rect x="0" y="3" width="8" height="1"/>
+        <rect x="1" y="4" width="1" height="4"/><rect x="6" y="4" width="1" height="4"/>
+        <rect x="1" y="7" width="6" height="1"/><rect x="3" y="5" width="2" height="3"/>
+      </svg>
+      <span class="rail__label">首页</span>
+    </a>
+
+    <a class="rail__item" href="search.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+        <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+        <rect x="6" y="5" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+      </svg>
+      <span class="rail__label">搜索</span>
+    </a>
+
+    <a class="rail__item" href="publish.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+      </svg>
+      <span class="rail__label">创作</span>
+    </a>
+
+    <a class="rail__item is-active" href="notifications.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="1" y="2" width="6" height="1"/>
+        <rect x="1" y="3" width="1" height="3"/><rect x="6" y="3" width="1" height="3"/>
+        <rect x="1" y="6" width="6" height="1"/><rect x="3" y="7" width="2" height="1"/>
+      </svg>
+      <span class="rail__label">通知</span>
+      <span class="rail__badge">7</span>
+    </a>
+
+    <a class="rail__item" href="profile.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="2"/><rect x="2" y="4" width="4" height="1"/>
+        <rect x="1" y="5" width="6" height="3"/>
+      </svg>
+      <span class="rail__label">我的</span>
+    </a>
+
+    <span class="rail__sep" aria-hidden="true"></span>
+    <a class="rail__avatar" href="profile.html" title="阿林">阿</a>
+  </nav>
+
+  <main class="main">
+
+    <header class="page-head">
+      <div>
+        <h1 class="page-head__title">通知</h1>
+        <p class="page-head__lede">
+          有 <b>7</b> 条还没看过 <span class="c2">//</span> 点赞、评论与审核结果都会到这里
+        </p>
+      </div>
+      <div class="page-head__actions">
+        <button class="btn btn--sm" type="button">全部已读</button>
+      </div>
+    </header>
+
+    <!-- 筛选 -->
+    <section class="notif-filters">
+      <div class="notif-filters__row">
+        <span class="chip-label">状态</span>
+        <button class="chip is-on" type="button">全部</button>
+        <button class="chip" type="button">未读 <span style="opacity:.6">7</span></button>
+        <button class="chip" type="button">已读</button>
+        <span class="notif-count">共 7 条</span>
+      </div>
+      <div class="notif-filters__row">
+        <span class="chip-label">类型</span>
+        <button class="chip is-on-mark" type="button">全部</button>
+        <button class="chip" type="button">点赞</button>
+        <button class="chip" type="button">评论</button>
+        <button class="chip" type="button">系统</button>
+      </div>
+    </section>
+
+    <!-- 列表 -->
+    <ul class="notif-list">
+
+      <li class="notif-item is-unread">
+        <span class="notif-av">阿</span>
+        <div class="notif-body">
+          <div class="notif-meta">
+            <span class="notif-type">点赞</span>
+            <span class="notif-time">2 分钟前</span>
+          </div>
+          <div class="notif-text">阿林 赞了你的《Redis 缓存穿透、击穿、雪崩到底怎么区分？我用一张表讲清》</div>
+          <div class="notif-jump">查看内容 →</div>
+        </div>
+        <span class="notif-dot" aria-label="未读"></span>
+      </li>
+
+      <li class="notif-item is-unread">
+        <span class="notif-av">小</span>
+        <div class="notif-body">
+          <div class="notif-meta">
+            <span class="notif-type">评论</span>
+            <span class="notif-time">18 分钟前</span>
+          </div>
+          <div class="notif-text">小陈学Java 评论了你的《@Transactional 失效的 6 种场景，第 3 种我踩了两天》：那个同类内部调用不走代理的例子，一下就讲通了。</div>
+          <div class="notif-jump">查看内容 →</div>
+        </div>
+        <span class="notif-dot" aria-label="未读"></span>
+      </li>
+
+      <li class="notif-item is-unread">
+        <span class="notif-av notif-av--system">
+          <svg width="16" height="16" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="#454d6e" aria-hidden="true">
+            <rect x="3" y="1" width="2" height="5"/><rect x="1" y="1" width="2" height="1"/>
+            <rect x="5" y="1" width="2" height="1"/><rect x="1" y="2" width="1" height="2"/>
+            <rect x="6" y="2" width="1" height="2"/>
+          </svg>
+        </span>
+        <div class="notif-body">
+          <div class="notif-meta">
+            <span class="notif-type notif-type--sys">系统</span>
+            <span class="notif-time">1 小时前</span>
+          </div>
+          <div class="notif-text">你的内容《Redis 分布式锁为什么必须设置过期时间？》已通过审核，现在出现在内容流里了。</div>
+        </div>
+        <span class="notif-dot" aria-label="未读"></span>
+      </li>
+
+      <li class="notif-item is-unread">
+        <span class="notif-av">周</span>
+        <div class="notif-body">
+          <div class="notif-meta">
+            <span class="notif-type">点赞</span>
+            <span class="notif-time">3 小时前</span>
+          </div>
+          <div class="notif-text">周周 赞了你的《Spring 事务传播机制：一张图看懂 7 种传播行为》</div>
+          <div class="notif-jump">查看内容 →</div>
+        </div>
+        <span class="notif-dot" aria-label="未读"></span>
+      </li>
+
+      <li class="notif-item is-unread">
+        <span class="notif-av notif-av--system">
+          <svg width="16" height="16" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="#454d6e" aria-hidden="true">
+            <rect x="3" y="1" width="2" height="5"/><rect x="1" y="1" width="2" height="1"/>
+            <rect x="5" y="1" width="2" height="1"/><rect x="1" y="2" width="1" height="2"/>
+            <rect x="6" y="2" width="1" height="2"/>
+          </svg>
+        </span>
+        <div class="notif-body">
+          <div class="notif-meta">
+            <span class="notif-type notif-type--sys">系统</span>
+            <span class="notif-time">昨天 20:14</span>
+          </div>
+          <div class="notif-text">你的内容《记一次线上 Redis 大 key 排查》被驳回。理由：正文缺少排查过程，只给了结论，补充命令与监控截图后可重新提交。</div>
+        </div>
+        <span class="notif-dot" aria-label="未读"></span>
+      </li>
+
+      <li class="notif-item is-unread">
+        <span class="notif-av">吴</span>
+        <div class="notif-body">
+          <div class="notif-meta">
+            <span class="notif-type">评论</span>
+            <span class="notif-time">昨天 16:02</span>
+          </div>
+          <div class="notif-text">吴同学 评论了你的《Redis 缓存穿透、击穿、雪崩到底怎么区分？》：布隆过滤器那段能不能再补一个误判的例子？</div>
+          <div class="notif-jump">查看内容 →</div>
+        </div>
+        <span class="notif-dot" aria-label="未读"></span>
+      </li>
+
+      <li class="notif-item is-unread">
+        <span class="notif-av notif-av--system">
+          <svg width="16" height="16" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="#454d6e" aria-hidden="true">
+            <rect x="3" y="1" width="2" height="5"/><rect x="1" y="1" width="2" height="1"/>
+            <rect x="5" y="1" width="2" height="1"/><rect x="1" y="2" width="1" height="2"/>
+            <rect x="6" y="2" width="1" height="2"/>
+          </svg>
+        </span>
+        <div class="notif-body">
+          <div class="notif-meta">
+            <span class="notif-type notif-type--sys">系统</span>
+            <span class="notif-time">3 天前</span>
+          </div>
+          <div class="notif-text">欢迎来到码刻。这里记录技术成长 —— 写下第一条笔记，就会有人看见。</div>
+        </div>
+        <span class="notif-dot" aria-label="未读"></span>
+      </li>
+
+    </ul>
+
+    <div style="text-align:center">
+      <button class="btn" type="button">加载更多</button>
+    </div>
+
+    <p class="page-note">
+      <svg width="14" height="14" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="#9ba1b8" style="flex:none;margin-top:2px" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="1" y="2" width="6" height="1"/>
+        <rect x="1" y="3" width="1" height="3"/><rect x="6" y="3" width="1" height="3"/>
+        <rect x="1" y="6" width="6" height="1"/><rect x="3" y="7" width="2" height="1"/>
+      </svg>
+      实时推送（WebSocket）还没接入，新通知需要刷新页面才能看到。点开一条通知即视为已读。
+    </p>
+
+  </main>
+</div>
+</body>
+</html>

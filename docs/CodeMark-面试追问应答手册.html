@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeMark 面试追问应答手册｜飞书《未命名》CodeMark 章节</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --ink:#1f2328; --muted:#5c6570;
+  --line:#e3e6ea; --red:#b42318; --redbg:#fff2f0; --green:#0f7b4f; --greenbg:#eefaf3;
+  --amber:#9a6700; --amberbg:#fff8e6; --blue:#175cd3; --bluebg:#eff4ff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:15px;line-height:1.75}
+.page{max-width:1080px;margin:0 auto;padding:28px 22px 60px}
+h1{font-size:26px;line-height:1.4;margin:0 0 6px}
+h2{font-size:20px;margin:34px 0 12px;padding:0 0 8px;border-bottom:2px solid var(--line)}
+h3{font-size:16px;margin:20px 0 8px}
+p{margin:8px 0}
+.sub{color:var(--muted);font-size:13px;margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:12px 0}
+.risk{background:var(--redbg);border-left:4px solid var(--red);border-radius:6px;padding:12px 16px;margin:12px 0}
+.ok{background:var(--greenbg);border-left:4px solid var(--green);border-radius:6px;padding:12px 16px;margin:12px 0}
+.warn{background:var(--amberbg);border-left:4px solid var(--amber);border-radius:6px;padding:12px 16px;margin:12px 0}
+.tip{background:var(--bluebg);border-left:4px solid var(--blue);border-radius:6px;padding:12px 16px;margin:12px 0}
+.say{background:#f0f4fa;border:1px solid #d6e2f5;border-radius:8px;padding:14px 16px;margin:12px 0}
+.say b{color:var(--blue)}
+.guard{background:#fafbfc;border:1px dashed var(--line);border-radius:8px;padding:12px 18px;margin:12px 0}
+.edge{background:var(--amberbg);border-radius:8px;padding:10px 16px;margin:12px 0;font-size:14px}
+.lead{font-size:16px;font-weight:600}
+.small{font-size:13px;color:var(--muted)}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;margin-left:8px;vertical-align:middle;font-weight:400}
+.t-real{background:var(--greenbg);color:var(--green);border:1px solid #b7e4c7}
+.t-est{background:var(--amberbg);color:var(--amber);border:1px solid #f0d999}
+.t-design{background:var(--bluebg);color:var(--blue);border:1px solid #c6d8f7}
+.t-todo{background:var(--redbg);color:var(--red);border:1px solid #f3c0ba}
+table.tb{width:100%;border-collapse:collapse;margin:10px 0;background:var(--card);font-size:14px}
+.tb th{background:#eef1f5;text-align:left;padding:9px 10px;border:1px solid var(--line);font-weight:600}
+.tb td{padding:9px 10px;border:1px solid var(--line);vertical-align:top}
+.tb tr:nth-child(even) td{background:#fbfcfd}
+code{background:#eef1f5;padding:1px 5px;border-radius:4px;font-size:13px;font-family:Consolas,Menlo,monospace}
+details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 14px;margin:8px 0}
+summary{cursor:pointer;font-weight:600;padding:4px 0}
+ul,ol{margin:8px 0 8px 22px;padding:0}
+li{margin:4px 0}
+.nav{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 18px;margin:16px 0;font-size:14px}
+.nav a{color:var(--blue);text-decoration:none;margin-right:14px;white-space:nowrap}
+.foot{color:var(--muted);font-size:13px;margin-top:30px;border-top:1px solid var(--line);padding-top:14px}
+.hd{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="hd">
+<h1>CodeMark 面试追问应答手册</h1>
+<p class="sub">依据：本轮 JD（AI 全栈）＋ 飞书《未命名》文档「码刻CodeMark」章节 8 组约 30 问 ＋ 仓库代码/ADR/Day35 压测原始记录核对。日期 2026-11-08。</p>
+<p class="lead">一句话结论：这份文档不是在考你会不会用 Redis/Kafka，是在考「你讲的数字和架构判断，能不能被追三层还不塌」。</p>
+</div>
+
+<div class="nav">
+<a href="#s0">0 核心命题与红线</a><a href="#s1">1 JD 对齐</a><a href="#s2">2 数字口径总表</a><a href="#s3">3 真实性与需求</a><a href="#s4">4 架构与选型</a><a href="#s5">5 分片上传</a><a href="#s6">6 弹幕链路</a><a href="#s7">7 点赞一致性</a><a href="#s8">8 性能与压测</a><a href="#s9">9 高可用安全</a><a href="#s10">10 禁用清单</a><a href="#s11">11 速记卡</a>
+</div>
+
+<h2 id="s0">0. 核心命题 + 三条致命红线</h2>
+<div class="card">
+<p><b>本次面试的核心命题：</b>确认这个人能不能用 AI 工具独立把业务从需求做到交付，而且他讲的性能数字、架构取舍，经得起生产级追问。</p>
+<p>所以 CodeMark 的作用是「工程底子的证据」，不是「业务成果」。所有回答都要落回两件事：<b>我做了什么判断</b>、<b>这个判断的边界在哪</b>。</p>
+</div>
+<div class="risk">
+<p><b>红线 1｜简历上的 180→35ms、-70%、-73% 全是【估算】，不是实测。</b>被问「怎么测的」立刻改成 Day35 实测数据（见第 2 节），并主动说明两者区别。把估算说成实测，一问压测脚本就穿。</p>
+<p><b>红线 2｜MCP 双端、12 个 tool、RAG、确认门是二期设计，代码里没有。</b>仓库只有 5 个模块：common / gateway / user / content / interaction，没有 ai-service。只能讲「选型决策 + 设计 + 验收项」，不能讲「已实现、越权 100% 拦截」。</p>
+<p><b>红线 3｜文档里有 4 处口径和代码不一致：</b>弹幕频控确有 Lua，但由 Redisson RScript 原子执行（INCR + 首增时 PEXPIRE），不是「Redis + Lua」手写脚本，且它是每用户频控、不是突发流量保护；缓存没有跨实例广播失效；热点 key 保护明确本期不做；定时对账其实已经实现了（简历 v2 说「未实现」已过时）。照文档答会被反追问打穿。</p>
+</div>
+
+<h2 id="s1">1. JD 对齐 + 轮次考察点地图</h2>
+<table class="tb">
+<tr><th>轮次</th><th>考察</th><th>对应 JD 要求</th><th>用 CodeMark 的哪块接</th></tr>
+<tr><td>HR 面</td><td>自驱、稳定性、能独立推进</td><td>5、6</td><td>40 天独立项目、自己定契约与验收红灯</td></tr>
+<tr><td>业务面</td><td>需求真实性、端到端交付</td><td>1、2、6</td><td>第 3 节真实性 + 下面这段 AI 工作流</td></tr>
+<tr><td>技术面</td><td>系统设计、分布式、可追问深度</td><td>1、4</td><td>第 4～9 节，8 组追问全在这一轮</td></tr>
+<tr><td>终面</td><td>AI 前沿判断、成长性</td><td>3、5</td><td>ADR-019 押协议不押 SDK；RAG/Agent 诚实说「二期设计」</td></tr>
+</table>
+<div class="tip">
+<p><b>文档里没准备、但这份 JD 一定会问的一题：「你熟练使用 AI 编程工具，具体怎么用？」</b></p>
+<p><b>照着说：</b>「我不是让 AI 生成完就直接提交。我先把接口契约和验收红灯写死，让 AI 写实现，我再验它写的东西。验收是三步：让它讲这段代码在防什么、在埋雷代码里找出来、预测改一行会怎样。关键是变异测试——把修过的 bug 临时改回去，看测试会不会真的变红。Day27 我去掉两处修复，7 个用例变红，恢复后再 grep 核一遍，才敢说这个测试有效。前端我不手写，只给契约和验收清单。」</p>
+<p class="small">这段同时证明 JD-2（AI 完成业务开发）、JD-1（需求→设计→交付→迭代完整流程）、JD-6（责任心与交付质量），是全场性价比最高的一句话。</p>
+</div>
+
+<h2 id="s2">2. 数字口径总表（面试前先背这张）</h2>
+<table class="tb">
+<tr><th>说法</th><th>口径</th><th>能不能说「测过」</th></tr>
+<tr><td>详情 P99 180→35ms、DB 读 QPS -70%、弹幕 45→12ms（-73%）</td><td>按链路 RT 拆解的<b>估算</b>（5 次查询 → 1 次、命中率 75~85%）</td><td><span class="tag t-est">估算</span>不能。答「推算，讲拆解方法」</td></tr>
+<tr><td>详情热@400：2335 → <b>15660 QPS</b>（6.71×），P95 227 → 30ms，0 错误</td><td>Day35 JMeter 实测，两轮优化：日志 StdOutImpl→Slf4jImpl（×2.84）、作者快照入缓存（×2.36）</td><td><span class="tag t-real">实测</span>能，有 JTL/jstack/processlist</td></tr>
+<tr><td>列表 latest 229 → 8476 QPS；hot 185 → 3953 QPS</td><td>显式 count 语句 + setCountId 改造前后同口径复测</td><td><span class="tag t-real">实测</span>能</td></tr>
+<tr><td>搜索 @50 并发 2239 QPS，P95 42ms 到拐点</td><td>LIKE 全表扫 + Hikari 默认 10 连接饱和，有 EXPLAIN 证据</td><td><span class="tag t-real">实测</span>能</td></tr>
+<tr><td>浏览量单热点 UPDATE 200/s → 0.1/s</td><td>按 200 QPS × 10s 批量估的</td><td><span class="tag t-est">估算</span>要说「按 200 QPS 估」</td></tr>
+<tr><td>前置查询 112µs vs 撞唯一索引 487µs</td><td>项目里记的同场景单次耗时</td><td><span class="tag t-real">实测</span>能说测过，别说成线上 P99</td></tr>
+<tr><td>弹幕历史 6000 条：全量 18.8ms vs 60s 窗口 4.1ms</td><td>ADR-018 决策 C 实测（有索引才成立）</td><td><span class="tag t-real">实测</span>能</td></tr>
+<tr><td>token 降 34~64%</td><td>引用的公开实测，不是自己的</td><td><span class="tag t-design">引用</span>绝不能说「我降了 64%」</td></tr>
+</table>
+<div class="warn">
+<p><b>压测环境口径（必须一起说）：</b>单机 Windows、JMeter 与 4 个服务 + MySQL + Kafka 同机抢 CPU，Redis 在另一台机器，中间件全单节点；数据是造数 csv，不是脱敏数据；热内容 30 条、冷内容 100 条、用户 110、搜索表约 618 行，<b>数据量是几百行级，不是 10w 级</b>；「38.2 万 / 60 万样本」指的是请求次数，不是数据条数。阶梯 10/50/100/200/400 并发，每档 180s，同场景复跑两次差异 &gt;20% 不采信。</p>
+</div>
+
+<h2 id="s3">3. 真实性与需求</h2>
+<p class="small">面试官在防：把个人练习项目包装成上线产品，一问用户和容量就露。</p>
+<div class="say"><b>开口就说：</b>「这是个人项目，没上线、没有真实用户，我不会拿它当生产数据讲。我能证明的是：把容量假设写清楚，再用本地压测验证工程判断。」</div>
+<table class="tb">
+<tr><th>问</th><th>答法</th></tr>
+<tr><td>用户画像</td><td>别说「广大开发者」。README 写的是<b>在校学生 + 0-3 年入门开发者</b>，场景是碎片化技术学习：看教程、记笔记、边学边交流。竞品对比是掘金/CSDN 偏长文、门槛高，笔记软件缺即时互动。简历口径要改窄。</td></tr>
+<tr><td>DAU / QPS 假设</td><td>没有真实 DAU。容量按单机基准建模：详情热@400 = 15660 QPS、列表 latest 8476、搜索 2239，都是<b>单机上限</b>，不是线上容量。绝对数字不代表生产集群，有效的是瓶颈排序和前后对比。</td></tr>
+<tr><td>冷热数据比例</td><td>压测热内容 30 条、冷内容 100 条、用户 110 条；冷缓存探针 p50 7~8ms、p95 9~10ms，约为热路径 2~3 倍；100 并发不同 key 无击穿、0 错误。冷热比例没有真实分布，直说「用造数模拟热点集中」。</td></tr>
+<tr><td>独立项目怎么验证需求 / 有真实用户吗</td><td>没有真实用户，这是项目最大短板。需求来自自身场景 + 竞品观察；验证靠 <code>frontend/docs/api.md</code> 契约、e2e 脚本、Day35 压测报告，不是靠用户数据。补一句：「真要上线我会先做小范围内测拿留存，而不是先扩容」。</td></tr>
+<tr><td>压测环境和生产差异 / 数据造的还是脱敏的</td><td>数据是 seed 脚本造的，不是脱敏；同机压测客户端可能先饱和（JMeter CPU &gt;80% 结果作废）；Redis 跨机往返进 P95；没有集群、没有监控。边界主动说完，比被追问出来强。</td></tr>
+<tr><td>P99 180→35ms、DB 读 QPS -70% 的口径</td><td><b>改口用实测</b>：「那两个数是链路 RT 拆解的估算。真正测过的是 Day35：同场景 2335→15660 QPS、P95 227→30ms、0 错误，两轮优化各有证据。DB 读下降是按查询次数 5→1 拆出来的，没单独打点，所以我不把它当实测。」</td></tr>
+</table>
+<div class="guard"><b>追问三层防守</b>
+<ol><li>「15660 怎么来的」→ 400 并发、180s、JMeter 非 GUI、直连 8082、Aggregate Report 的 Throughput，同场景复跑确认。</li><li>「包含网络吗」→ 直连不含网关 JWT/路由；跨机 Redis RTT 计入；端到端 8080 那档还待测，不外推。</li><li>「样本量/冷启动」→ 每档 18~60 万次请求、180s 稳态；冷缓存单独用从未访问过的 id 做一次性探针，不 FLUSHDB。</li></ol></div>
+<div class="edge"><b>诚实边界：</b>「未上线、无真实用户、单机压测」这三句必须自己先说。说了是清醒，被问出来是造假。</div>
+
+<h2 id="s4">4. 架构设计与选型</h2>
+<p class="small">面试官在防：只会报组件名，讲不出边界、一致性窗口、失效兜底。</p>
+<div class="say"><b>开口就说：</b>「拆分判据是有没有独立的库和领域模型，不是功能多不多。这个规模其实不需要微服务，我承认；我拆它是为了练故障隔离，而且收益能验证。」</div>
+<details><summary>展开：SpringCloud / 服务边界 / 循环依赖</summary>
+<ul><li>4 个进程：gateway(8080)、user(8081)、content(8082)、interaction(8083)，三库 user_db / content_db / interaction_db。四条依据：数据库边界 = 服务边界；读写特征不同（content 读密集靠缓存、interaction 写密集靠 MQ）；故障隔离（<code>AuthorAssembler</code> 降级占位昵称，列表照样 200）；领域归属清晰。</li><li>为什么不是 10 个：登录/注册/鉴权没有独立存储，拆了只是把函数调用换成网络调用，纯负收益。为什么没有 admin-service：它是一组接口，不是领域。</li><li>代价主动认：<b>user ↔ content 循环依赖真实存在</b>（content 取作者昵称、user 取发布统计），能活是因为两边都是旁路数据、可降级、不在同一条链路上互相触发；演进方案是冗余作者昵称到 content 表 + 发布统计移到 Redis。</li><li>压力题「是不是过度设计」：真实小项目几千用户我会先做单体；这个项目目的是练这套东西，且拆后互动服务挂掉不影响内容浏览，这点可验证。</li></ul>
+</details>
+<details><summary>展开：两级缓存的每个数字（都会被追问）</summary>
+<ul><li>L1 Caffeine 1000 条 / 30s，<code>expireAfterWrite</code> 不是 <code>expireAfterAccess</code>（热 key 不能续命）；L2 Redis 30min + 0~3min 随机抖动，<b>偏移只向上不向下</b>（30min 是业务能接受的最大陈旧时长）。</li>
+<li>空值缓存 TTL <b>300s，只写 L2，绝不回填 L1</b>：一个爬虫用随机 id 就能把 1000 条本地容量刷满，热数据被挤出去，防穿透反而制造回源。读路径返回副本，防调用方改引用污染缓存。</li>
+<li>一致性：<code>CacheInvalidationListener</code> 在事务 <code>afterCommit</code> 后删 + <b>1s 延迟双删</b>（常量 1000ms，是毫秒级窗口的十倍余量）；提交前删会被并发读回填旧值。删失败按影响面分级：下架/过审 ERROR（可见性事故）、点赞计数 WARN（TTL 能自愈）。</li>
+<li><b>多实例广播失效：目前没有。</b>项目单实例，失效事件是进程内 EventListener。多实例部署时现状会漏删别的实例 L1，只能靠 30s 本地 TTL 收敛，<b>最坏不一致窗口 = 30s</b>。生产方案是 Redis Pub/Sub 广播，但 Pub/Sub 不持久化、订阅者不在线就丢 → 必须再配版本号或短 TTL 兜底，不能只靠消息。</li>
+<li><b>热点 key 击穿保护：本期明确不做</b>（Day30 拍板「先测量，压测出现明确热点再按数据选方案」）。现在靠空标记防穿透 + TTL 抖动防雪崩；真要做用互斥重建或逻辑过期。别吹做了。</li>
+<li>正常路径不一致窗口约 1s 级；失效完全失败时 L2 最多残留到 30~33min TTL；计数类另有 5min 刷回 + 5min 对账兜底。</li></ul>
+</details>
+<details><summary>展开：Kafka / WebSocket / 顺序性</summary>
+<ul><li>为什么 Kafka 不用 RocketMQ：答取舍不是最优。弹幕是日志型、允许最终一致、吞吐优先，分区并行 + 批量写 + 消费者组够用；RocketMQ 的事务消息/延迟消息这个场景用不上，还要多一套运维。如果哪天要做「发送与 DB 写入的事务一致」或延迟消息，才值得换。</li>
+<li>关键补充：<b>Kafka 延迟偏高，不做唯一弹幕通道</b>——实时广播走 STOMP，Kafka 只负责异步落库。B 站用 Kafka，也有直播团队选 RocketMQ，没有标准答案。</li>
+<li>顺序：以 contentId 作分区键，3 分区 + concurrency=3，<b>分区内有序、跨内容不要求全局有序</b>；弹幕业务允许秒级乱序，展示按服务端时间。</li>
+<li>WebSocket 与 Kafka 的关系：<b>历史走 HTTP、实时走 WS</b>——历史是有边界的一次性查询，实时是没有结束时刻的推送，资源账本不同。网关没有 <code>/ws/**</code> 路由，WS 不经网关，握手鉴权只能写在服务内；STOMP 走线程池、ThreadLocal 不继承（踩过「REST 正常、只有 WS 发不出去」）。</li></ul>
+</details>
+<details><summary>展开：MCP 自研 + 12 工具防越权（全是设计，不是成果）</summary>
+<ul><li>自研理由先给客观约束：项目锁 Boot 3.2.5 / Cloud 2023.0.1，官方 MCP starter 要 Boot 3.5+，强升会连带升级 Nacos / Gateway / Redis starter，而主链路正在施工。手写 Server 只要 Spring MVC + Jackson，<b>零新增依赖</b>。第二层理由：押协议不押 SDK，JSON-RPC 2.0 的 wire format 比 SDK 的 Java API 稳定（MCP Java SDK 0.7→0.8 断裂过）。</li>
+<li>拒绝 AI 直连 DB：会绕过网关鉴权、Service 层状态机、SQL 参数层的越权拦截，而且没有任何地方会报警。</li>
+<li>12 个 tool（8 读 / 4 写）防越权的设计：<b>权限过滤在 ToolRegistry 层</b>，普通用户的管理类 tool 物理不存在；身份透传 X-User-Id → Feign → 目标服务再校验，<b>不信 AI 传过来的 userId</b>；<code>/api/admin/**</code> 一律查库、fail-close；4 个写工具强制 dryRun 三态确认门（APPROVED / REJECTED / MODIFIED）；采纳后必须走已有的 <code>ContentStatusMachine</code> 流转表，AI 给的非法流转照样被代码拒绝。</li>
+<li>金句：「AI 的能力边界就是业务的权限边界；AI 只能建议，不能自己决定状态——校验在服务端，不在 prompt 里。」</li>
+<li><b>必须加的一句：</b>「这部分目前是 ADR-019 的选型结论和二期设计，代码还没落地；我说的是设计怎么防，不是已经跑过的成果。」</li></ul>
+</details>
+<div class="edge"><b>诚实边界：</b>单实例、无高可用、user↔content 循环依赖、无广播失效、无热点保护、AI 模块未实现。这六项主动认，比被逐个问出来强得多。</div>
+
+<h3>4A. 「为什么用 SpringCloud」这道题，本质在问什么</h3>
+<div class="card">
+<p><b>它不是一个 SpringCloud 知识题，是一道四层的判断题。</b>面试官把三个问号塞在一句话里，每一层都在筛人：</p>
+<table class="tb">
+<tr><th>层</th><th>真正在问</th><th>考的能力项（对应 JD）</th><th>答崩的典型表现</th></tr>
+<tr><td>1「单体不够吗？」</td><td>你能不能承认微服务不是默认更优、说清什么时候不该拆</td><td>C2 成本意识 / 规模匹配（JD-1、JD-4）</td><td>直接吹微服务，被这句一问就开始找补</td></tr>
+<tr><td>2「为什么用」</td><td>决策依据是客观业务痛点，还是为了练手/简历</td><td>C1 选型取舍（JD-4）</td><td>把练习项目包装成「业务量太大所以拆」</td></tr>
+<tr><td>3「边界怎么拆」</td><td>判据能不能复用到没见过的系统，而不是背 DDD 名词</td><td>C3 判据可复用</td><td>「按功能模块拆」，登录/注册各一个服务</td></tr>
+<tr><td>4 隐藏层</td><td>你能不能认账：代价、没做到的部分、演进方案</td><td>C4 自我认知 / 诚实（JD-6）</td><td>藏循环依赖、假装没有高可用问题，被追出来前后矛盾</td></tr>
+</table>
+<p><b>满分锚点（四档）：</b></p>
+<ul>
+<li><b>不及格</b>：报组件名 +「微服务更高级 / 大厂都用」+ 不认代价 → 直接判定背书型。</li>
+<li><b>及格</b>：能列 2~3 条拆分理由，但答不出「什么时候不该拆」。</li>
+<li><b>良好</b>：承认单体够用 + 给出可复用判据 + 有一个<b>可验证</b>的收益。</li>
+<li><b>满分</b>：良好全部 + 每个设计点能说出「它防的是哪个故障」+ 主动认代价并给演进方案 + 能用代码事实指认（AuthorAssembler 降级、afterCommit 双删、CAS 抢状态）+ 清楚区分「已实现 / 设计中 / 没做」+ 收尾把判断连回业务规模。点睛句：<b>「微服务解决的是独立部署和故障隔离，不是解耦本身」</b>。</li>
+</ul>
+</div>
+
+<h3>4B. 你这份样例的定位：良好，差两步到满分</h3>
+<div class="guard">
+<p><b>有效点（哪句证明了哪个能力项）：</b></p>
+<ul><li>「单体开发简单、部署简单、本地事务好控制、运维成本低」→ 证明 <b>C2 成本意识</b>，是这题的安全起点，比上来就吹微服务强。</li><li>「一定是这些痛点真正成为业务瓶颈，我们才会考虑微服务」→ 证明 <b>C2 规模匹配</b>，这是及格与不及格的分水岭句。</li><li>「我这个项目是基于学习目的……本身业务量单体就足够」→ 证明 <b>C4 诚实</b>，全场最值钱的一句：面试官最怕候选人把练手说成业务需要。</li><li>「基于业务领域拆分……强事务、高频联动的不强行拆」→ 证明 <b>C3 判据可复用</b>。</li></ul>
+</div>
+<div class="risk">
+<p><b>必须改的五处（不改会被追问击穿）：</b></p>
+<ol>
+<li><b>「网关路由、限流、熔断降级、分布式数据一致性这些」是废句，而且是雷。</b>它只是组件名罗列，不指向任何判断；更要命的是<b>熔断降级和分布式一致性项目里并没有落地</b>——Sentinel 做的是网关限流，跨库计数是刻意「避免」分布式事务再用对账收敛。面试官顺一句「熔断怎么配的 / 用的什么事务方案」当场穿。改成只讲真正落地且能验证的两条：网关 JWT + <code>/api/admin/**</code> 角色二次校验 fail-close、<code>AuthorAssembler</code> 旁路降级占位昵称，并补一句「熔断和分布式事务我没做，跨库场景是刻意先落明细 + 对账避免事务」。</li>
+<li><b>「DDD 领域驱动」是名词，不是判据。</b>被追「bounded context 怎么划的」会露。换成可执行版：「判据是有没有独立的库和领域模型，不是功能多不多」，再给反例：登录/注册没有独立存储，拆了只是把函数调用换成网络调用。</li>
+<li><b>「高流量的业务单独拆分」与项目事实不符。</b>interaction 拆出来不是因为流量高，是因为<b>写密集 + 故障隔离</b>：弹幕写洪峰不该抢走内容列表的 Tomcat 线程。改成读写特征 + 可验证收益「互动服务挂掉不影响内容浏览」。</li>
+<li><b>「保证业务高内聚并且低耦合」删掉</b>——谁都能说，不指向任何能力项，是纯废句。</li>
+<li><b>缺代价与演进方案，这是良好到满分的唯一差距。</b>补上：user↔content 循环依赖真实存在（两边都是旁路可降级，演进方案是冗余作者昵称 + 发布统计移 Redis）、单实例无高可用、4 进程 + Nacos 的运维成本。再加黄金收尾句把它连回岗位。</li>
+</ol>
+</div>
+
+<h3>4C. 剩余四题的参考答案（沿用你这份的分层骨架，补上代码事实与诚实边界）</h3>
+<div class="tip">
+<p><b>通用骨架（五步，可复用到本组任何一题）：</b>① 先把组件题翻译成取舍题或边界题 → ② 讲触发条件／什么时候不该这么做 → ③ 给判据，并说明<b>每个参数在防哪个故障</b>（不要只说「用了」）→ ④ 认代价、认没做的部分、给演进方案 → ⑤ 一句收尾把判断连回业务规模。</p>
+</div>
+
+<div class="card">
+<p><b>题 2｜两级缓存：广播失效丢了怎么办？双删窗口、空值 TTL、抖动范围？</b></p>
+<p><b>第一点，先讲为什么是两级而不是一级。</b>只放 Redis，每次读都要跨机网络；只放本地缓存，多实例各自回源、互相不知道对方改了数据。两级是拿「一致性窗口」换「延迟」的取舍，所以 L1 天生不能跨实例同步，我给它 30 秒短 TTL，把最坏不一致窗口压到一个能接受的上限。</p>
+<p><b>第二点，每个数字都对应一个具体故障。</b>L1 Caffeine 1000 条 / 30s，用 <code>expireAfterWrite</code> 不是 <code>expireAfterAccess</code>（否则热 key 永远不过期）；L2 Redis 30min + 0~3min 随机抖动防雪崩，<b>偏移只向上不向下</b>，因为 30min 是业务能接受的最大陈旧时长；空值标记 300s，<b>只写 L2 不进 L1</b>——爬虫用随机 id 就能把 1000 条本地容量刷满，防穿透反而制造回源；失效走事务 <code>afterCommit</code> 后删 + <b>1 秒延迟双删</b>（毫秒级并发窗口的十倍余量），提交前删会被并发读回填旧值；删失败按影响面分级，下架/过审是 ERROR 需人工核查，计数是 WARN 靠 TTL 自愈。</p>
+<p><b>第三点，认现状再给生产方案。</b>广播失效我目前<b>没做</b>，项目单实例，事件是进程内监听；真上多实例，现状会漏删别的实例 L1，只能靠 30s TTL 兜底。生产要上 Redis Pub/Sub，但它不持久化、订阅者不在线就丢，所以消息只能当「加速通知」，不能当正确性来源，必须再配版本号或短 TTL 兜底。收敛时间分层答：正常约 1 秒级；L1 最坏 30 秒；L2 失效全失败最多残留到 30~33 分钟；计数类另有 5 分钟刷回 + 5 分钟对账。</p>
+<p class="small">收尾：「我给每个参数都配了一个它要防的故障，说不出防什么的缓存配置我不会加。」</p>
+</div>
+
+<div class="card">
+<p><b>题 3｜热点 key 击穿怎么防？缓存和 DB 不一致的最终时间是多少？</b></p>
+<p><b>第一点，先把三个词分开。</b>穿透是查不存在的数据打穿缓存、击穿是热点 key 失效瞬间大量回源、雪崩是大量 key 同时过期。三者防法不同，混着答说明没分过类。</p>
+<p><b>第二点，我做了什么、没做什么。</b>空值标记防穿透、TTL 抖动防雪崩、失效分级兜底；<b>热点保护本期明确没做</b>——Day30 拍板「先测量，压测出现明确热点再按数据选方案」，MVP 没有真实热点流量，提前上互斥锁是给不存在的流量付成本。这个「没做」要自己先说。</p>
+<p><b>第三点，真要做和不一致窗口。</b>三条路：互斥重建（只放一个回源）、逻辑过期（物理不过期、后台异步刷新）、热点探测 + 本地合并；选哪条按压测里 Top-N contentId 的访问分布定，不拍脑袋。不一致窗口<b>不能只给一个数</b>：正常路径约 1 秒（双删窗口）、L1 进程内最坏 30 秒、L2 失效失败最多到 TTL 30~33 分钟、计数类最坏约 10 分钟（刷回 + 对账）。答一个统一数字＝没想清楚。</p>
+<p class="small">收尾：「缓存不是真相源，DB 才是；我所有不一致都能靠 TTL 或对账收敛，所以不需要强一致。」</p>
+</div>
+
+<div class="card">
+<p><b>题 4｜Kafka 为什么不用 RocketMQ？弹幕顺序怎么保证？WS 和 Kafka 什么关系？</b></p>
+<p><b>第一点，先纠问题本身：这题不该答「Kafka 更好」，该答「我的场景需要什么」。</b>弹幕是日志型数据、允许最终一致、吞吐优先，分区并行 + 批量写 + 消费者组够用；RocketMQ 的事务消息、延迟消息、顺序消息在这个场景用不上，还要多一套运维。哪天要做「发送与 DB 写入的事务一致」或延迟消息，才值得换。答取舍，不答最优。</p>
+<p><b>第二点，顺序性先问「重要到什么程度」，再讲两条路的分工。</b>弹幕只要求同一内容内大致有序，不要求全局有序：以 contentId 作分区键，3 分区 + 3 并发，分区内有序、跨内容不保证。更关键的是我刻意<b>不让 Kafka 承担实时性</b>——它延迟偏高，实时广播走 STOMP，Kafka 只做异步落库；历史走 HTTP 分段拉、实时走 WS 推送，一个有边界一个没有结束时刻，资源账本不同。要严格全局有序就得单分区，等于把吞吐换掉，这笔账不划算。</p>
+<p><b>第三点，可靠性才是「不要只说用了」的落点。</b><code>acks=all</code> + 幂等生产者，发送失败回退同步落库并复用同一 msgId；消费端关自动提交、<b>先落库后手动 ack</b>（自动提交的是 poll 到的位置，不是处理完的位置）；幂等键必须由生产端生成，消费端 <code>ON DUPLICATE KEY UPDATE id = id</code> 做 no-op。重复可以接受，丢失不行。</p>
+<p class="small">收尾：「MQ 没有标准答案，B 站用 Kafka，也有直播团队选 RocketMQ；我的落点是这套链路的失败后果我兜得住，不是我选了最流行的。」</p>
+</div>
+
+<div class="card">
+<p><b>题 5｜MCP 双端为什么自研？12 个工具权限注册怎么防越权？</b></p>
+<p><b>第一点，先声明状态。</b>这是二期设计，ADR-019 是选型结论，<b>代码还没落地</b>（仓库只有 5 个模块，没有 ai-service）。我只讲设计上怎么防，不讲「已经跑通、越权 100% 拦截」——那是计划里的验收项，不是成果。这句不先说，后面全变成吹牛。</p>
+<p><b>第二点，自研理由是客观约束，不是偏好。</b>项目锁 Boot 3.2.5 / Cloud 2023.0.1，官方 MCP starter 要 3.5+，强升会连带升级 Nacos / Gateway / Redis starter，而主链路正在施工；手写只要 Spring MVC + Jackson，零新增依赖。第二层是<b>押协议不押 SDK</b>：JSON-RPC 2.0 的 wire format 比 SDK 的 Java API 稳定（Java SDK 0.7→0.8 断裂过），SDK 成熟后可以随时换实现、业务代码不动。还有一条硬约束：拒绝 AI 直连 DB，那会绕过网关鉴权、Service 层状态机、SQL 参数层的越权拦截，而且没有任何地方会报警。</p>
+<p><b>第三点，权限边界落在服务端。</b>12 个 tool（8 读 / 4 写）在 <code>ToolRegistry</code> 层按角色过滤，普通用户的管理类工具<b>物理不存在</b>，不是靠提示词说「你别用」；身份透传 X-User-Id → Feign → 目标服务再校验，<b>不信模型传过来的 userId</b>；<code>/api/admin/**</code> 一律查库、失败 fail-close；4 个写工具强制 dryRun 三态确认门（APPROVED / REJECTED / MODIFIED）；采纳后必须走已有的 <code>ContentStatusMachine</code> 流转表，AI 给的非法流转照样被代码拒绝。</p>
+<p class="small">收尾金句：「AI 的能力边界就是业务的权限边界；AI 只能建议，不能自己决定状态——校验在服务端，不在提示词里。」</p>
+</div>
+
+
+<h3>4D. 弹幕频控口径纠偏（含对本手册上一版的自我更正）</h3>
+<div class="risk">
+<p><b>更正：</b>本手册第 6 节与上一轮回复里写的「弹幕频控是 Redisson 原子计数，<b>不是</b> Redis+Lua」<b>不准确</b>。核到 <code>RedissonDanmakuCounter.java</code>：它通过 <code>RScript.eval</code> 执行了一段 Lua（<code>INCR</code> + 仅在 <code>count==1</code> 时 <code>PEXPIRE</code>）。所以 Lua 确实存在，差别不在「有没有 Lua」，而在「<b>谁执行、为什么必须原子</b>」——不是 StringRedisTemplate 手写两条命令，而是把自增与设 TTL 放进一次服务端执行，避免中间崩溃留下永不过期的 key（该用户被永久限流）。简历那条不是删 Lua，是换主语、补原子性理由。</p>
+</div>
+<table class="tb">
+<tr><th>代码事实</th><th>为什么这么做</th></tr>
+<tr><td>固定窗口 10s / 3 条，key = <code>codemark:limit:danmaku:{userId}</code></td><td>契约 3.7 只写「过于频繁」；10s 能挡连击又不误伤正常发弹幕</td></tr>
+<tr><td>Lua：INCR 后<b>仅 count==1 时</b> PEXPIRE</td><td>窗口起点固定在第一次发送，不是每次发送都往后推；两条命令分开写会留下永不过期 key</td></tr>
+<tr><td>Redisson <code>RScript</code> + 显式 <code>StringCodec</code></td><td>默认编解码器把 key 编成二进制，redis-cli 里看不到 key，运维排查等于瞎摸</td></tr>
+<tr><td>Redis 异常包装 <code>UnavailableException</code> → 降级到本进程 ConcurrentHashMap</td><td>阈值<b>收紧</b>到 1 条/10s（主阈值的一半），不是放开也不是全拒——全拒等于把可用性交给非核心依赖</td></tr>
+<tr><td>错误码 3006 / 3010 分开</td><td>3006 是「你发太快」，3010 是「我们现在发不出去」，原因不同客户端处理不同</td></tr>
+<tr><td>Day28 从本进程 ConcurrentHashMap 换成 Redis 共享计数</td><td>多实例下本进程计数会变成「每实例 3 条」，这是真正的多实例正确性修复</td></tr>
+</table>
+<div class="ok">
+<p><b>简历等长单句版（字数与原句相当，直接替换）：</b>「引入 Redisson 原子 Lua 实现固定窗口限流，遏制单用户连击刷屏」——中文 21 字，与原句一致；强动词「引入」开头。</p>
+<p><b>展开版（项目摘要 / 两行 bullet 用）：</b></p>
+<ul><li>弹幕发送用 Redisson 执行原子 Lua（INCR + 首增时 PEXPIRE）实现 10s/3 条固定窗口频控，窗口起点不随发送后移，避免残留永不过期 key 造成永久限流。</li><li>Redis 不可用时降级为本进程更保守阈值（1 条/10s）并按原因区分 3006 / 3010；计数从进程内迁移到 Redis 共享，修复多实例下「每实例各 3 条」的口径错误。</li></ul>
+<p><b>展开版（面试口述）：</b>「这一段我改过一次。最早是本进程 ConcurrentHashMap，多实例下每个实例各算各的 3 条，等于限流失效；Day28 换成 Redis 共享计数。用 Redisson 的 RScript 跑一段 Lua，把 INCR 和 PEXPIRE 放进同一次服务端执行，而且只在计数从 0 变 1 时设 TTL——窗口起点固定在第一次发送，不会每发一条就往后续。如果拆成两条命令，中间崩了会留下一个永不过期的 key，那个用户就永久被限流了。Redis 挂了我不放开也不全拒，降级到本进程更保守的 1 条/10s，并且用 3010 和 3006 区分『服务发不出去』和『你发太快』。」</p>
+</div>
+<div class="warn">
+<p><b>顺带要改的第二处：</b><code>docs/码刻CodeMark.md</code> 技术栈表写「Caffeine + Redis + Redisson｜Redisson 封装分布式锁，无需手写 Lua 脚本」——<b>双重错误</b>：Redisson 在本项目用于弹幕共享计数（正好是执行 Lua 的那个入口），核心并发控制刻意<b>不用</b>分布式锁（靠唯一索引 + CAS），而且 Lua 确实是手写的。改成：「Redisson 执行原子 Lua 做跨实例频控；并发正确性由唯一索引与 CAS 裁决，不引入分布式锁」。</p>
+<p><b>禁用说法：</b>「基于 Redis + Lua 实现固定窗口限流，遏制连击刷屏与突发流量」——禁的是<b>主语</b>和<b>「突发流量」</b>，不是禁 Lua（Lua 确实有，由 Redisson 原子执行）；另禁「Redisson 分布式锁」、「滑动窗口 / 令牌桶」（没做）、「熔断降级」（没做）。</p>
+<p class="small">边界说明：以上是<b>事实口径纠偏 + 口语化改写</b>，属于本专家职责；若要整体重写简历、调整亮点排序或放大包装，需由总顾问转【简历胜任力包装专家】处理。</p>
+</div>
+
+<h3>4E. 缓存一致性窗口：实现细节与可包装口径</h3>
+<div class="tip">
+<p><b>先给判断：这一条能包装，但包装的不是「广播失效」，是「一致性预算」。</b>把「没做广播」写成「实现了跨实例广播失效」是造假，一问 Pub/Sub 的消息丢失处理就穿。能站住的包装是：<b>我明确知道自己系统最坏会不一致多久，并且用装配期约束把这个窗口锁死</b>——这比吹「做了广播」更像做过生产系统的人。</p>
+</div>
+<table class="tb">
+<tr><th>可以写</th><th>不能写</th></tr>
+<tr><td>「L1 短 TTL 界定 30s 跨实例一致性窗口」</td><td>「多实例缓存强一致 / 广播失效已实现」</td></tr>
+<tr><td>「装配期 fail-fast 校验 L1 TTL &lt; L2 TTL」</td><td>「通过消息广播保证各实例本地缓存同步」</td></tr>
+<tr><td>「afterCommit 失效 + 1s 双删 + 失败分级」</td><td>「延迟双删解决了所有一致性问题」</td></tr>
+<tr><td>「单实例部署，多实例演进条件已明确」</td><td>「已支持多实例部署」（项目是单实例）</td></tr>
+</table>
+<p><b>读路径（<code>ContentDetailCache.get</code>，8 步）：</b></p>
+<ol>
+<li><code>enabled=false</code> 直接返回 MISS——逃生阀，关掉后行为与无缓存完全一致，并在启动时打一行 INFO，避免「为什么每次都回源」变成悬案。</li>
+<li>查 L1 Caffeine：命中且是空标记 → 返回 EMPTY；命中正常值 → 返回 <code>copy()</code> 副本，调用方改返回值碰不到缓存原件。</li>
+<li>L1 未命中查 L2 Redis；异常 catch 住只记 WARN、<b>按 MISS 回源</b>（Redis 挂不阻断主流程）。</li>
+<li>Redis 返回 null → MISS；反序列化出 null（脏数据 "null"）也当 MISS，不能包装成 HIT。</li>
+<li>Redis 值是空标记 → EMPTY，<b>绝不回填 L1</b>（否则冷 id 挤占 1000 条本地热容量，防穿透反而制造回源）。</li>
+<li>Redis 命中正常值 → <code>localCache.put(key, payload.copy())</code> 回填 L1，返回 HIT。</li>
+<li>MISS → 业务层回源 DB；查到则 <code>put()</code>：<b>先写 L2 再写 L1</b>，Redis 写失败只记 WARN，仍照常回填 L1（下次读回源，可容忍）。</li>
+<li>查不到则 <code>putEmpty()</code>：<b>只写 L2</b>，TTL 300s，写失败只记 WARN 不阻断 2001。TTL = 基础 30min + <code>ThreadLocalRandom.nextLong(0, 180)</code> 秒，<b>只向上</b>。</li>
+</ol>
+<p><b>装配约束（<code>ContentCacheConfig</code>，这是「包装」的硬证据）：</b></p>
+<ul>
+<li>fail-fast：<code>localTtlSeconds(30) &lt; ttlMinutes×60(1800)</code>，否则启动直接抛异常，异常文本写明「本地 TTL 就是跨实例一致性窗口」——把设计约束变成机器可校验的断言。</li>
+<li><code>expireAfterWrite</code> 而非 <code>expireAfterAccess</code>：热 key 不能续命，否则窗口会被无限延长。</li>
+<li><code>maximumSize=1000</code> ≥1 校验（防 OOM 唯一闸）、<code>recordStats()</code>（让「配了没生效」可观测）、泛型锁死 <code>ContentCachePayload</code>（防 VO 混进缓存）。</li>
+<li>L1 与 L2 用<b>同名 key</b> <code>codemark:content:detail:{id}</code>——这是失效路径能删对两层的前提。</li>
+</ul>
+<p><b>写路径失效（<code>CacheInvalidationListener</code>，6 步）：</b></p>
+<ol>
+<li>事件源 <code>ContentChangedEvent(contentId, CacheChangeType)</code>：审核（REVIEW）、点赞刷回 / 点赞对账（LIKE_COUNT）、评论对账（COMMENT_COUNT）。枚举注释写死「新增写路径必须在这里加值，漏加 = 那条路径悄悄不失效」。</li>
+<li>事务同步活跃 → 注册 <code>TransactionSynchronization.afterCommit</code> 才删；无事务（autocommit 写）→ 立即删。<b>提交前删会被并发读回填旧值</b>（事务未提交，读到的还是旧 DB 值）。</li>
+<li><code>evictNowThenLater</code>：立即删一次 + 单线程 daemon ScheduledExecutor <b>延迟 1000ms</b> 再删一次（毫秒级并发窗口的十倍余量）；测试注入受控 scheduler，不靠真实 1s 等待。</li>
+<li><code>evict(id)</code>：本实例 L1 <code>invalidate</code> + Redis <code>delete</code>；L1 恒成功不计入返回值，返回 false 仅代表 Redis 删失败。</li>
+<li>失败分级：REVIEW → <b>ERROR</b>（下架/过审是可见性事故，旧可见性最多残留到 TTL，需人工核查）；LIKE_COUNT / COMMENT_COUNT → <b>WARN</b>（TTL 自愈）。失效动作本身抛异常也按此分级，绝不往上抛。</li>
+<li><b>缺口</b>：这是进程内 <code>@EventListener</code>，只删当前实例的 L1；其他实例收不到 → 靠 30s TTL 自愈。类注释明写「广播失效 Day30 后再议」。</li>
+</ol>
+<p><b>一致性窗口分层（面试答这个，不要只给一个数）：</b></p>
+<table class="tb">
+<tr><th>场景</th><th>最坏窗口</th><th>靠什么收敛</th></tr>
+<tr><td>正常写路径</td><td>约 1s</td><td>afterCommit 删 + 双删</td></tr>
+<tr><td>本实例 L1 失效失败</td><td>30s</td><td>L1 expireAfterWrite</td></tr>
+<tr><td>其他实例 L1（多实例）</td><td>固定 30s</td><td>无广播，只有短 TTL</td></tr>
+<tr><td>L2 Redis 失效失败</td><td>30~33min</td><td>基础 TTL + 向上抖动</td></tr>
+<tr><td>计数类字段</td><td>最坏约 10min</td><td>5min 刷回 + 5min 对账</td></tr>
+</table>
+<div class="ok">
+<p><b>简历 bullet（诚实版，可直接替换）：</b>「设计 Caffeine(1000 条/30s) + Redis(30min + 0~3min 向上抖动) 两级详情缓存：以 L1 短 TTL 明确 <b>30s 跨实例一致性窗口</b>并在装配期 fail-fast 校验 TTL 关系；写路径 afterCommit 失效 + 1s 延迟双删、按变更类型分级降级；空值标记只写 L2（300s）防穿透，且不挤占本地热容量。」</p>
+<p><b>面试 30 秒口述版：</b>「两级缓存最难的不是加一层，是说清最坏不一致多久。我给 L1 设 30s 短 TTL，并在装配期直接校验它必须短于 L2 的 30min——启动就拦住配错的人，这个 30s 就是我的跨实例一致性预算。写路径在事务提交后删缓存、1s 后再删一次；删除失败按影响面分级，下架是 ERROR 要人工核查，点赞数只是 WARN 靠 TTL 自愈。广播失效我没做，项目单实例，多实例时其他实例的 L1 只能靠这 30s 收敛；真要上 Pub/Sub，消息不持久化、订阅者不在线就丢，所以它只能当加速通知，正确性还得靠版本号或短 TTL 兜底。」</p>
+</div>
+<div class="edge"><b>红线：</b>别把「没做广播」讲成「不需要广播」——要说成「单实例下的主动取舍 + 已量化的演进条件」。被问「那多实例怎么办」时，先承认现状漏删，再给 Pub/Sub + 版本号/TTL 双兜底，最后补一句「消息丢了不能当正确性来源」。</div>
+
+<h3>4F. 跨实例广播失效：技术栈、实现流程与简历证据口径</h3>
+<div class="tip">
+<p><b>边界：</b>这一节回答「真要做需要什么」，不是简历正文。落点只有一个：<b>现在不能写「已实现」</b>。两条合法路径——写成「二期设计 / 方案」，或做完最小闭环再写成果。</p>
+</div>
+<table class="tb">
+<tr><th>层</th><th>技术栈</th><th>本项目现状</th></tr>
+<tr><td>消息通道（推荐）</td><td>Spring Data Redis Pub/Sub：<code>StringRedisTemplate.convertAndSend</code> + <code>RedisMessageListenerContainer</code> + <code>MessageListener</code></td><td><b>零新增依赖</b>：content-service 已有 spring-boot-starter-data-redis</td></tr>
+<tr><td>通道备选</td><td>Kafka topic（复用 <code>KafkaTopics</code> 常量与 <code>KafkaEventPublisher</code> 唯一发送入口）</td><td>已有 spring-kafka；但<b>每实例必须独立 consumer group</b>，否则一个分组只有一个实例消费；延迟也高于 Pub/Sub</td></tr>
+<tr><td>不推荐</td><td>Redisson <code>RTopic</code> / Spring Cloud Bus</td><td>Redisson 只引在 interaction-service，content-service 要加 starter（3.27.x 不在 BOM、必须手写版本、与 Lettuce 并存两套 Redis 连接）；Bus 未引入且语义是配置刷新</td></tr>
+<tr><td>消息体</td><td>Jackson JSON：<code>{contentId, changeType, version, instanceId, ts}</code></td><td>只发 id 不发对象；不带 <code>__TypeId__</code>（项目 KafkaJsonCodec 已有这条纪律）</td></tr>
+<tr><td>顺序与幂等</td><td>Redis <code>INCR</code> 全局版本号 + 启动生成 instanceId</td><td>版本号防乱序旧消息；instanceId 过滤自己发的那条</td></tr>
+<tr><td>兜底</td><td>现有 L1 30s TTL + 1s 双删 + 分级日志</td><td>消息只当加速通知，不当正确性来源</td></tr>
+</table>
+<p><b>写侧（实例 A，五步）：</b></p>
+<ol>
+<li>业务写事务提交 → 发 <code>ContentChangedEvent</code>（现有四个事件源：审核、点赞刷回、点赞对账、评论对账）。</li>
+<li><code>CacheInvalidationListener</code> 在 <code>afterCommit</code> 本地 <code>evict</code>：删本实例 L1 + Redis L2（现有逻辑，不改）。</li>
+<li>新增旁路发布：<code>INCR</code> 取版本号 → 组装消息 → <code>convertAndSend("codemark:cache:invalidate", json)</code>。<b>发布失败只记日志，不阻断主流程</b>。</li>
+<li>1s 后第二次本地删（现有双删保留）。</li>
+<li>按 <code>CacheChangeType</code> 分级：REVIEW → ERROR，计数 → WARN。</li>
+</ol>
+<p><b>接收侧（每个实例，五步）：</b></p>
+<ol>
+<li><code>RedisMessageListenerContainer</code> 订阅频道 → Jackson 反序列化消息体。</li>
+<li><code>instanceId</code> 等于自己 → 跳过（省一次删，不做也无害）。</li>
+<li>版本号比对：<code>version &lt; lastSeenVersion</code> 直接丢弃，防乱序旧消息。</li>
+<li>调新增的 <code>evictLocalOnly(contentId)</code>，<b>只 invalidate 本实例 L1，不碰 Redis</b>——L2 已由写侧删过一次，N 个实例重复删会把刚回填的新值删掉。</li>
+<li>1s 后再删一次 L1（覆盖「消息到达时并发读正在回填旧值」的窗口）；兜底永远是 30s TTL 自愈。</li>
+</ol>
+<div class="warn">
+<p><b>五个必踩的坑（这五条才是简历里的含金量）：</b></p>
+<ol>
+<li><b>Pub/Sub 不持久化</b>：订阅者不在线消息就丢，所以它只能压缩不一致窗口，不能保证正确性；正确性仍由短 TTL 与版本号承担。</li>
+<li><b>Kafka 方案必须每实例独立 groupId</b>（组名拼 instanceId），否则「广播」退化成「负载均衡」，只有一个实例收得到。</li>
+<li><b>接收侧不能删 Redis</b>：重复删 L2 会误伤刚回填的新值，且放大 Redis 压力。</li>
+<li><b>旧值回填</b>：消息到达与并发读回填存在竞态，靠 1s 二次删；更彻底的做法是 payload 带 version，回填时比对版本号，旧版本不许写 L1。</li>
+<li><b>广播是旁路</b>：发布失败必须 fail-open，且按影响面分级；把缓存失效做成同步强依赖，等于让 Redis 抖动拖垮写接口。</li>
+</ol>
+</div>
+<div class="card">
+<p><b>最小落地清单（做完才算「已实现」）：</b></p>
+<ol>
+<li><code>CacheInvalidationMessage</code> record（五个字段）+ <code>CacheInvalidationPublisher</code>（旁路发布 + 分级日志）。</li>
+<li><code>CacheInvalidationSubscriber implements MessageListener</code>（过滤自身 / 版本比对 / 只删 L1 / 延迟二次删）。</li>
+<li><code>RedisMessageListenerContainer</code> 配置，订阅 <code>codemark:cache:invalidate</code>。</li>
+<li><code>ContentDetailCache</code> 新增 <code>evictLocalOnly(Long)</code>，与现有 <code>evict</code> 区分开。</li>
+<li>版本门禁（可选但推荐）：<code>ContentCachePayload</code> 带 version，L1 回填时比对。</li>
+<li>测试：起两个 Cache 实例，验证「A 写 → B 的 L1 被删」；<b>按项目纪律做变异测试</b>——摘掉订阅者确认用例变红，再恢复后 grep 核验。</li>
+</ol>
+</div>
+<div class="ok">
+<p><b>做完之后的简历可写版：</b>「基于 Redis Pub/Sub 实现跨实例缓存失效广播：写路径事务提交后发布带版本号的失效消息，各实例订阅后仅删本地 L1，配合 1s 双删与 30s TTL 兜底，将多实例一致性窗口从 30s 压到秒级；发布失败按变更类型分级降级，不阻断主流程。」</p>
+</div>
+<div class="risk">
+<p><b>现状红线：</b>这段代码目前<b>一行都没有</b>。在此之前，简历只能写「二期设计中 / 演进方案」，或者如实写「单实例部署，以 30s L1 TTL 界定一致性窗口」。把它写成「已实现广播失效」属于虚构经历，审计官和面试官一问「消息丢了怎么办 / groupId 怎么配」就穿。</p>
+</div>
+
+<h2 id="s5">5. 分片上传与断点续传</h2>
+<p class="small">面试官在防：只做过 demo，没处理并发、崩溃、清理这三种失败态。</p>
+<div class="say"><b>开口就说：</b>「init / 分片 / merge 三段式，正确性由数据库和磁盘决定，我没用锁——唯一索引和 CAS 本身就是乐观锁。」</div>
+<table class="tb">
+<tr><th>问</th><th>答法</th></tr>
+<tr><td>分片大小、并发几片</td><td>10MB/片、最多 2000 片、总上限 2GB、任务 24h 过期，全部来自 <code>codemark.upload.limits.*</code> 配置。并发片数由前端控制，后端不做聚合；uploadId 由后端生成 UUID（32 位 hex 白名单，防路径穿越），前端只传参。</td></tr>
+<tr><td>抢状态合并防重复</td><td><code>UPDATE ... WHERE status=UPLOADING</code>，影响行数 = 1 才算抢到（<code>markMerging</code>）。两个并发 merge 交错写同一文件，字节数可能完全正确、校验抓不住、返回 200，用户拿到坏视频——只能靠 CAS 挡。重复 merge 幂等返回首次 url；落状态未命中时先删无主文件，再读最新状态按幂等返回。</td></tr>
+<tr><td>合并失败怎么办</td><td>缺片 → <code>markReopen</code> 放回 UPLOADING，让用户能补传（停在 MERGING 会把用户锁死）；总字节数不符 → 不回退，重新 init。完整性三层：<b>片数 → 序号连续性 → 总字节数</b>；数量对不等于内容对，序号连续性才是防线。</td></tr>
+<tr><td>断点续传怎么校验完整性 / 幂等键</td><td>幂等键 = <b>uploadId + chunkIndex</b>（数据库唯一索引 + <code>Files.exists</code> 快速路径省 IO）。先写盘后记账：反顺序会留下「库里有、盘上没有」，合并时整任务报废。随机 tmp + <code>ATOMIC_MOVE + REPLACE_EXISTING</code>，保证 .part 永远是完整片；进度数磁盘不数库。<b>没有逐片校验和（MD5/CRC）</b>——靠单片大小上限 + 原子改名保证片完整，这是缺口，别答「有校验和」。</td></tr>
+<tr><td>秒传支持吗</td><td><b>没做。</b>MD5 比对只在考点文档里。方案：init 时带文件 MD5 查已有 video_meta，命中直接返回 url，跳过传片。</td></tr>
+<tr><td>GB 级内存为什么线性增长</td><td>8KB BufferedOutputStream 流式拷贝，单片 ≤10MB，不整体缓冲 MultipartFile；内存占用与文件大小解耦。</td></tr>
+<tr><td>临时文件谁清理</td><td>合并成功后删分片目录，顺序是<b>先落状态、后清磁盘</b>（状态丢了用户永远拿不到 url，不可容忍；清理失败可容忍）。删除失败只记 WARN。<b>24h 过期回收的定时任务目前没实现</b>——实体注释写了「由清理任务回收」，但 @Scheduled 只有 5 个计数任务，没有分片清理任务。现在靠查询时按 expireAt 过滤过期任务，定时回收是待补项，别答「有定时任务兜底」。</td></tr>
+<tr><td>合并时一台机器挂了，状态怎么接管</td><td>目前单机，没有多实例。状态在 DB（UPLOADING / MERGING / MERGED），进程重启后重复 merge 走幂等返回；但卡在 MERGING 的死锁状态目前没有超时重开机制。生产做法是 DB 状态 + 租约过期重置 + 合并任务可重入。</td></tr>
+</table>
+
+<h2 id="s6">6. 弹幕链路</h2>
+<p class="small">面试官在防：只答「用了 Kafka 异步」，不知道消息丢在哪、重复怎么吸收。</p>
+<div class="say"><b>开口就说：</b>「实时广播和落库是两条路，Kafka 只负责后者。正确性靠生产端幂等键 + 先落库后提交 offset，宁可重复不可丢失。」</div>
+<table class="tb">
+<tr><th>问</th><th>答法</th></tr>
+<tr><td>消息丢了怎么办</td><td>生产端 <code>acks=all</code> + 幂等生产者、<code>linger.ms=5</code>、<code>batch.size=32768</code>、<code>max.block.ms=5000</code>（broker 不可达不挂住 Tomcat 线程）；发送失败<b>回退同步落库并复用同一 msgId</b>，用户仍拿 200。消费端 <code>enable-auto-commit=false</code> + <code>ack-mode=manual</code>，<b>先落库再提交 offset</b>——自动提交的是 poll 到的位置，不是处理完的位置，进程被 kill 会永久丢最多 500 条且零报错。</td></tr>
+<tr><td>重复消费 / 消费确认</td><td>幂等键<b>必须由生产端生成</b>（雪花 msgId）；消费端 <code>ON DUPLICATE KEY UPDATE id = id</code>（no-op，不报错不修改）。不用 <code>INSERT IGNORE</code>：它会把字段超长/空值一起吞掉，那是真错误。消费端不 catch 反序列化异常，让异常抛给 DefaultErrorHandler 退避重试。<b>死信队列没做</b>（Day32 决策 Q1 不做 DLT），毒丸卡分区的风险要认，靠 lag 监控 + 人工介入，下一步补 DLT。</td></tr>
+<tr><td>批大小 / 顺序 / 积压</td><td>batch + manual + max-poll-records=500 + concurrency=3；推导写在 yml 注释里：<b>批大小 × 单条耗时 &lt; max.poll.interval.ms / 3</b>（500×20ms=10s，远小于 5 分钟），超了会被踢出组引发 rebalance 风暴。顺序按 contentId 分区，内容内有序、全局不要求。爆款视频会压在热点分区 → 加分区/并发，或分区键加随机后缀打散（代价是内容内失序，要先确认业务能不能接受），同时靠限流保护。</td></tr>
+<tr><td>响应提高 73% 的口径</td><td><b>估算，不是实测。</b>45→12ms 是按链路 RT 拆的：同步 = 1 次 insert（含 2 个二级索引）+ 2 次 Feign ≈ 8~15ms；异步 = Redis 频控 + Kafka send（正常 &lt;2ms）。弹幕发送在 Day35 容量矩阵里还是「待测」。被追问就主动换成详情/列表的实测数字，别硬撑这个。</td></tr>
+<tr><td>Redis+Lua 固定窗口 / 突发 / 误杀</td><td><b>先纠正口径：弹幕频控不是 Lua</b>，是 Redisson 共享原子计数（INCR + 只在计数为 1 时设 TTL，窗口起点固定在第一次发送）。窗口 <b>10 秒 3 条/用户</b>，业务码 3006；Redis 不可用时降级到本进程保守阈值 1 条/10 秒、3010。Lua 用在点赞计数（ZADD NX 判重 + HSET 同脚本）和浏览量基线重建。另有一层<b>网关 Sentinel</b>：route 400/s、详情 80/s + burst 20、1s 窗口、Retry-After 与配置同源——两者含义完全不同（系统容量保护 vs 反刷屏产品策略），混为一谈会被判没分清。固定窗口有临界突刺，承认；滑动窗口/令牌桶是下一步。阈值全部配置化，不写死在 Java 里。</td></tr>
+<tr><td>WS 推送失败 / 客户端断连怎么补偿</td><td>广播是尽力而为（<code>SimpMessagingTemplate</code> 不重试），不做逐条补偿；断线重连后走 <b>HTTP 历史分段拉取补齐</b>（6000 条全量 18.8ms vs 60 秒窗口 4.1ms，有索引才成立）。分段边界必须 <code>Math.floor</code>（round 会跳段露白），并发拉段要有 gen 竞态守卫。</td></tr>
+</table>
+
+<h2 id="s7">7. 点赞计数与一致性</h2>
+<p class="small">面试官在防：跨库没事务还敢说「强一致」，或者把副本当真相源。</p>
+<div class="say"><b>开口就说：</b>「跨库没有事务，所以我把顺序和真相源分开定：先落明细再改计数，正确性只由唯一索引裁决，最终一致靠刷回 + 独立对账。」</div>
+<table class="tb">
+<tr><th>问</th><th>答法</th></tr>
+<tr><td>Feign 触发原子自增，服务挂了怎么办</td><td>跨库写走数据所有方 <code>/internal/**</code>，顺序不可逆：先落点赞行、再改计数。调用失败靠 Kafka 事件 + 5min 刷回 + 5min 对账收敛；<b>少算能补，多算只能重算</b>。降级方向按失效后果分：admin 路径查库失败 fail-close（放行=越权），普通路径 fail-open；业务事实不可降级成占位值（取不到给 null，不能填 0）。</td></tr>
+<tr><td>唯一索引防重 / 先明后计顺序</td><td>① 插 <code>content_like</code> 明细，撞 1062 翻译成「目标状态已达成」直接返回、<b>绝不再加一次</b>；② <code>like_count = like_count + 1</code> 原子自增，禁用 updateById 读-改-写；③ 取消点赞用 <code>AND like_count &gt; 0</code> + 影响行数防负数。前置查询只做性能优化（112µs vs 487µs 实测），不是正确性来源。</td></tr>
+<tr><td>定时对账频率 / 最终一致时间</td><td><b>已实现</b>（简历 v2 写「未实现」已过时）：<code>LikeCounterReconcileJob</code> 每 <b>5 分钟</b>（初始延迟 5min，Redis 锁 5min），刷回也是 5min，所以最坏收敛窗口约 <b>10 分钟</b>；启动延迟是刻意留的，避免刚启动就拿空 Redis 当真相。</td></tr>
+<tr><td>对账为什么可信</td><td>三条硬规则：① 真相源独立 = <code>COUNT(content_like)</code>（唯一索引保证一行一赞），拿 Redis 或 DB.like_count 当真相 = 自己检查自己永远通过；② <b>「查不到」绝不当 0</b>——Feign 失败整轮放弃、真相列表没这个 id 跳过、DB 查不到跳过，否则跨服务超时会批量误修正，全站赞数清零；③ 抽样偏向活跃内容 + 全部 cold 标记（冷内容两边都是 0，抽了白干）。diff&gt;0 就修，<b>不设阈值</b>——可配阈值会变成「把兜底关掉」的开关。修正后发缓存失效事件并打 WARN。</td></tr>
+<tr><td>重复点赞 / 取消点赞</td><td>唯一索引 <code>(content_id, user_id)</code> 防重；计数是状态量、不天然幂等，必须自造去重标记 Redis ZSet + <code>ZADD NX</code>，<b>判重与计数放在同一个 Lua 里</b>，24h 判重窗口（内存 = QPS×86400，1000 QPS 下 8640 万条太大 → <code>CounterDedupPurgeJob</code> 清理）。<b>会减的计数，落库条件用 <code>&lt;&gt;</code> 不能用 <code>&lt;</code></b>：浏览量只增用 <code>WHERE view_count &lt; #{count}</code> 没问题，点赞会减时 <code>42 &lt; 41</code> 恒假 → 取消点赞永久丢弃，功能测试全绿。这条是全项目最值得讲的一个坑。</td></tr>
+<tr><td>热点 Redis key 怎么打散 / DB 漂移怎么发现</td><td><b>没做打散</b>，单 key + Lua 原子（Redis INCR 单 key 目前不是瓶颈）；DB 侧热点行 UPDATE 已被批量刷回从 200/s 降到 0.1/s（估算）。真要做按 contentId 分片 + 本地合并。漂移靠 5min 对账的 WARN 发现；<b>没有独立告警通道</b>，只有日志，这是缺口。</td></tr>
+<tr><td>Redis 重启后怎么办</td><td>Redis 是加速层不是真相源，重启后计数从 0 开始<b>且不会自愈</b>（刷回方向是 Redis→DB）→ 只能靠 cold 标记 + 对账修。刷回空判断 + initialDelay + 对账，三道防线缺一不可。「刷回是搬运工，对账是体检医生——搬运工没有权力给自己发罚单。」</td></tr>
+</table>
+
+<h2 id="s8">8. 性能优化与压测</h2>
+<p class="small">面试官在防：只报一个漂亮数字，问口径、问瓶颈证据就散。</p>
+<div class="say"><b>开口就说：</b>「我先直连分层拿每个接口的容量，再走网关量化网关成本；结论只报有效 QPS、P95、错误率三个一起，并且明确这是单机闭环压测。」</div>
+<details><summary>展开：压测一页纸（目标 / 场景 / 拓扑 / 指标 / 瓶颈 / 优化 / 结论 / 风险）</summary>
+<ul><li><b>目标</b>：拿到每个接口的拐点并发与最大有效 QPS，用数字反推连接池/线程/索引/限流阈值，而不是抄默认值。</li>
+<li><b>拓扑</b>：JMeter 非 GUI，单机 Windows 与 4 服务 + MySQL + Kafka 同机，Redis 跨机；先直连 8082/8083 隔离变量，再走 8080 端到端（网关 JWT + Sentinel 成本 = 两者差值）。</li>
+<li><b>场景</b>：详情拆冷/热 × 匿名/登录四组合；点赞拆分散/热点/幂等三形态；弹幕因每用户 3 条/10s 限流，必须用 100 用户池才能测到发送链路，同时单跑一条频控正确性用例。阶梯 10/50/100/200/400，每档 180s，档间空闲 60s。</li>
+<li><b>指标</b>：有效 QPS（<code>Result.code=200</code>，HTTP 200 里的 3006/2001 算失败）、P95/P99、错误率、Kafka lag、GC、JMeter 自身 CPU。</li>
+<li><b>瓶颈证据（最硬的一段）</b>：① Feign 默认 JDK HttpURLConnection 每主机只缓存 5 条 keep-alive → 高并发新建 TCP 耗尽 Windows 临时端口，netstat 里 ESTABLISHED=5、TIME_WAIT 翻滚，吞吐塌陷且不打 ERROR 日志 → <code>http.maxConnections=300</code> 写在 main 第一行止血，生产应换 feign-hc5 按服务配池；② MyBatis <code>StdOutImpl</code> 的 <code>System.out</code> 同步锁把 SQL 日志串行化，jstack 实测线程卡在 PrintStream → 改 Slf4jImpl，峰值 ×2.84；③ 作者快照入详情缓存，命中路径零 Feign，×2.36。累计 6.71×、P95 227→30ms、全程 0 错误。</li>
+<li><b>其他实测</b>：列表 latest 229→8476、hot 185→3953（显式 count 语句 + setCountId，消除 JSQLParser 单线程解析）；搜索 @50 并发 2239 QPS 到拐点，processlist 10/10 连接被 <code>Sending data</code>/<code>Creating sort index</code> 占满，jstack 86/100 线程停在 <code>HikariPool.getConnection</code>，EXPLAIN 是 LIKE 全表扫；jstat 无 Full GC，排除 GC 瓶颈。</li>
+<li><b>结论 / 风险</b>：瓶颈排序是 DB 连接池与慢 SQL &gt; 每请求固定 CPU 成本 &gt; 跨服务调用；绝对数字不代表生产，闭环模型有协调遗漏（coordinated omission），偏乐观，用 Constant Throughput Timer 缓解，严格开环要 wrk2/Gatling。端到端 8080 那档待测。</li></ul>
+</details>
+<div class="guard"><b>必被问的三层</b>
+<ol><li>「P95 30ms 包含网络吗」→ 直连不含网关；跨机 Redis RTT 计入；端到端待测，不外推。</li><li>「缓存命中率多少」→ <b>没有独立打点，别编</b>；用冷 p50 7~8ms vs 热 2~6ms 的对比间接证明，并说明这是下一步要补的观测项。</li><li>「流量涨 10 倍哪里先挂」→ 按实测证据排序：搜索（LIKE 全表扫 + Hikari 默认 10 连接）→ 列表 hot（filesort）→ 详情（每请求 1 次 selectViewCount + Redis INCR）→ Kafka 消费（3 分区/3 并发）。<b>先挂的是 DB 连接池，不是 Redis</b>。扩容顺序：先改 SQL/索引与连接池，再 Redis 就近部署，再加分区/实例，最后按新容量把 Sentinel 阈值取实测值 0.7~0.8 并复测 429。</li></ol></div>
+<div class="edge"><b>不要说：</b>「我们 QPS 一万」「压测和线上差不多」「接口 200 就成功」「加机器就能解决」「连接池越大越好」「限流阈值取压测最大值」。每一句都会被下一层追问打穿。</div>
+
+<h2 id="s9">9. 高可用、可观测、安全</h2>
+<p class="small">面试官在防：把「用了注册中心」当高可用，把日志当监控，把设计当实现。</p>
+<div class="say"><b>开口就说：</b>「高可用我做到的只有故障隔离和旁路降级：单实例、没有主从、没有链路追踪、没有告警平台。这块我不会吹，但我能说清每个依赖挂了会怎样。」</div>
+<table class="tb">
+<tr><th>问</th><th>答法</th></tr>
+<tr><td>Redis 挂了详情页怎么办</td><td>缓存 fail-open 回源 DB（关掉 <code>codemark.cache.content.enabled</code> 可一键退回无缓存行为）；浏览量回退 DB 原子自增；点赞计数通道本来就有开关 <code>CODEMARK_KAFKA_ENABLED</code>（默认 false），可退回同步落库；Redis 重启后计数从 0 起，靠 cold 标记 + 5min 对账修。</td></tr>
+<tr><td>MySQL 主从延迟</td><td><b>没有主从</b>，单库单实例，读写都在同一库。若做主从，详情页读从库的可见性延迟要用写后读主或缓存版本号处理；这块是设计认知，不是项目成果。</td></tr>
+<tr><td>Kafka 积压告警阈值</td><td><b>没有自动告警</b>；压测时用 <code>kafka-consumer-groups --describe</code> 手工看 lag。阈值不能拍脑袋，按推导给：lag 上限 = 单批 500 条 × 可接受延迟秒数 / 单批处理耗时，超过就扩分区/并发；同时监控「接口 P95 正常但 lag 持续涨」这个组合，那是消费追不上的唯一信号。</td></tr>
+<tr><td>traceId 怎么串</td><td><b>没接统一链路追踪</b>（仓库里没有 Micrometer Tracing / MDC 埋点）。现在靠 X-User-Id、msgId、uploadId、contentId 手工关联跨服务日志。下一步接 Observation API，把 traceId 透传进 Feign header 与 Kafka header。主动说「没有」比编一套强。</td></tr>
+<tr><td>核心告警有哪些</td><td>目前只有日志分级（REVIEW 失效 ERROR、计数失效 WARN、对账漂移 WARN）。应设清单：对账修正数、Kafka lag、缓存失效失败率、消费端异常、429 占比、Feign 降级次数。<b>未接告警通道</b>，这是明确的下一步。</td></tr>
+<tr><td>发布怎么灰度 / 回滚</td><td>没有灰度，单实例直接重启。真实可用的回滚手段是<b>功能开关</b>：缓存开关、Kafka 通道开关、Sentinel 阈值全在配置里，改配置不发版就能退回旧行为——这是我实际留的降级/回滚路径。</td></tr>
+<tr><td>JWT 泄露 / 工具越权 / 弹幕内容安全</td><td>双层鉴权：网关 JWT 过滤器（WebFlux，401/403 JSON 手写）+ 服务内 <code>UserContextInterceptor</code>（判→取→验→净→转）；<code>/api/admin/**</code> 一律查库、失败 fail-close；禁用要即时生效，网关对普通路径也窄查一次 enabled 并覆写。token 泄露在过期前仍可用 → 短 TTL + Refresh + 黑名单/版本号，<b>项目没做</b>，直说。工具越权只讲设计（见第 4 节）。<b>弹幕没有文本过滤</b>：只有人工内容审核（content.status 0 待审 / 1 已发布）和频控，内容安全是缺口；方案是同步敏感词 + 异步审核 + 先发后审可撤回。</td></tr>
+</table>
+
+<h2 id="s10">10. 禁用清单：文档问法与代码事实的 11 处偏差</h2>
+<table class="tb">
+<tr><th>文档里的说法 / 你会顺口说的</th><th>代码事实</th><th>该怎么改口</th></tr>
+<tr><td>面向广大开发者</td><td>README 是在校学生 + 0-3 年入门开发者</td><td>说窄，并讲清场景</td></tr>
+<tr><td>P99 180→35ms / DB -70% / 弹幕 -73%</td><td>全部【估算】</td><td>换 Day35 实测，或明确「按链路 RT 推算」</td></tr>
+<tr><td>两级缓存广播失效</td><td>没有广播，只有进程内事件 + L1 30s TTL</td><td>承认现状，再讲生产方案与消息丢失兜底</td></tr>
+<tr><td>热点 key 击穿防护</td><td>Day30 明确本期不做</td><td>讲「先测量，按压测数据再选方案」</td></tr>
+<tr><td>Redis+Lua 固定窗口限流</td><td>弹幕频控确有 Lua（Redisson RScript 原子执行 INCR + 首增时 PEXPIRE）；点赞计数另有一处 Lua（ZADD NX + HSET）</td><td>换主语为 Redisson 原子 Lua；删「突发流量」改「单用户连击刷屏」</td></tr>
+<tr><td>12 个 tool 权限注册 / 越权 100% 拦截</td><td>二期设计，代码未落地，那是验收项</td><td>「设计怎么防」，不加「已实现」</td></tr>
+<tr><td>定时对账未实现</td><td>已实现，5min 刷回 + 5min 对账</td><td>用现状答，简历 v2 该更新</td></tr>
+<tr><td>临时文件有定时任务清理</td><td>合并成功后删；24h 回收定时任务没写</td><td>说「查询时按 expireAt 过滤，定时回收待补」</td></tr>
+<tr><td>分片有校验和 / 支持秒传</td><td>只有片数 + 序号 + 总字节；秒传没做</td><td>说三层校验，明确两个缺口</td></tr>
+<tr><td>坏消息进死信队列</td><td>Day32 决策明确不做 DLT</td><td>说退避重试 + lag 监控 + 人工介入</td></tr>
+<tr><td>traceId / 告警 / 灰度 / 主从 / 内容过滤</td><td>都没有</td><td>逐项说「没有 + 我的方案」，不编</td></tr>
+</table>
+
+<h2 id="s11">11. 面试前 10 分钟速记卡</h2>
+<div class="card">
+<ul>
+<li><b>三句开场：</b>①「没上线、没真实用户、单机压测，我先说清边界」；②「拆分判据是独立库和领域模型，这个规模其实不需要微服务」；③「AI 的能力边界就是业务的权限边界」。</li>
+<li><b>十个数字：</b>L1 1000 条/30s、L2 30min+0~3min、空值 300s、双删 1s、点赞刷回 5min、对账 5min、判重窗口 24h、分片 10MB/2000 片/2GB/24h、弹幕 3 条/10s、网关详情 80/s+burst 20。</li>
+<li><b>一条主线证据：</b>6.71× 吞吐不是调参调出来的，是 netstat → jstack → processlist → EXPLAIN 四步定位出三个真实瓶颈（Feign 5 连接、System.out 锁、跨服务 Feign），每一步都有改前改后同口径复测。</li>
+<li><b>一个最值钱的坑：</b>浏览量只增用 <code>&lt;</code>，点赞会减必须 <code>&lt;&gt;</code>；抄结构高效，抄条件危险。功能测试全绿，只有减少路径是坏的。</li>
+<li><b>一条通用判据：</b>「正确处理异常输入的代码，会把输入本身就是错的这件事盖住」——排查时专门找「这个值第一次从哪来」。</li>
+<li><b>最后一句收尾：</b>「这个项目没有线上流量，我拿得出的是可复现的验证方法，和可归因的结论——这也是我用 AI 写业务代码时坚持先写契约和验收红灯的原因。」</li>
+</ul>
+</div>
+
+<p class="foot">证据来源：飞书《未命名》文档 CodeMark 章节；<code>README.md</code>；<code>docs/简历-技术亮点.md</code>；<code>docs/CodeMark-AI模块计划.md</code>；<code>每日工程/ADR-017 / ADR-019</code>；<code>每日工程/Day35-JMeter压测计划.md</code>（原始记录表与容量矩阵）；<code>每日工程/Day35-压测原理与面试拷问.md</code>；content/interaction/gateway 的 application.yml 与 Job / Cache / Chunk / RateLimiter 实现。<br>本稿为面试话术初稿，数字与「已实现/未实现」状态以仓库当前代码为准；如简历另有版本，以简历为准做一次口径统一后再上场。</p>
+
+</div>
+</body>
+</html>

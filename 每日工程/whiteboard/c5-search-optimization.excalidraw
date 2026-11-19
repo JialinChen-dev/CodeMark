@@ -1,0 +1,874 @@
+{
+    "type":  "excalidraw",
+    "version":  2,
+    "source":  "mcp-excalidraw-server",
+    "elements":  [
+                     {
+                         "id":  "t-title",
+                         "type":  "text",
+                         "x":  60,
+                         "y":  36,
+                         "width":  900,
+                         "height":  40,
+                         "strokeColor":  "#0A0A0A",
+                         "text":  "C5 搜索链路：A / D / C 三刀各切在哪",
+                         "fontSize":  28,
+                         "fontFamily":  2,
+                         "createdAt":  "2026-11-13T08:15:59.982Z",
+                         "updatedAt":  "2026-11-13T08:18:42.928Z",
+                         "version":  2,
+                         "textAlign":  "left",
+                         "verticalAlign":  "top"
+                     },
+                     {
+                         "id":  "t-sub",
+                         "type":  "text",
+                         "x":  60,
+                         "y":  86,
+                         "width":  1180,
+                         "height":  26,
+                         "strokeColor":  "#404040",
+                         "text":  "当前 2239 QPS = Hikari 10 连接 ÷ 每请求 4.5ms（3 次 DB × 1.5ms）。A / D 减查询次数，C 降单次查询成本。",
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "createdAt":  "2026-11-13T08:15:59.982Z",
+                         "updatedAt":  "2026-11-13T08:18:42.929Z",
+                         "version":  3,
+                         "textAlign":  "left",
+                         "verticalAlign":  "top"
+                     },
+                     {
+                         "id":  "n1",
+                         "type":  "rectangle",
+                         "x":  600,
+                         "y":  150,
+                         "width":  460,
+                         "height":  60,
+                         "backgroundColor":  "#FFFFFF",
+                         "strokeColor":  "#7373735C",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "label":  {
+                                       "text":  "GET /api/content/contents/search\nContentController.search() · L90"
+                                   },
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  8
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.982Z",
+                         "updatedAt":  "2026-11-13T08:18:42.911Z",
+                         "version":  3,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "n2",
+                         "type":  "rectangle",
+                         "x":  600,
+                         "y":  250,
+                         "width":  460,
+                         "height":  60,
+                         "backgroundColor":  "#FFFFFF",
+                         "strokeColor":  "#7373735C",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "label":  {
+                                       "text":  "ContentServiceImpl.searchBriefs()\nL164 · 校验关键词 + 构造 Page"
+                                   },
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  8
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.982Z",
+                         "updatedAt":  "2026-11-13T08:18:42.912Z",
+                         "version":  3,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "n3",
+                         "type":  "rectangle",
+                         "x":  600,
+                         "y":  350,
+                         "width":  460,
+                         "height":  60,
+                         "backgroundColor":  "#FFFFFF",
+                         "strokeColor":  "#7373735C",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "label":  {
+                                       "text":  "page.setCountId(\"selectSearchPage_COUNT\")\nL172 · 显式 count 开关"
+                                   },
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  8
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.982Z",
+                         "updatedAt":  "2026-11-13T08:18:42.914Z",
+                         "version":  3,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "n4",
+                         "type":  "rectangle",
+                         "x":  600,
+                         "y":  450,
+                         "width":  460,
+                         "height":  60,
+                         "backgroundColor":  "#EEEFFF",
+                         "strokeColor":  "#654ACB",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "label":  {
+                                       "text":  "selectSearchPage_COUNT\nContentMapper.xml:203 · COUNT(*) 双 LOWER LIKE"
+                                   },
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  8
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.982Z",
+                         "updatedAt":  "2026-11-13T08:18:42.915Z",
+                         "version":  3,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "n5",
+                         "type":  "rectangle",
+                         "x":  600,
+                         "y":  550,
+                         "width":  460,
+                         "height":  60,
+                         "backgroundColor":  "#EEEFFF",
+                         "strokeColor":  "#654ACB",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "label":  {
+                                       "text":  "selectSearchPage\nContentMapper.xml:168 · ORDER BY 表达式 + LIMIT"
+                                   },
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  8
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.982Z",
+                         "updatedAt":  "2026-11-13T08:18:42.917Z",
+                         "version":  2,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "n6",
+                         "type":  "rectangle",
+                         "x":  600,
+                         "y":  650,
+                         "width":  460,
+                         "height":  60,
+                         "backgroundColor":  "#FFFFFF",
+                         "strokeColor":  "#7373735C",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "label":  {
+                                       "text":  "assembleBriefs()\nL664 · 作者 + 标签内存组装"
+                                   },
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  8
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.983Z",
+                         "updatedAt":  "2026-11-13T08:18:42.918Z",
+                         "version":  3,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "n7",
+                         "type":  "rectangle",
+                         "x":  600,
+                         "y":  750,
+                         "width":  460,
+                         "height":  60,
+                         "backgroundColor":  "#EEEFFF",
+                         "strokeColor":  "#654ACB",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "label":  {
+                                       "text":  "mapTagsByContentIds()\nContentTagRelServiceImpl:62 · 第三趟 DB"
+                                   },
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  8
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.983Z",
+                         "updatedAt":  "2026-11-13T08:18:42.919Z",
+                         "version":  2,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "n8",
+                         "type":  "rectangle",
+                         "x":  600,
+                         "y":  850,
+                         "width":  460,
+                         "height":  60,
+                         "backgroundColor":  "#FFFFFF",
+                         "strokeColor":  "#7373735C",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "label":  {
+                                       "text":  "PageVO.of(result, records)\ntotal 取 page.getTotal()"
+                                   },
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  8
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.983Z",
+                         "updatedAt":  "2026-11-13T08:18:42.920Z",
+                         "version":  3,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "a-card",
+                         "type":  "rectangle",
+                         "x":  1180,
+                         "y":  380,
+                         "width":  440,
+                         "height":  190,
+                         "backgroundColor":  "#FFFFFF",
+                         "strokeColor":  "#7373735C",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "groupIds":  [
+                                          "ga"
+                                      ],
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  12
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.983Z",
+                         "updatedAt":  "2026-11-13T08:18:42.921Z",
+                         "version":  3,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "a-t",
+                         "type":  "text",
+                         "x":  1200,
+                         "y":  396,
+                         "width":  400,
+                         "height":  28,
+                         "strokeColor":  "#0A0A0A",
+                         "text":  "A · 近似总数",
+                         "fontSize":  20,
+                         "fontFamily":  2,
+                         "groupIds":  [
+                                          "ga"
+                                      ],
+                         "createdAt":  "2026-11-13T08:15:59.983Z",
+                         "updatedAt":  "2026-11-13T08:18:42.929Z",
+                         "version":  2,
+                         "textAlign":  "left",
+                         "verticalAlign":  "top"
+                     },
+                     {
+                         "id":  "a-b",
+                         "type":  "text",
+                         "x":  1200,
+                         "y":  434,
+                         "width":  400,
+                         "height":  120,
+                         "strokeColor":  "#404040",
+                         "text":  "切点：节点 4  selectSearchPage_COUNT\n改法：setSearchCount(false) + 手工 PageVO.of\n省掉：1/3 的 DB 查询\n代价：total 偏差 ±30%，前端「共 N 条」会漂\n预估：2239 → 约 3300",
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "groupIds":  [
+                                          "ga"
+                                      ],
+                         "createdAt":  "2026-11-13T08:15:59.983Z",
+                         "updatedAt":  "2026-11-13T08:18:42.930Z",
+                         "version":  3,
+                         "textAlign":  "left",
+                         "verticalAlign":  "top"
+                     },
+                     {
+                         "id":  "c-card",
+                         "type":  "rectangle",
+                         "x":  1180,
+                         "y":  610,
+                         "width":  440,
+                         "height":  210,
+                         "backgroundColor":  "#FFFFFF",
+                         "strokeColor":  "#7373735C",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "groupIds":  [
+                                          "gc"
+                                      ],
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  12
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.983Z",
+                         "updatedAt":  "2026-11-13T08:18:42.923Z",
+                         "version":  3,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "c-t",
+                         "type":  "text",
+                         "x":  1200,
+                         "y":  626,
+                         "width":  400,
+                         "height":  28,
+                         "strokeColor":  "#0A0A0A",
+                         "text":  "C · 全文索引",
+                         "fontSize":  20,
+                         "fontFamily":  2,
+                         "groupIds":  [
+                                          "gc"
+                                      ],
+                         "createdAt":  "2026-11-13T08:15:59.983Z",
+                         "updatedAt":  "2026-11-13T08:18:42.931Z",
+                         "version":  2,
+                         "textAlign":  "left",
+                         "verticalAlign":  "top"
+                     },
+                     {
+                         "id":  "c-b",
+                         "type":  "text",
+                         "x":  1200,
+                         "y":  664,
+                         "width":  400,
+                         "height":  140,
+                         "strokeColor":  "#404040",
+                         "text":  "切点：节点 4 + 5 的 WHERE（双 LOWER LIKE）\n改法：ADD FULLTEXT(title, content_text) WITH PARSER ngram\n　　　MATCH(...) AGAINST(... IN BOOLEAN MODE)\n收益：访问路径 full scan → 倒排索引\n代价：需 DDL 重建；ngram 粒度与相关性排序要重调\n预估：数量级提升，但需要单独一轮实测验证",
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "groupIds":  [
+                                          "gc"
+                                      ],
+                         "createdAt":  "2026-11-13T08:15:59.983Z",
+                         "updatedAt":  "2026-11-13T08:20:04.146Z",
+                         "version":  4,
+                         "originalText":  "切点：节点 4 + 5 的 WHERE（双 LOWER LIKE）\n改法：ADD FULLTEXT(title, content_text) WITH PARSER ngram\n　　　MATCH(...) AGAINST(... IN BOOLEAN MODE)\n收益：访问路径 full scan → 倒排索引\n代价：需 DDL 重建；ngram 粒度与相关性排序要重调\n预估：数量级提升，但需要单独一轮实测验证",
+                         "textAlign":  "left",
+                         "verticalAlign":  "top"
+                     },
+                     {
+                         "id":  "d-card",
+                         "type":  "rectangle",
+                         "x":  100,
+                         "y":  700,
+                         "width":  440,
+                         "height":  210,
+                         "backgroundColor":  "#FFFFFF",
+                         "strokeColor":  "#7373735C",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "groupIds":  [
+                                          "gd"
+                                      ],
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  12
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.983Z",
+                         "updatedAt":  "2026-11-13T08:18:42.924Z",
+                         "version":  3,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "d-t",
+                         "type":  "text",
+                         "x":  120,
+                         "y":  716,
+                         "width":  400,
+                         "height":  28,
+                         "strokeColor":  "#0A0A0A",
+                         "text":  "D · tags 合并 / 缓存",
+                         "fontSize":  20,
+                         "fontFamily":  2,
+                         "groupIds":  [
+                                          "gd"
+                                      ],
+                         "createdAt":  "2026-11-13T08:15:59.984Z",
+                         "updatedAt":  "2026-11-13T08:18:42.933Z",
+                         "version":  2,
+                         "textAlign":  "left",
+                         "verticalAlign":  "top"
+                     },
+                     {
+                         "id":  "d-b",
+                         "type":  "text",
+                         "x":  120,
+                         "y":  754,
+                         "width":  400,
+                         "height":  140,
+                         "strokeColor":  "#404040",
+                         "text":  "切点：节点 7  mapTagsByContentIds\n改法：D1 Caffeine 按 contentId 缓存\n　　　D2 子查询分页后 JOIN + GROUP_CONCAT\n省掉：1/3 的 DB 查询\n代价：D2 有 1024 字节截断与行数放大风险\n预估：2239 → 约 3300（与 A 叠加约 6600）",
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "groupIds":  [
+                                          "gd"
+                                      ],
+                         "createdAt":  "2026-11-13T08:15:59.984Z",
+                         "updatedAt":  "2026-11-13T08:18:42.934Z",
+                         "version":  3,
+                         "textAlign":  "left",
+                         "verticalAlign":  "top"
+                     },
+                     {
+                         "id":  "f-zone",
+                         "type":  "rectangle",
+                         "x":  60,
+                         "y":  960,
+                         "width":  1560,
+                         "height":  190,
+                         "backgroundColor":  "#FAFAFA",
+                         "strokeColor":  "#7373732E",
+                         "strokeWidth":  1,
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  {
+                                           "type":  3,
+                                           "value":  12
+                                       },
+                         "fillStyle":  "solid",
+                         "createdAt":  "2026-11-13T08:15:59.984Z",
+                         "updatedAt":  "2026-11-13T08:18:42.925Z",
+                         "version":  5,
+                         "strokeStyle":  "solid"
+                     },
+                     {
+                         "id":  "f-t",
+                         "type":  "text",
+                         "x":  84,
+                         "y":  978,
+                         "width":  1200,
+                         "height":  28,
+                         "strokeColor":  "#0A0A0A",
+                         "text":  "容量推算（利特尔法则反推，与实测 2239 QPS 误差 0.8%）",
+                         "fontSize":  20,
+                         "fontFamily":  2,
+                         "createdAt":  "2026-11-13T08:15:59.984Z",
+                         "updatedAt":  "2026-11-13T08:18:42.934Z",
+                         "version":  2,
+                         "textAlign":  "left",
+                         "verticalAlign":  "top"
+                     },
+                     {
+                         "id":  "f-b",
+                         "type":  "text",
+                         "x":  84,
+                         "y":  1018,
+                         "width":  1500,
+                         "height":  110,
+                         "strokeColor":  "#404040",
+                         "text":  "基线：3 次 DB × 1.5ms = 4.5ms　→　10 ÷ 4.5ms ≈ 2222 QPS（实测 2239）\nA 或 D 单独：2 次 × 1.5ms = 3.0ms　→　≈ 3333 QPS\nA + D 叠加：1 次 × 1.5ms = 1.5ms　→　≈ 6667 QPS（理论上限，实际受 CPU 约束）\nC 单独：单次查询 1.5ms → 0.2ms 量级；服务器支持 ngram（≥5.7.6），需 DDL + 实测",
+                         "fontSize":  16,
+                         "fontFamily":  2,
+                         "createdAt":  "2026-11-13T08:15:59.984Z",
+                         "updatedAt":  "2026-11-13T08:20:04.147Z",
+                         "version":  4,
+                         "originalText":  "基线：3 次 DB × 1.5ms = 4.5ms　→　10 ÷ 4.5ms ≈ 2222 QPS（实测 2239）\nA 或 D 单独：2 次 × 1.5ms = 3.0ms　→　≈ 3333 QPS\nA + D 叠加：1 次 × 1.5ms = 1.5ms　→　≈ 6667 QPS（理论上限，实际受 CPU 约束）\nC 单独：单次查询 1.5ms → 0.2ms 量级；服务器支持 ngram（≥5.7.6），需 DDL + 实测",
+                         "textAlign":  "left",
+                         "verticalAlign":  "top"
+                     },
+                     {
+                         "id":  "e12",
+                         "type":  "arrow",
+                         "x":  830,
+                         "y":  218,
+                         "width":  0,
+                         "height":  40,
+                         "strokeColor":  "#737373",
+                         "strokeWidth":  1,
+                         "strokeStyle":  "solid",
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  null,
+                         "points":  [
+                                        [
+                                            0,
+                                            0
+                                        ],
+                                        [
+                                            0,
+                                            24
+                                        ]
+                                    ],
+                         "start":  {
+                                       "id":  "n1"
+                                   },
+                         "end":  {
+                                     "id":  "n2"
+                                 },
+                         "startArrowhead":  null,
+                         "endArrowhead":  "triangle",
+                         "elbowed":  false,
+                         "createdAt":  "2026-11-13T08:16:22.501Z",
+                         "updatedAt":  "2026-11-13T08:17:42.039Z",
+                         "version":  2
+                     },
+                     {
+                         "id":  "e23",
+                         "type":  "arrow",
+                         "x":  830,
+                         "y":  318,
+                         "width":  0,
+                         "height":  40,
+                         "strokeColor":  "#737373",
+                         "strokeWidth":  1,
+                         "strokeStyle":  "solid",
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  null,
+                         "points":  [
+                                        [
+                                            0,
+                                            0
+                                        ],
+                                        [
+                                            0,
+                                            24
+                                        ]
+                                    ],
+                         "start":  {
+                                       "id":  "n2"
+                                   },
+                         "end":  {
+                                     "id":  "n3"
+                                 },
+                         "startArrowhead":  null,
+                         "endArrowhead":  "triangle",
+                         "elbowed":  false,
+                         "createdAt":  "2026-11-13T08:16:22.501Z",
+                         "updatedAt":  "2026-11-13T08:17:42.040Z",
+                         "version":  2
+                     },
+                     {
+                         "id":  "e34",
+                         "type":  "arrow",
+                         "x":  830,
+                         "y":  418,
+                         "width":  0,
+                         "height":  40,
+                         "strokeColor":  "#737373",
+                         "strokeWidth":  1,
+                         "strokeStyle":  "solid",
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  null,
+                         "points":  [
+                                        [
+                                            0,
+                                            0
+                                        ],
+                                        [
+                                            0,
+                                            24
+                                        ]
+                                    ],
+                         "start":  {
+                                       "id":  "n3"
+                                   },
+                         "end":  {
+                                     "id":  "n4"
+                                 },
+                         "startArrowhead":  null,
+                         "endArrowhead":  "triangle",
+                         "elbowed":  false,
+                         "createdAt":  "2026-11-13T08:16:22.501Z",
+                         "updatedAt":  "2026-11-13T08:17:42.041Z",
+                         "version":  2
+                     },
+                     {
+                         "id":  "e45",
+                         "type":  "arrow",
+                         "x":  830,
+                         "y":  518,
+                         "width":  0,
+                         "height":  40,
+                         "strokeColor":  "#737373",
+                         "strokeWidth":  1,
+                         "strokeStyle":  "solid",
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  null,
+                         "points":  [
+                                        [
+                                            0,
+                                            0
+                                        ],
+                                        [
+                                            0,
+                                            24
+                                        ]
+                                    ],
+                         "start":  {
+                                       "id":  "n4"
+                                   },
+                         "end":  {
+                                     "id":  "n5"
+                                 },
+                         "startArrowhead":  null,
+                         "endArrowhead":  "triangle",
+                         "elbowed":  false,
+                         "createdAt":  "2026-11-13T08:16:22.501Z",
+                         "updatedAt":  "2026-11-13T08:17:42.042Z",
+                         "version":  2
+                     },
+                     {
+                         "id":  "e56",
+                         "type":  "arrow",
+                         "x":  830,
+                         "y":  618,
+                         "width":  0,
+                         "height":  40,
+                         "strokeColor":  "#737373",
+                         "strokeWidth":  1,
+                         "strokeStyle":  "solid",
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  null,
+                         "points":  [
+                                        [
+                                            0,
+                                            0
+                                        ],
+                                        [
+                                            0,
+                                            24
+                                        ]
+                                    ],
+                         "start":  {
+                                       "id":  "n5"
+                                   },
+                         "end":  {
+                                     "id":  "n6"
+                                 },
+                         "startArrowhead":  null,
+                         "endArrowhead":  "triangle",
+                         "elbowed":  false,
+                         "createdAt":  "2026-11-13T08:16:22.501Z",
+                         "updatedAt":  "2026-11-13T08:17:42.043Z",
+                         "version":  2
+                     },
+                     {
+                         "id":  "e67",
+                         "type":  "arrow",
+                         "x":  830,
+                         "y":  718,
+                         "width":  0,
+                         "height":  40,
+                         "strokeColor":  "#737373",
+                         "strokeWidth":  1,
+                         "strokeStyle":  "solid",
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  null,
+                         "points":  [
+                                        [
+                                            0,
+                                            0
+                                        ],
+                                        [
+                                            0,
+                                            24
+                                        ]
+                                    ],
+                         "start":  {
+                                       "id":  "n6"
+                                   },
+                         "end":  {
+                                     "id":  "n7"
+                                 },
+                         "startArrowhead":  null,
+                         "endArrowhead":  "triangle",
+                         "elbowed":  false,
+                         "createdAt":  "2026-11-13T08:16:22.501Z",
+                         "updatedAt":  "2026-11-13T08:17:42.043Z",
+                         "version":  2
+                     },
+                     {
+                         "id":  "e78",
+                         "type":  "arrow",
+                         "x":  830,
+                         "y":  818,
+                         "width":  0,
+                         "height":  40,
+                         "strokeColor":  "#737373",
+                         "strokeWidth":  1,
+                         "strokeStyle":  "solid",
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  null,
+                         "points":  [
+                                        [
+                                            0,
+                                            0
+                                        ],
+                                        [
+                                            0,
+                                            24
+                                        ]
+                                    ],
+                         "start":  {
+                                       "id":  "n7"
+                                   },
+                         "end":  {
+                                     "id":  "n8"
+                                 },
+                         "startArrowhead":  null,
+                         "endArrowhead":  "triangle",
+                         "elbowed":  false,
+                         "createdAt":  "2026-11-13T08:16:22.501Z",
+                         "updatedAt":  "2026-11-13T08:17:42.044Z",
+                         "version":  2
+                     },
+                     {
+                         "id":  "ea",
+                         "type":  "arrow",
+                         "x":  1172.0003077692502,
+                         "y":  476.99999730026974,
+                         "width":  120,
+                         "height":  0,
+                         "strokeColor":  "#654ACB",
+                         "strokeWidth":  2,
+                         "strokeStyle":  "solid",
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  null,
+                         "points":  [
+                                        [
+                                            0,
+                                            0
+                                        ],
+                                        [
+                                            -104.00061553850037,
+                                            0.9122861012149315
+                                        ]
+                                    ],
+                         "start":  {
+                                       "id":  "a-card"
+                                   },
+                         "end":  {
+                                     "id":  "n4"
+                                 },
+                         "startArrowhead":  null,
+                         "endArrowhead":  "triangle",
+                         "elbowed":  false,
+                         "createdAt":  "2026-11-13T08:16:22.501Z",
+                         "updatedAt":  "2026-11-13T08:17:42.045Z",
+                         "version":  2
+                     },
+                     {
+                         "id":  "ec",
+                         "type":  "arrow",
+                         "x":  1172.21535770008,
+                         "y":  661.0510057710715,
+                         "width":  120,
+                         "height":  120,
+                         "strokeColor":  "#737373",
+                         "strokeWidth":  1,
+                         "strokeStyle":  "dashed",
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  null,
+                         "points":  [
+                                        [
+                                            0,
+                                            0
+                                        ],
+                                        [
+                                            -207.76404873349327,
+                                            -49.207274700037715
+                                        ]
+                                    ],
+                         "start":  {
+                                       "id":  "c-card"
+                                   },
+                         "end":  {
+                                     "id":  "n5"
+                                 },
+                         "startArrowhead":  null,
+                         "endArrowhead":  "triangle",
+                         "elbowed":  false,
+                         "createdAt":  "2026-11-13T08:16:22.501Z",
+                         "updatedAt":  "2026-11-13T08:17:42.046Z",
+                         "version":  2
+                     },
+                     {
+                         "id":  "ed",
+                         "type":  "arrow",
+                         "x":  547.9904055996758,
+                         "y":  793.8239997255062,
+                         "width":  60,
+                         "height":  25,
+                         "strokeColor":  "#737373",
+                         "strokeWidth":  1,
+                         "strokeStyle":  "solid",
+                         "roughness":  0,
+                         "opacity":  100,
+                         "roundness":  null,
+                         "points":  [
+                                        [
+                                            0,
+                                            0
+                                        ],
+                                        [
+                                            44.01918880064841,
+                                            -2.157803372580929
+                                        ]
+                                    ],
+                         "start":  {
+                                       "id":  "d-card"
+                                   },
+                         "end":  {
+                                     "id":  "n7"
+                                 },
+                         "startArrowhead":  null,
+                         "endArrowhead":  "triangle",
+                         "elbowed":  false,
+                         "createdAt":  "2026-11-13T08:16:22.501Z",
+                         "updatedAt":  "2026-11-13T08:17:42.047Z",
+                         "version":  2
+                     }
+                 ],
+    "appState":  {
+                     "gridSize":  null,
+                     "viewBackgroundColor":  "#F7F6F5"
+                 }
+}

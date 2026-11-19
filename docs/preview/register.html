@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>码刻 CodeMark · 注册</title>
+<link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+
+<div class="auth">
+
+  <!-- 左栏：品牌与主张 -->
+  <section class="auth__aside">
+    <div class="auth__wordmark">Code<span class="m">Mark</span></div>
+
+    <div>
+      <h1 class="auth__slogan">
+        三步开始记录<br /><span class="hl">第一天就有人看见</span>
+      </h1>
+      <p class="auth__desc">
+        没有粉丝门槛，没有算法冷启动。<br />
+        你的第一条笔记，会出现在内容流里。
+      </p>
+    </div>
+
+    <ul class="auth__points">
+      <li><b>01</b><span>注册一个账号，昵称可以随时改</span></li>
+      <li><b>02</b><span>写下第一条笔记：一个知识点就够</span></li>
+      <li><b>03</b><span>审核通过后公开，收到第一个赞</span></li>
+    </ul>
+
+    <div class="auth__demo" aria-hidden="true">
+      <div class="auth__demo-bar"><i></i><i></i><i></i></div>
+      <div class="auth__demo-body">
+<div><span class="c2">// 你的第一条笔记可以是这样的</span></div>
+<div><span class="k">title</span>: <span class="f">'为什么索引列上</span></div>
+<div><span class="f">&nbsp;&nbsp;不要用函数？'</span></div>
+<div><span class="k">tags</span>: [<span class="f">'MySQL'</span>, <span class="f">'踩坑记录'</span>]</div>
+<div><span class="k">status</span>: <span class="f">0</span> <span class="c2">// 审核中</span></div>
+        <span class="auth__dm auth__dm--1">这个坑我也踩过</span>
+        <span class="auth__dm auth__dm--2">欢迎新人！</span>
+        <span class="auth__dm auth__dm--3">先关注再发也可以</span>
+      </div>
+      <p class="auth__demo-hint">// 发布之后不是结束，是开始</p>
+    </div>
+  </section>
+
+  <!-- 右栏：表单 -->
+  <section class="auth__card">
+    <div>
+      <h1>注册</h1>
+      <p class="auth__card-sub">只需要一个用户名和一个密码</p>
+    </div>
+
+    <div class="auth-field">
+      <label for="r-username">用户名 <span class="req">*</span></label>
+      <input class="input" id="r-username" type="text" placeholder="3–32 位，字母、数字或下划线" />
+      <span class="auth-field__hint">注册后不可修改，会显示在内容卡片上</span>
+    </div>
+
+    <div class="auth-field">
+      <label for="r-nickname">昵称 <span class="opt">选填 · ≤64 字</span></label>
+      <input class="input" id="r-nickname" type="text" placeholder="别人看到的名字，留空则用用户名" />
+    </div>
+
+    <div class="auth-field">
+      <label for="r-phone">手机号 <span class="opt">选填</span></label>
+      <input class="input" id="r-phone" type="tel" placeholder="仅用于找回账号，不会公开" />
+    </div>
+
+    <div class="auth-field">
+      <label for="r-password">密码 <span class="req">*</span></label>
+      <input class="input" id="r-password" type="password" placeholder="6–32 位，建议字母与数字混合" />
+    </div>
+
+    <div class="auth-field">
+      <label for="r-confirm">确认密码 <span class="req">*</span></label>
+      <input class="input" id="r-confirm" type="password" placeholder="再输入一次，防止手滑" />
+    </div>
+
+    <button class="btn btn--primary auth__submit" type="button">
+      创建账号
+      <svg width="13" height="13" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+      </svg>
+    </button>
+
+    <p class="auth__switch">
+      已经有账号了？<a href="login.html">去登录</a>
+    </p>
+
+    <p class="auth__legal">
+      注册不需要手机号，但手机号能帮你在忘记密码时找回账号。<br />
+      注册后不会自动登录，需要再登录一次。
+    </p>
+  </section>
+
+</div>
+
+</body>
+</html>

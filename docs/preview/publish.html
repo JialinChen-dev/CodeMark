@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>码刻 CodeMark · 创作</title>
+<link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+<div class="shell">
+
+  <nav class="rail" aria-label="主导航">
+    <a class="rail__logo" href="index.html" title="码刻 CodeMark">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <g fill="#ffd84c">
+          <rect x="1" y="1" width="2" height="2"/><rect x="5" y="1" width="2" height="2"/>
+          <rect x="1" y="5" width="2" height="2"/><rect x="4" y="4" width="2" height="2"/>
+        </g>
+        <g fill="#ffffff">
+          <rect x="4" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/>
+        </g>
+      </svg>
+    </a>
+
+    <a class="rail__item" href="index.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="2" y="1" width="4" height="1"/>
+        <rect x="1" y="2" width="6" height="1"/><rect x="0" y="3" width="8" height="1"/>
+        <rect x="1" y="4" width="1" height="4"/><rect x="6" y="4" width="1" height="4"/>
+        <rect x="1" y="7" width="6" height="1"/><rect x="3" y="5" width="2" height="3"/>
+      </svg>
+      <span class="rail__label">首页</span>
+    </a>
+
+    <a class="rail__item" href="search.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+        <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+        <rect x="6" y="5" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+      </svg>
+      <span class="rail__label">搜索</span>
+    </a>
+
+    <a class="rail__item is-active" href="publish.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+      </svg>
+      <span class="rail__label">创作</span>
+    </a>
+
+    <a class="rail__item" href="notifications.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="1" y="2" width="6" height="1"/>
+        <rect x="1" y="3" width="1" height="3"/><rect x="6" y="3" width="1" height="3"/>
+        <rect x="1" y="6" width="6" height="1"/><rect x="3" y="7" width="2" height="1"/>
+      </svg>
+      <span class="rail__label">通知</span>
+      <span class="rail__badge">7</span>
+    </a>
+
+    <a class="rail__item" href="profile.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="2"/><rect x="2" y="4" width="4" height="1"/>
+        <rect x="1" y="5" width="6" height="3"/>
+      </svg>
+      <span class="rail__label">我的</span>
+    </a>
+
+    <span class="rail__sep" aria-hidden="true"></span>
+    <a class="rail__avatar" href="profile.html" title="阿林">阿</a>
+  </nav>
+
+  <main class="main">
+
+    <header class="page-head">
+      <div>
+        <h1 class="page-head__title">发布内容</h1>
+        <p class="page-head__lede">
+          <span class="c2">//</span> 一个知识点、一次踩坑、一段跑通的代码，都可以成为一条笔记
+        </p>
+      </div>
+      <div class="page-head__actions">
+        <span class="chip-static chip-static--warn">待审核</span>
+        <span class="chip-static">草稿已存</span>
+      </div>
+    </header>
+
+    <div class="publish-layout">
+
+      <!-- ============ 表单 ============ -->
+      <form class="formcard">
+
+        <section class="field">
+          <h2 class="field__label">内容类型</h2>
+          <div class="seg" role="group" aria-label="内容类型">
+            <button class="seg__btn is-on" type="button">
+              <svg width="14" height="14" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+                <rect x="1" y="1" width="6" height="1"/><rect x="1" y="1" width="1" height="6"/>
+                <rect x="1" y="6" width="6" height="1"/><rect x="6" y="1" width="1" height="6"/>
+                <rect x="2" y="3" width="4" height="1"/>
+              </svg>
+              图文笔记
+            </button>
+            <button class="seg__btn" type="button">
+              <svg width="14" height="14" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+                <rect x="1" y="1" width="6" height="6"/>
+                <rect x="2" y="2" width="4" height="4" fill="#ffffff"/>
+                <rect x="3" y="3" width="2" height="2"/>
+              </svg>
+              技术视频
+            </button>
+          </div>
+        </section>
+
+        <section class="field">
+          <h2 class="field__label">标题 <span class="field__req">*</span></h2>
+          <div class="input-row">
+            <input class="input input--title" type="text" value="Redis 缓存穿透、击穿、雪崩到底怎么区分？我用一张表讲清" maxlength="128" />
+            <span class="counter">67 / 128</span>
+          </div>
+          <p class="field__hint">用一句话说清这条内容讲了什么。标题会出现在卡片和搜索结果里。</p>
+        </section>
+
+        <section class="field">
+          <h2 class="field__label">
+            封面图 <span class="field__opt">选填 · jpg / png / webp · 最大 5MB</span>
+          </h2>
+
+          <div class="filecard">
+            <div class="filecard__thumb">160×90</div>
+            <div style="flex:1;min-width:0">
+              <div class="filecard__name">redis-cover.png</div>
+              <div class="filecard__sub">842 KB · 已上传</div>
+              <div class="progress"><i style="width:100%"></i></div>
+            </div>
+            <button class="filecard__x" type="button" aria-label="移除封面">×</button>
+          </div>
+
+          <div class="dropzone" style="margin-top:8px">
+            <div class="dropzone__icon">
+              <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="#1c2340" aria-hidden="true">
+                <rect x="3" y="1" width="2" height="5"/><rect x="2" y="2" width="1" height="1"/>
+                <rect x="5" y="2" width="1" height="1"/><rect x="1" y="6" width="6" height="1"/>
+              </svg>
+            </div>
+            <div class="dropzone__text">
+              <div class="dropzone__title">拖入图片，或点击选择</div>
+              <div class="dropzone__hint">不选也可以发布 — 会用内容类型生成默认封面</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="field">
+          <h2 class="field__label">
+            正文 <span class="field__opt">选填 · 支持 Markdown</span>
+          </h2>
+          <textarea class="textarea" aria-label="正文">先说结论：三者名字像，但解决的问题完全不同。
+
+| 问题 | 现象 | 常用解法 |
+| --- | --- | --- |
+| 穿透 | 查不存在的数据 | 布隆过滤器 / 空值缓存 |
+| 击穿 | 热点 key 过期瞬间 | 互斥锁 / 逻辑过期 |
+| 雪崩 | 大批 key 同时失效 | 随机过期时间 / 多级缓存 |
+
+```java
+// 逻辑过期：不真的给 Redis key 设 TTL，把过期时间写进 value
+public String get(String key) {
+    CacheValue v = redis.get(key);
+    if (v.getExpireAt() < now()) {
+        asyncRebuild(key);   // 后台重建，当前请求仍返回旧值
+    }
+    return v.getData();
+}
+```</textarea>
+          <p class="field__hint">正文允许为空 —— 先记下标题和标签，之后再补充也是一种记录方式。</p>
+        </section>
+
+        <section class="field">
+          <h2 class="field__label">
+            标签 <span class="field__opt">选填 · 最多 5 个 · 已选 3</span>
+          </h2>
+          <div class="tagsel" role="group" aria-label="选择标签">
+            <button class="tagsel__item is-on" type="button">Redis</button>
+            <button class="tagsel__item is-on" type="button">踩坑记录</button>
+            <button class="tagsel__item is-on" type="button">Java</button>
+            <button class="tagsel__item" type="button">Spring</button>
+            <button class="tagsel__item" type="button">MySQL</button>
+            <button class="tagsel__item" type="button">前端</button>
+            <button class="tagsel__item" type="button">Docker</button>
+            <button class="tagsel__item" type="button">算法</button>
+            <button class="tagsel__item" type="button">Kafka</button>
+            <button class="tagsel__item" type="button">Nginx</button>
+            <button class="tagsel__item" type="button">Git</button>
+            <button class="tagsel__item" type="button">Python</button>
+          </div>
+        </section>
+
+        <div class="pub-actions">
+          <p class="pub-actions__note">
+            提交后进入审核队列，通过后才会出现在内容流
+          </p>
+          <div style="display:flex;gap:10px">
+            <button class="btn btn--quiet" type="button">存为草稿</button>
+            <button class="btn btn--primary" type="submit">
+              发布内容
+              <svg width="13" height="13" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+                <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+      </form>
+
+      <!-- ============ 侧栏 ============ -->
+      <aside class="side">
+
+        <div class="side-card">
+          <h3 class="side-card__title">发布之后会发生什么</h3>
+          <ul class="side-list">
+            <li>内容先进入<code>待审核</code>，不会立刻出现在首页</li>
+            <li>审核通过 → 内容流可见，其他人可以点赞、评论</li>
+            <li>被驳回 → 你会收到一条带理由的系统通知</li>
+          </ul>
+        </div>
+
+        <div class="side-card">
+          <h3 class="side-card__title">写好一条技术笔记</h3>
+          <ul class="side-list">
+            <li>标题写清「问题 + 结论」，别写「今天学了点东西」</li>
+            <li>踩坑记录最有价值的部分是<code>为什么</code>，不是代码本身</li>
+            <li>代码用三个反引号包裹，会自动按编辑器排版</li>
+          </ul>
+        </div>
+
+        <div class="side-note">
+          <div><span class="c2">// 提交时携带</span></div>
+          <div>{</div>
+          <div>&nbsp;&nbsp;type: <span class="s">1</span>, <span class="c2">// 图文</span></div>
+          <div>&nbsp;&nbsp;status: <span class="s">0</span>, <span class="c2">// 待审核</span></div>
+          <div>&nbsp;&nbsp;tagIds: [<span class="s">3</span>],</div>
+          <div>&nbsp;&nbsp;coverUrl: <span class="s">'...'</span></div>
+          <div>}</div>
+        </div>
+
+      </aside>
+
+    </div>
+  </main>
+</div>
+</body>
+</html>

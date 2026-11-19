@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>码刻 CodeMark · 我的主页</title>
+<link rel="stylesheet" href="ui.css" />
+<style>
+/* 本页专用：审核中提示条 */
+.pending-strip {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--mark-tint);
+  border: var(--px) solid var(--ink);
+  border-radius: var(--r-sm);
+  box-shadow: 2px 2px 0 0 var(--ink);
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--mark-ink);
+}
+.pending-strip__dot {
+  width: 9px; height: 9px; flex: none;
+  background: var(--mark);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+}
+.pending-strip a {
+  margin-left: auto;
+  font-family: var(--font-code); font-size: 12px;
+  color: var(--ink); text-decoration: none;
+  border-bottom: 2px solid var(--ink);
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <nav class="rail" aria-label="主导航">
+    <a class="rail__logo" href="index.html" title="码刻 CodeMark">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <g fill="#ffd84c">
+          <rect x="1" y="1" width="2" height="2"/><rect x="5" y="1" width="2" height="2"/>
+          <rect x="1" y="5" width="2" height="2"/><rect x="4" y="4" width="2" height="2"/>
+        </g>
+        <g fill="#ffffff">
+          <rect x="4" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/>
+        </g>
+      </svg>
+    </a>
+
+    <a class="rail__item" href="index.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="2" y="1" width="4" height="1"/>
+        <rect x="1" y="2" width="6" height="1"/><rect x="0" y="3" width="8" height="1"/>
+        <rect x="1" y="4" width="1" height="4"/><rect x="6" y="4" width="1" height="4"/>
+        <rect x="1" y="7" width="6" height="1"/><rect x="3" y="5" width="2" height="3"/>
+      </svg>
+      <span class="rail__label">首页</span>
+    </a>
+
+    <a class="rail__item" href="search.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="1" y="1" width="5" height="1"/><rect x="1" y="5" width="5" height="1"/>
+        <rect x="1" y="2" width="1" height="3"/><rect x="5" y="2" width="1" height="3"/>
+        <rect x="6" y="5" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/>
+      </svg>
+      <span class="rail__label">搜索</span>
+    </a>
+
+    <a class="rail__item" href="publish.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+      </svg>
+      <span class="rail__label">创作</span>
+    </a>
+
+    <a class="rail__item" href="notifications.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="0" width="2" height="1"/><rect x="1" y="2" width="6" height="1"/>
+        <rect x="1" y="3" width="1" height="3"/><rect x="6" y="3" width="1" height="3"/>
+        <rect x="1" y="6" width="6" height="1"/><rect x="3" y="7" width="2" height="1"/>
+      </svg>
+      <span class="rail__label">通知</span>
+      <span class="rail__badge">7</span>
+    </a>
+
+    <a class="rail__item is-active" href="profile.html">
+      <svg width="20" height="20" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="1" width="2" height="2"/><rect x="2" y="4" width="4" height="1"/>
+        <rect x="1" y="5" width="6" height="3"/>
+      </svg>
+      <span class="rail__label">我的</span>
+    </a>
+
+    <span class="rail__sep" aria-hidden="true"></span>
+    <a class="rail__avatar" href="profile.html" title="阿林">阿</a>
+  </nav>
+
+  <main class="main">
+
+    <!-- 个人信息 -->
+    <section class="profile-card">
+      <div class="pavatar">阿</div>
+
+      <div class="pinfo">
+        <h1 class="pname">
+          阿林
+          <span class="pbadge">我</span>
+        </h1>
+        <p class="pid">UID 1910000000000000001</p>
+
+        <div class="pstats">
+          <div class="pstat">
+            <span class="pstat__num">4</span>
+            <span class="pstat__label">已发布</span>
+          </div>
+          <div class="pstat">
+            <span class="pstat__num">163</span>
+            <span class="pstat__label">获赞</span>
+          </div>
+          <div class="pstat">
+            <span class="pstat__num">2128</span>
+            <span class="pstat__label">阅读</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;flex:none">
+        <button class="btn btn--sm btn--quiet" type="button">编辑资料</button>
+        <button class="btn btn--sm btn--mark" type="button">
+          <svg width="12" height="12" viewBox="0 0 8 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+            <rect x="3" y="1" width="2" height="6"/><rect x="1" y="3" width="6" height="2"/>
+          </svg>
+          写一条
+        </button>
+      </div>
+    </section>
+
+    <!-- 审核中提示：自己的主页才有的可见性 -->
+    <div class="pending-strip">
+      <span class="pending-strip__dot" aria-hidden="true"></span>
+      <span>1 条内容正在审核中，审核通过后才会出现在内容流里</span>
+      <a href="#">查看审核中</a>
+    </div>
+
+    <!-- 分页签 -->
+    <div class="ptabs" role="tablist" aria-label="我的内容">
+      <button class="ptab is-on" type="button" role="tab" aria-selected="true">
+        已发布 <span class="ptab__n">4</span>
+      </button>
+      <button class="ptab" type="button" role="tab">审核中 <span class="ptab__n">1</span></button>
+      <button class="ptab" type="button" role="tab">已下架 <span class="ptab__n">1</span></button>
+    </div>
+
+    <!-- 内容网格 -->
+    <div class="grid">
+
+      <a class="card" href="detail.html">
+        <div class="card__top">
+          <span class="chip-static chip-static--type">图文</span>
+          <span class="chip-static">Redis</span>
+          <span class="chip-static">踩坑记录</span>
+        </div>
+        <h3 class="card__title">Redis 缓存穿透、击穿、雪崩到底怎么区分？我用一张表讲清</h3>
+        <div class="card__meta">
+          <span class="card__av">阿</span>
+          <span>阿林</span><span class="sep">·</span><span>38 分钟前</span>
+          <span style="margin-left:auto" class="stat"><b>27</b> 赞</span>
+          <span class="sep">·</span><span class="stat"><b>342</b> 读</span>
+        </div>
+      </a>
+
+      <a class="card" href="detail.html">
+        <div class="card__top">
+          <span class="chip-static chip-static--type">图文</span>
+          <span class="chip-static">Spring</span>
+          <span class="chip-static">踩坑记录</span>
+        </div>
+        <h3 class="card__title">@Transactional 失效的 6 种场景，第 3 种我踩了两天</h3>
+        <div class="card__meta">
+          <span class="card__av">阿</span>
+          <span>阿林</span><span class="sep">·</span><span>3 小时前</span>
+          <span style="margin-left:auto" class="stat"><b>48</b> 赞</span>
+          <span class="sep">·</span><span class="stat"><b>512</b> 读</span>
+        </div>
+      </a>
+
+      <a class="card" href="detail.html">
+        <div class="cover" aria-hidden="true">
+          <span class="cover__play"><i></i></span>
+          <span class="cover__dur">11:24</span>
+        </div>
+        <div class="card__top">
+          <span class="chip-static chip-static--video">视频</span>
+          <span class="chip-static">Redis</span>
+        </div>
+        <h3 class="card__title">Redis 分布式锁为什么必须设置过期时间？我用 Redisson 跑了一遍</h3>
+        <div class="card__meta">
+          <span class="card__av">阿</span>
+          <span>阿林</span><span class="sep">·</span><span>2 天前</span>
+          <span style="margin-left:auto" class="stat"><b>96</b> 赞</span>
+          <span class="sep">·</span><span class="stat"><b>1204</b> 读</span>
+        </div>
+      </a>
+
+      <a class="card" href="detail.html">
+        <div class="card__top">
+          <span class="chip-static chip-static--type">图文</span>
+          <span class="chip-static">MySQL</span>
+        </div>
+        <h3 class="card__title">MySQL 索引失效的 8 种情况，第 5 种写在文档里但很少人注意</h3>
+        <div class="card__meta">
+          <span class="card__av">阿</span>
+          <span>阿林</span><span class="sep">·</span><span>5 天前</span>
+          <span style="margin-left:auto" class="stat"><b>32</b> 赞</span>
+          <span class="sep">·</span><span class="stat"><b>270</b> 读</span>
+        </div>
+      </a>
+
+    </div>
+
+    <p class="page-note">
+      别人的主页只有「已发布」一个列表 —— 待审核与已下架的内容只有作者本人能看到。
+    </p>
+
+  </main>
+</div>
+</body>
+</html>
