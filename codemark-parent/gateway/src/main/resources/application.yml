@@ -14,6 +14,16 @@ spring:
     nacos:
       discovery:
         server-addr: ${NACOS_ADDR:localhost:8848}
+    # Day34：Sentinel 数据面。控制台/Dashboard 不在第一阶段，规则由代码默认值装载。
+    sentinel:
+      # 启动即初始化：规则与 8719 端口在启动阶段就绪，不依赖第一次请求触发
+      eager: true
+      transport:
+        port: 8719
+      filter:
+        # 网关适配器自带的 GatewayEnvironmentPostProcessor 已把默认值设成 false；
+        # 显式写出来，避免有人误以为「默认开启」而手动打开，变成两套过滤器各记一次 entry
+        enabled: false
     gateway:
       globalcors:
         cors-configurations:
@@ -110,6 +120,18 @@ auth:
   role-verify-timeout-ms: 2000
   role-verify-service: user-service
   role-verify-path: /internal/users/{userId}/roles
+
+# Day34 网关限流阈值（真源）。当前是跑通链路的示意值，Day35 压测后只改这里，不改代码。
+# 注意：count 是「每个统计窗口（interval-sec）内允许的请求数」，不是固定每秒；
+# 改 interval-sec 会同时改变窗口长度与实际允许速率。
+# 改 interval-sec 时也要同步 Retry-After（Handler 已从同一份配置读取，无需改代码）。
+codemark:
+  sentinel:
+    flow:
+      route-count: 400       # route 级：content-service 整条路由
+      detail-count: 80       # API 分组级：/api/content/contents/{数字id}
+      detail-burst: 20       # 详情页窗口内突发额度
+      interval-sec: 1        # 统计窗口（秒）
 
 logging:
   level:

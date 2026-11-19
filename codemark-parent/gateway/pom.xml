@@ -68,6 +68,21 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!--
+          Day34 网关限流（T1）。
+          用官方 spring-cloud-alibaba-sentinel-gateway，它会传递
+          sentinel-spring-cloud-gateway-adapter 并注册 SentinelGatewayBlockExceptionHandler；
+          只引裸 adapter 拿不到 SCA 自动装配。版本由 SCA BOM 管理，不手写。
+        -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-sentinel</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-alibaba-sentinel-gateway</artifactId>
+        </dependency>
     </dependencies>
 
     <build>

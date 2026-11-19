@@ -62,6 +62,56 @@ class GatewayRouteOrderTest {
                 .isLessThan(catchAll.getOrder());
     }
 
+    /**
+     * Day34 限流的 route 级规则用 {@code content-service} 作为资源名。
+     *
+     * <p>资源名与 route id 是两处配置（规则在 Java、路由在 yml），漂移时规则不会报错，
+     * 只是<b>永远不触发</b>。这条断言保证被限流的那条路由真的存在且路径规则覆盖
+     * {@code /api/content/**}。</p>
+     */
+    @Test
+    @DisplayName("Day34 限流目标：content-service 路由指向 content-service 且覆盖 /api/content/**")
+    void contentServiceRouteIsTheRateLimitTarget() {
+        List<RouteDefinition> routes = routeDefinitionLocator.getRouteDefinitions()
+                .collectList().block();
+
+        RouteDefinition route = findById(routes, "content-service").orElseThrow(
+                () -> new AssertionError(
+                        "缺少 id=content-service 的路由 —— 网关限流规则会永远不触发"));
+
+        assertThat(route.getUri().toString()).isEqualTo("lb://content-service");
+        assertThat(pathOf(route))
+                .as("route 级限流按这个路径范围生效，改窄了会让详情页绕过限流")
+                .contains("/api/content/**");
+    }
+
+    /**
+     * Day34 只加 Sentinel，不许改路由表。
+     *
+     * <p>限流链路依赖「路由先匹配、再进 GlobalFilter 链」这个顺序；
+     * 路由被误删/改名时，规则不会报错，只会因为 route id 对不上而永不触发。
+     * 这里用 {@code contains} 而不是 {@code containsExactly}：允许以后加新路由，
+     * 但既有 8 条一条都不能少。</p>
+     */
+    @Test
+    @DisplayName("Day34 路由表基线：既有 8 条 route id 一条都不能少")
+    void allExistingRouteIdsRemain() {
+        List<RouteDefinition> routes = routeDefinitionLocator.getRouteDefinitions()
+                .collectList().block();
+
+        assertThat(routes)
+                .extracting(RouteDefinition::getId)
+                .contains(
+                        "user-contents",
+                        "user-service",
+                        "content-service",
+                        "interaction-service",
+                        "interaction-ws",
+                        "admin-content",
+                        "admin-user",
+                        "admin-service");
+    }
+
     private static Optional<RouteDefinition> findById(List<RouteDefinition> routes, String id) {
         return routes.stream().filter(r -> id.equals(r.getId())).findFirst();
     }

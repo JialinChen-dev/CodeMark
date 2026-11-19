@@ -14,6 +14,14 @@ public final class FilterOrders {
     private FilterOrders() {
     }
 
-    /** 鉴权：早于限流（Day34 Sentinel 用 0 附近）与路由转发 */
+    /** 鉴权：最早执行，未登录请求必须先拿到 401，而不是被限流成 429 */
     public static final int AUTH = -100;
+
+    /**
+     * 限流：晚于鉴权、早于路由转发。
+     *
+     * <p>用 -90 而不是 0：0 附近留给未来可能出现的路由级过滤器，
+     * 免得加一个 order=0 的东西时限流顺序变成玄学。</p>
+     */
+    public static final int RATE_LIMIT = -90;
 }
