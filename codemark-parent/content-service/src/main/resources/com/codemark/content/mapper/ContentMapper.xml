@@ -44,6 +44,34 @@
         </choose>
     </select>
 
+    <!--
+      Day35：列表的显式 count 语句，开关是 Page#setCountId("selectBriefPage_COUNT")。
+
+      为什么必须有这一条：不给 countId 时，PaginationInnerInterceptor 会走
+      autoCountSql，用 JSQLParser 把原查询解析一遍再拼 COUNT —— 而 JSQLParser 的
+      parseStatement 内部是「单个 Executor + FutureTask」，全服务只有一条解析线程。
+      实测（Day35 C3）：10 并发就跑满 229 QPS，20 个 http-nio 线程全部停在
+      FutureTask.get 排队，DB 侧 Threads_running=1、Hikari 10 连接未满，与数据库无关。
+      给了显式 count 语句后插件直接调用它，完全不进解析器。
+
+      ⚠️ WHERE 必须与上面的主查询逐字一致（status=1 + 同样的 type / tagId 过滤），
+      少一个条件 total 就会与「实际能翻到的页数」对不上。这里不写 ORDER BY。
+    -->
+    <select id="selectBriefPage_COUNT" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM content c
+        WHERE c.status = 1
+        <if test="type != null">
+            AND c.type = #{type}
+        </if>
+        <if test="tagId != null">
+            AND EXISTS (SELECT 1
+                        FROM content_tag_rel r
+                        WHERE r.content_id = c.id
+                          AND r.tag_id = #{tagId})
+        </if>
+    </select>
+
     <!-- 契约 1.9 的个人主页列表。status 是参数而非常量：看自己要能翻出待审核/已下架，
          看别人只给已发布由调用方传 1 进来（越权拦截钉在 SQL 参数上，不在结果上）。 -->
     <select id="selectBriefPageByAuthor" resultType="com.codemark.content.vo.ContentBriefRow">
@@ -54,6 +82,23 @@
             AND c.status = #{status}
         </if>
         ORDER BY c.id DESC
+    </select>
+
+    <!--
+      Day35：个人主页列表的显式 count，开关是 Page#setCountId("selectBriefPageByAuthor_COUNT")。
+      不加会与公开列表踩同一个坑：autoCountSql → JSQLParser.parseStatement 单线程解析，
+      10 并发即可把整个服务卡在 FutureTask.get（实测 229 QPS，见 selectBriefPage_COUNT 注释）。
+
+      ⚠️ WHERE 必须与上面的主查询逐字一致（user_id + 可选 status），不写 ORDER BY，
+      否则 total 会与实际能翻到的页数对不上。
+    -->
+    <select id="selectBriefPageByAuthor_COUNT" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM content c
+        WHERE c.user_id = #{authorId}
+        <if test="status != null">
+            AND c.status = #{status}
+        </if>
     </select>
 
     <!--
@@ -75,19 +120,38 @@
         FROM content c
         <where>
             <if test="status != null">
-                c.status = #{status}
+                AND c.status = #{status}
             </if>
             <!--
-              ⚠️ 这里**不能**写 AND：<where> 会自动剥掉开头的 AND/OR，
-              而「status 为 null 时第一个条件不成立」的情形下
-              手写的 AND 就变成了 SQL 语法错误（WHERE AND title LIKE ...）。
-              <where> 之所以能替掉 AND，前提就是所有条件都写成裸表达式。
+              ⚠️ 每个条件都必须自带 AND：<where> 只负责「去掉开头多余的 AND/OR 并补 WHERE」，
+              它<b>不会</b>在多个条件之间插入 AND。写成裸表达式时，两个条件同时命中会拼出
+              `WHERE c.status = ? c.title LIKE ...` —— 语法错误。
+              只有 keyword 命中时，开头的 AND 会被 <where> 剥掉，仍得到正确的 WHERE。
             -->
             <if test="keyword != null and keyword != ''">
-                c.title LIKE CONCAT('%', #{keyword}, '%')
+                AND c.title LIKE CONCAT('%', #{keyword}, '%')
             </if>
         </where>
         ORDER BY c.id DESC
+    </select>
+
+    <!--
+      Day35：后台审核列表的显式 count，开关是 Page#setCountId("selectAdminPage_COUNT")。
+      不加会走 autoCountSql → JSQLParser 单线程解析（与公开列表、个人主页同一瓶颈）。
+      ⚠️ 条件必须与上面的主查询逐字一致（status 与 keyword 各自可选，都交给 <where>），
+      否则 total 与「实际能翻到的页数」对不上。
+    -->
+    <select id="selectAdminPage_COUNT" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM content c
+        <where>
+            <if test="status != null">
+                AND c.status = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND c.title LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+        </where>
     </select>
 
     <!--

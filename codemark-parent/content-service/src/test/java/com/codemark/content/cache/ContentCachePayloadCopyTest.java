@@ -1,5 +1,6 @@
 package com.codemark.content.cache;
 
+import com.codemark.content.vo.AuthorBriefVO;
 import com.codemark.content.vo.TagBriefVO;
 import com.codemark.content.vo.VideoMetaVO;
 import org.junit.jupiter.api.DisplayName;
@@ -95,6 +96,20 @@ class ContentCachePayloadCopyTest {
         copy.getVideo().setDuration(999);
 
         assertThat(original.getVideo().getDuration()).isEqualTo(60);
+    }
+
+    @Test
+    @DisplayName("🔴 Day35 P1：修改副本的 author 字段，原件不变（B4：作者快照也要深拷贝）")
+    void authorObjectIsIndependent() {
+        ContentCachePayload original = payload();
+        AuthorBriefVO author = new AuthorBriefVO();
+        author.setId(7L);
+        author.setNickname("阿七");
+        original.setAuthor(author);
+
+        original.copy().getAuthor().setNickname("被污染了");
+
+        assertThat(original.getAuthor().getNickname()).isEqualTo("阿七");
     }
 
     @Test

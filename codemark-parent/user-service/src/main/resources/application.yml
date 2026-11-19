@@ -27,7 +27,8 @@ mybatis-plus:
   mapper-locations: classpath*:com/codemark/**/mapper/**/*.xml   # XML映射文件位置
   configuration:
     map-underscore-to-camel-case: true          # 驼峰映射
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # 控制台打印SQL，开发期很有用
+    # Day35：同 content-service —— StdOutImpl 的 System.out 同步锁是压测瓶颈，改 Slf4jImpl
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
   global-config:
     banner: false
 

@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.codemark.common.exception.BusinessException;
 import com.codemark.common.exception.ErrorCode;
 import com.codemark.common.auth.AuthHeaders;
@@ -50,6 +52,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +82,31 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     private final LikeStatusAssembler likeStatusAssembler;
     private final ContentDetailCache detailCache;
     private final ViewCountService viewCountService;
+
+    /**
+     * 搜索总数缓存（Day35-A）。
+     *
+     * <p>
+     * 搜索的 {@code total} 不需要精确到个位：用户看的是「约有多少结果」，
+     * 而精确 {@code COUNT(*)} 在 InnoDB 上必须遍历索引，是每请求固定一次的全表聚合。
+     * 60 秒内复用同一个关键词的上一次结果，等于把 3 次 DB 降到 2 次。
+     * </p>
+     *
+     * <p>
+     * ⚠️ 代价是 total 有最多 60 秒的滞后：期间新增/下架的内容不会被计入。
+     * 这**只影响「共 N 条」这个展示值**，不影响当页 records 的真实性 ——
+     * 页数与记录数由主查询决定，total 只驱动前端「还有没有下一页」。
+     * </p>
+     *
+     * <p>
+     * 用字段初始化而不是构造参数：测试契约是「固定参数构造 + 反射塞字段」，
+     * 加构造参数会破坏所有既有测试。
+     * </p>
+     */
+    private final Cache<String, Long> searchTotalCache = Caffeine.newBuilder()
+            .maximumSize(500)
+            .expireAfterWrite(Duration.ofSeconds(60))
+            .build();
 
     /** 详情缓存（A5）。测试 {@code new} 时传 mock（get 默认 null = miss） */
     public ContentServiceImpl(TagMapper tagMapper,
@@ -143,9 +171,14 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
      */
     @Override
     public PageVO<ContentBriefVO> listBriefs(PageParams params, ContentListQuery query) {
-        IPage<ContentBriefRow> page = baseMapper.selectBriefPage(
-                Page.of(params.page(), params.size()), query.type(), query.tagId(), query.sort().name());
-        return PageVO.of(page, assembleBriefs(page.getRecords()));
+        // Day35：显式 count 语句。不给 countId 时分页插件会用 JSQLParser 解析原 SQL，
+        // 而解析器内部是单线程 Executor —— 实测 10 并发就封顶 229 QPS，
+        // 线程全停在 FutureTask.get。给出 countId 后插件直接调用该语句，不进解析器。
+        Page<ContentBriefRow> page = Page.of(params.page(), params.size());
+        page.setCountId("selectBriefPage_COUNT");
+        IPage<ContentBriefRow> result = baseMapper.selectBriefPage(
+                page, query.type(), query.tagId(), query.sort().name());
+        return PageVO.of(result, assembleBriefs(result.getRecords()));
     }
 
     /**
@@ -158,15 +191,19 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
     @Override
     public PageVO<ContentBriefVO> searchBriefs(PageParams params, String keyword) {
         String kw = requireSearchKeyword(keyword);
-        // setCountId 指向 XML 里的独立 count 语句 —— 不设这个，
-        // 插件会把带 ORDER BY 的原查询塞进 SELECT COUNT(*)，直接语法错（实测 H2 报
-        // 「Column "c.title" must be in the GROUP BY list」）。
-        // ⚠️ setCountId 返回 void，不能链式调用；泛型也要显式给，
-        // 否则方法返回 Page 而 Mapper 要 IPage，编译器推不出来。
         Page<ContentBriefRow> page = Page.of(params.page(), params.size());
-        page.setCountId("selectSearchPage_COUNT");
+        // Day35-A：关闭分页插件的 COUNT，改由 searchTotalCache 提供总数。
+        //
+        // ⚠️ 关掉之后 page.getTotal()/getPages() 恒为 0，PageVO 必须走
+        // of(records, total, page, size) 这个重载，不能再用 of(IPage, records)。
+        //
+        // ⚠️ 若将来要恢复精确总数，必须同时恢复 setCountId("selectSearchPage_COUNT")：
+        // 只删这行 setSearchCount(false)，插件会退回 autoCountSql 的 JSQLParser 单线程解析
+        // （Day35 实测 10 并发封顶 229 QPS）。
+        page.setSearchCount(false);
         IPage<ContentBriefRow> result = baseMapper.selectSearchPage(page, kw);
-        return PageVO.of(result, assembleBriefs(result.getRecords()));
+        long total = searchTotalCache.get(kw, baseMapper::selectSearchPage_COUNT);
+        return PageVO.of(assembleBriefs(result.getRecords()), total, params.page(), params.size());
     }
 
     /**
@@ -205,9 +242,12 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
      */
     @Override
     public PageVO<ContentBriefVO> pageMineContents(PageParams params, MineContentsQuery query) {
-        IPage<ContentBriefRow> page = baseMapper.selectBriefPageByAuthor(
-                Page.of(params.page(), params.size()), query.authorId(), query.status());
-        return PageVO.of(page, assembleBriefs(page.getRecords()));
+        // 显式 count：不加会走 autoCountSql → JSQLParser 单线程解析（实测 229 QPS 封顶）。
+        Page<ContentBriefRow> page = Page.of(params.page(), params.size());
+        page.setCountId("selectBriefPageByAuthor_COUNT");
+        IPage<ContentBriefRow> result = baseMapper.selectBriefPageByAuthor(
+                page, query.authorId(), query.status());
+        return PageVO.of(result, assembleBriefs(result.getRecords()));
     }
 
     /**
@@ -215,15 +255,18 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
      */
     @Override
     public PageVO<ContentBriefVO> pageAdminContents(PageParams params, AdminContentQuery query) {
-        IPage<ContentBriefRow> page = baseMapper.selectAdminPage(
-                Page.of(params.page(), params.size()),
+        // 显式 count：不加会走 autoCountSql → JSQLParser 单线程解析（与公开列表同一瓶颈）。
+        Page<ContentBriefRow> page = Page.of(params.page(), params.size());
+        page.setCountId("selectAdminPage_COUNT");
+        IPage<ContentBriefRow> result = baseMapper.selectAdminPage(
+                page,
                 // Byte → Integer：状态常量在 ContentStatusMachine 里是 byte，
                 // 而 Mapper 的签名收 Integer（与 selectBriefPageByAuthor 保持一致）。
                 // 显式转换而不是改其中一边的类型，是为了「状态是 byte」这个决定
                 // 只在状态机那一处存在 —— 全库状态列都用 byte 存，宽度一致。
                 query.dbStatus() == null ? null : query.dbStatus().intValue(),
                 query.keyword());
-        return PageVO.of(page, assembleBriefs(page.getRecords()));
+        return PageVO.of(result, assembleBriefs(result.getRecords()));
     }
 
     /**
@@ -287,11 +330,27 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         payload.setCoverUrl(content.getCoverUrl());
         payload.setTags(vo.getTags());
         payload.setVideo(vo.getVideo());
+        // Day35 P1：作者快照随详情入缓存，命中路径不再发 Feign（原 B7 「作者逐请求取」）
+        payload.setAuthor(cacheableAuthor(vo.getAuthor()));
         return payload;
     }
 
     /**
-     * 命中组装：content / tag / video 不查（B1），liked 与作者逐请求取（B7），
+     * 降级占位不进缓存（Day35 P1 复审）：user-service 抖动时 AuthorAssembler 返回
+     * 「已注销用户」，若随详情缓存 30 分钟，服务恢复后仍是占位 —— 降级从
+     * 「逐请求可恢复」被固化成「一次故障写死半小时」。所以只有真实昵称才落快照，
+     * 占位留 null，下次命中回落 Feign 重新取。
+     */
+    private static AuthorBriefVO cacheableAuthor(AuthorBriefVO author) {
+        if (author == null || AuthorBriefVO.UNKNOWN_NICKNAME.equals(author.getNickname())) {
+            return null;
+        }
+        return author;
+    }
+
+    /**
+     * 命中组装：content / tag / video 不查（B1）；作者走缓存快照（Day35 P1）；
+     * liked 仍逐请求取（B7，匿名短路不发请求）；
      * view_count 基数读 DB，+1 走 Redis 计数（T1）。
      */
     private ContentDetailVO toDetailFromCache(ContentCachePayload payload, UserContext requester) {
@@ -307,12 +366,29 @@ public class ContentServiceImpl extends ServiceImpl<ContentMapper, Content> impl
         vo.setCommentCount(payload.getCommentCount());
         vo.setCreatedAt(payload.getCreatedAt());
         vo.setTags(payload.getTags());
-        vo.setAuthor(authorAssembler.byIds(List.of(payload.getUserId())).get(payload.getUserId()));
+        vo.setAuthor(resolveAuthor(payload));
         vo.setContentText(payload.getContentText());
         vo.setVideo(payload.getVideo());
         vo.setLiked(likeStatusAssembler.isLiked(requester == null ? null : requester.getUserid(), payload.getId()));
         vo.setAuthorFollowed(false);
         return vo;
+    }
+
+    /**
+     * 作者快照优先（Day35 P1）：命中缓存时零跨服务调用。
+     *
+     * <p>
+     * 仅在旧载荷（上线前写入、无 author 字段）上回落 Feign —— 一次性代价，
+     * 该 key 的 TTL 过期重写后就不再发生。不做写回，是为了守住 B1
+     * 「命中路径不写缓存」，否则每次读都自我覆盖一次。
+     * </p>
+     */
+    private AuthorBriefVO resolveAuthor(ContentCachePayload payload) {
+        AuthorBriefVO snapshot = payload.getAuthor();
+        if (snapshot != null) {
+            return snapshot;
+        }
+        return authorAssembler.byIds(List.of(payload.getUserId())).get(payload.getUserId());
     }
 
     /**

@@ -12,11 +12,16 @@ import com.codemark.content.service.ContentTagRelService;
 import com.codemark.content.util.TagBindingDiff;
 import com.codemark.content.vo.ContentTagRow;
 import com.codemark.content.vo.TagBriefVO;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +35,25 @@ public class ContentTagRelServiceImpl extends ServiceImpl<ContentTagRelMapper, C
         implements ContentTagRelService {
 
     private final TagMapper tagMapper;
+
+    /**
+     * 内容 → 标签列表的本地缓存（Day35-D）。
+     *
+     * <p>
+     * 列表 / 搜索 / 主页每页都会补一次标签，是全链路里固定的第 3 次 DB 查询。
+     * 标签是低频变更、读远多于写的数据，按 contentId 缓存 10 分钟，
+     * 让同一批内容在缓存窗口内只回源一次。
+     * </p>
+     *
+     * <p>
+     * ⚠️ 没有标签的内容必须缓存空列表占位，否则"无标签"会被当成 miss，
+     * 每轮都回源 —— 缓存等于白做（也挡不住对空结果的穿透）。
+     * </p>
+     */
+    private final Cache<Long, List<TagBriefVO>> tagCache = Caffeine.newBuilder()
+            .maximumSize(10_000)
+            .expireAfterWrite(Duration.ofMinutes(10))
+            .build();
 
     public ContentTagRelServiceImpl(TagMapper tagMapper) {
         this.tagMapper = tagMapper;
@@ -49,6 +73,8 @@ public class ContentTagRelServiceImpl extends ServiceImpl<ContentTagRelMapper, C
         Set<Long> existing = tagIdsOf(contentId);
         removeStale(contentId, TagBindingDiff.staleIds(existing, target));
         insertMissing(contentId, TagBindingDiff.missingIds(existing, target));
+        // 绑定完成后让该内容的标签缓存失效，下一次读回源重建
+        tagCache.invalidate(contentId);
     }
 
     @Override
@@ -60,16 +86,31 @@ public class ContentTagRelServiceImpl extends ServiceImpl<ContentTagRelMapper, C
 
     @Override
     public Map<Long, List<TagBriefVO>> mapTagsByContentIds(List<Long> contentIds) {
-        // 一次查询取回全部，之后纯在内存分组 —— 无论列表多少条，关联查询永远只有这 1 次
         if (contentIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        return baseMapper.selectTagRows(contentIds).stream()
-                .collect(Collectors.groupingBy(
-                        ContentTagRow::getContentId,
-                        // 这里必须用 lambda 而不是 TagBriefVO::from —— from 有重载，
-                        // 方法引用在 groupingBy 的 downstream 里无法完成类型推断
-                        Collectors.mapping(row -> TagBriefVO.from(row), Collectors.toList())));
+        Set<Long> ids = new LinkedHashSet<>(contentIds);
+
+        // 先看缓存，只对 miss 的那部分发一次 IN 查询 —— 批量语义不变，仍是 1 次（或 0 次）DB
+        Map<Long, List<TagBriefVO>> cached = tagCache.getAllPresent(ids);
+        List<Long> missing = ids.stream().filter(id -> !cached.containsKey(id)).toList();
+
+        Map<Long, List<TagBriefVO>> result = new HashMap<>(cached);
+        if (!missing.isEmpty()) {
+            Map<Long, List<TagBriefVO>> loaded = baseMapper.selectTagRows(missing).stream()
+                    .collect(Collectors.groupingBy(
+                            ContentTagRow::getContentId,
+                            // 这里必须用 lambda 而不是 TagBriefVO::from —— from 有重载，
+                            // 方法引用在 groupingBy 的 downstream 里无法完成类型推断
+                            Collectors.mapping(row -> TagBriefVO.from(row), Collectors.toList())));
+            for (Long id : missing) {
+                // 空列表占位：没有标签也是有效结果，不能让它每次都算 miss
+                List<TagBriefVO> tags = loaded.getOrDefault(id, List.of());
+                tagCache.put(id, tags);
+                result.put(id, tags);
+            }
+        }
+        return result;
     }
 
     private void removeStale(Long contentId, Set<Long> stale) {

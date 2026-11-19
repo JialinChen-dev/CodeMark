@@ -24,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -153,6 +154,23 @@ class ContentDetailCacheReadPathTest {
         }
 
         @Test
+        @DisplayName("🔴 Day35 P1：命中且载荷带作者快照 → 完全不调 user-service")
+        void hitWithAuthorSnapshotSkipsFeign() {
+            ContentCachePayload payload = cachedContent();
+            AuthorBriefVO snapshot = new AuthorBriefVO();
+            snapshot.setId(AUTHOR_ID);
+            snapshot.setNickname("阿七");
+            payload.setAuthor(snapshot);
+            when(cache.get(eq(CONTENT_ID), any())).thenReturn(CacheLookup.hit(payload));
+            when(likeStatusAssembler.isLiked(8L, CONTENT_ID)).thenReturn(false);
+
+            ContentDetailVO vo = service.getDetail(CONTENT_ID, requester(8L, "user"));
+
+            assertThat(vo.getAuthor().getNickname()).isEqualTo("阿七");
+            verify(authorAssembler, never()).byIds(anyList());
+        }
+
+        @Test
         @DisplayName("🔴 命中与回源两次响应的契约字段逐个相同")
         void hitAndMissProduceIdenticalContractFields() {
             // 第一次：回源
@@ -214,6 +232,39 @@ class ContentDetailCacheReadPathTest {
 
             verify(contentMapper).selectById(CONTENT_ID);
             verify(cache).put(eq(CONTENT_ID), any(), any());
+        }
+
+        @Test
+        @DisplayName("🔴 Day35 P1：回源写入的载荷必须带作者快照（删掉这行就退回每请求 Feign）")
+        void missWritesAuthorSnapshotIntoPayload() {
+            givenCacheMiss();
+            when(contentMapper.selectById(CONTENT_ID)).thenReturn(dbContent());
+            stubAssembly();
+            when(likeStatusAssembler.isLiked(8L, CONTENT_ID)).thenReturn(false);
+
+            service.getDetail(CONTENT_ID, requester(8L, "user"));
+
+            ArgumentCaptor<ContentCachePayload> written = ArgumentCaptor.forClass(ContentCachePayload.class);
+            verify(cache).put(eq(CONTENT_ID), written.capture(), any());
+            assertThat(written.getValue().getAuthor().getNickname()).isEqualTo("阿七");
+        }
+
+        @Test
+        @DisplayName("🔴 Day35 P1：降级占位不写缓存（否则一次故障被固化半小时）")
+        void degradedAuthorIsNotCached() {
+            givenCacheMiss();
+            when(contentMapper.selectById(CONTENT_ID)).thenReturn(dbContent());
+            when(authorAssembler.byIds(anyList()))
+                    .thenReturn(Map.of(AUTHOR_ID, AuthorBriefVO.unknown(AUTHOR_ID)));
+            when(likeStatusAssembler.isLiked(8L, CONTENT_ID)).thenReturn(false);
+
+            service.getDetail(CONTENT_ID, requester(8L, "user"));
+
+            ArgumentCaptor<ContentCachePayload> written = ArgumentCaptor.forClass(ContentCachePayload.class);
+            verify(cache).put(eq(CONTENT_ID), written.capture(), any());
+            assertThat(written.getValue().getAuthor())
+                    .as("占位留 null，下次命中回落 Feign 重新取")
+                    .isNull();
         }
 
         @Test
@@ -320,12 +371,12 @@ class ContentDetailCacheReadPathTest {
         }
 
         @Test
-        @DisplayName("⚠️ 缓存载荷里 author 允许存在（今天不缓存作者，但字段预留不违规）")
-        void cachedPayloadAuthorIsAllowedToday() {
+        @DisplayName("⚠️ 缓存载荷里 author 允许存在（Day35 P1 起它承载作者快照）")
+        void cachedPayloadCarriesAuthorSnapshot() {
             var fields = Arrays.stream(ContentCachePayload.class.getDeclaredFields())
                     .map(Field::getName).toList();
 
-            // 这条是「说明性」的：今天不缓存作者信息，但载荷里有 author 字段也不构成违规
+            // Day26 起该字段就存在（当时恒 null）；Day35 起写入快照，字段清单不变
             assertThat(fields).contains("id", "title", "status", "likeCount", "author");
         }
     }

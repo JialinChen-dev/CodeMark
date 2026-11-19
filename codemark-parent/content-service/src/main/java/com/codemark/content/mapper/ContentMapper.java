@@ -41,6 +41,25 @@ public interface ContentMapper extends BaseMapper<Content> {
             @Param("sort") String sort);
 
     /**
+     * {@link #selectBriefPage} 的总数查询（SQL 在同包 XML 的 {@code selectBriefPage_COUNT}）。
+     *
+     * <h3>⚠️ 这条方法不能省（Day35 压测实测）</h3>
+     * <p>
+     * 不给 {@code countId} 时，分页插件走 {@code autoCountSql} 用 JSQLParser 解析原 SQL；
+     * 而 JSQLParser 的 {@code parseStatement} 内部是「单线程 Executor + FutureTask」，
+     * 等于全服务只有一条 SQL 解析线程。列表接口因此在 10 并发就封顶 229 QPS，
+     * 线程栈全部停在 {@code FutureTask.get}，与数据库无关。
+     * </p>
+     *
+     * <p>
+     * 开关不是方法名后缀，而是 {@code Page#setCountId("selectBriefPage_COUNT")}
+     * —— 与 {@link #selectSearchPage_COUNT} 同一套做法。WHERE 必须与主查询逐字一致。
+     * </p>
+     */
+    Long selectBriefPage_COUNT(@Param("type") Integer type,
+            @Param("tagId") Long tagId);
+
+    /**
      * 个人主页内容列表分页查询（契约 api.md 1.9），SQL 在同包 XML 里。
      *
      * <p>
@@ -55,6 +74,19 @@ public interface ContentMapper extends BaseMapper<Content> {
      */
     IPage<ContentBriefRow> selectBriefPageByAuthor(IPage<ContentBriefRow> page,
             @Param("authorId") Long authorId,
+            @Param("status") Integer status);
+
+    /**
+     * 个人主页列表的显式 count（Day35）。开关是
+     * {@code Page#setCountId("selectBriefPageByAuthor_COUNT")}。
+     *
+     * <p>
+     * 不加就会走 {@code autoCountSql} 的 JSQLParser 单线程解析路径 ——
+     * 与 {@link #selectBriefPage_COUNT} 是同一处瓶颈。WHERE 必须与
+     * {@link #selectBriefPageByAuthor} 逐字一致，否则 total 与实际页数对不上。
+     * </p>
+     */
+    Long selectBriefPageByAuthor_COUNT(@Param("authorId") Long authorId,
             @Param("status") Integer status);
 
     /**
@@ -88,6 +120,19 @@ public interface ContentMapper extends BaseMapper<Content> {
      */
     IPage<ContentBriefRow> selectAdminPage(IPage<ContentBriefRow> page,
             @Param("status") Integer status,
+            @Param("keyword") String keyword);
+
+    /**
+     * 后台审核列表的显式 count（Day35）。开关是
+     * {@code Page#setCountId("selectAdminPage_COUNT")}。
+     *
+     * <p>
+     * 不加会走 {@code autoCountSql} 的 JSQLParser 单线程解析路径 ——
+     * 与 {@link #selectBriefPage_COUNT} 是同一处瓶颈。筛选条件必须与
+     * {@link #selectAdminPage} 逐字一致，否则 total 与实际页数对不上。
+     * </p>
+     */
+    Long selectAdminPage_COUNT(@Param("status") Integer status,
             @Param("keyword") String keyword);
 
     /**

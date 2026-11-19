@@ -48,7 +48,21 @@ public class ContentCachePayload {
 
     private VideoMetaVO video;
 
-    /** 预留字段，恒 null：作者昵称已拍板不缓存，命中仍走 AuthorAssembler 实时取 */
+    /**
+     * 作者快照（Day35 P1）：随详情一起缓存，命中路径不再发同步 Feign。
+     *
+     * <p>
+     * 原设计（Day26）刻意留空、命中仍走 AuthorAssembler —— 实测 400 并发时
+     * 200 个 Tomcat 线程里有 180 个阻塞在这次跨服务调用上。昵称/头像变更频率极低，
+     * 用「详情缓存 TTL 内可能陈旧」换掉每请求一次网络往返，是弱一致字段的正常取舍。
+     * </p>
+     *
+     * <p>
+     * 兼容旧载荷：上线前写入的缓存没有该字段，反序列化后为 null，
+     * 命中路径回落 Feign —— 一次性代价，等 TTL 自然过期后全部带快照。
+     * 因此这里不做「命中回填」，保住 B1「命中路径不写缓存」。
+     * </p>
+     */
     private AuthorBriefVO author;
 
     /** 空值标记：true 表示“这个 id 不存在”的结论，不是内容数据 */
@@ -67,7 +81,7 @@ public class ContentCachePayload {
         return Boolean.TRUE.equals(empty);
     }
 
-    /** L1 进出缓存都必须过这里（B4）：标量逐字段，tags 逐元素，video 整对象 */
+    /** L1 进出缓存都必须过这里（B4）：标量逐字段，tags 逐元素，video/author 整对象 */
     public ContentCachePayload copy() {
         ContentCachePayload copy = new ContentCachePayload();
         copy.setId(id);
@@ -89,8 +103,19 @@ public class ContentCachePayload {
             copy.setTags(copiedTags);
         }
         copy.setVideo(copyVideo(video));
-        copy.setAuthor(author);
+        copy.setAuthor(copyAuthor(author));
         copy.setEmpty(empty);
+        return copy;
+    }
+
+    private static AuthorBriefVO copyAuthor(AuthorBriefVO author) {
+        if (author == null) {
+            return null;
+        }
+        AuthorBriefVO copy = new AuthorBriefVO();
+        copy.setId(author.getId());
+        copy.setNickname(author.getNickname());
+        copy.setAvatar(author.getAvatar());
         return copy;
     }
 

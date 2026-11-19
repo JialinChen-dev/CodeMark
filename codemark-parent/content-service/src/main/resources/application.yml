@@ -91,7 +91,11 @@ mybatis-plus:
   mapper-locations: classpath*:com/codemark/**/mapper/**/*.xml   # XML映射文件位置
   configuration:
     map-underscore-to-camel-case: true          # 驼峰映射
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # 控制台打印SQL，开发期很有用
+    # Day35：原 StdOutImpl 写的是 System.out（synchronized PrintStream），压测时
+    # 每秒数千条 SQL 抢同一把锁，把并发串行化 —— jstack 实测 10 个 http-nio 线程
+    # 卡在 PrintStream.writeln。改 Slf4jImpl：日志进 SLF4J，默认 INFO 级别不输出 SQL，
+    # 想看 SQL 时单独把 mapper 包调到 DEBUG 即可，不再占用 stdout 全局锁。
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
   global-config:
     banner: false
 
