@@ -25,3 +25,9 @@ Thumbs.db
 
 # 本地构建/联调日志
 *.log
+
+# 工具产物：Trae HTML 分享包（与项目代码无关）
+.trae-html-share-packages/
+
+# 临时导出与本地联调文件
+temp/
